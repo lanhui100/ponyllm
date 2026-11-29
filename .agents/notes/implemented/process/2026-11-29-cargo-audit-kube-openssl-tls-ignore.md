@@ -94,6 +94,31 @@ ID:        RUSTSEC-2026-0600
   因此解除条件必须写在显眼处（已写在 CI 注释与本记录）。
 - 镜像 digest 漂移作为已知不一致存在，直到 backlog 那条待办被处理。
 
+**发布链实际结局（2026-11-29，PR #11 合并后 run 46259012425）：**
+
+| job | 结论 |
+|---|---|
+| Script & contract drift / Backlog ledger / Web console / Test ×3 | success |
+| Dependency audits | **success**（本豁免生效） |
+| Build & Push GHCR Image | success |
+| GitOps Deploy (prod) | **failure**（前 11 步全 success，失败在 `Post-deploy smoke`） |
+
+Deploy job 的 1–11 步（钉 digest → 串行滚动 4 角色 → C1 gate + C3 长流 prober → 镜像一致性门）
+全部 success：4 个 Deployment 已滚到 `sha256:263f87ae67e9…`，并把同一 digest 钉回 main
+（`0c20088`），`/health` = `{"status":"ok"}`。失败点与本次改动无关：
+
+```console
+[attempt 3/3] http_code=429 ... HTTP 402 from key-5105:
+  {"message":"Insufficient Balance", "type":"insufficient_balance_error"}
+SMOKE-TRANSIENT: http_code=429 ...
+##[error]Process completed with exit code 1.
+```
+
+冒烟默认模型 `deepseek-v4-flash`（`scripts/post-deploy-smoke.sh:16`）只在
+`gateway.auto_models`（聚合/兜底视图）里，不在任何 provider 的 `models` 中；且 deepseek
+key `key-5105` 账户欠费 402。两因叠加使该步必红。已登记 `backlog:B1795955233625`
+（含复现命令与两种修法），本记录不擅自改冒烟目标模型。
+
 ## Reintroduction conditions
 
 删除 `--ignore RUSTSEC-2026-0600`（即恢复该公告阻断发布）的条件，满足任一即触发：
