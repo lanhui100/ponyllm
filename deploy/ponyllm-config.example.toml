@@ -191,14 +191,24 @@ default_protocol = "gemini"
 models = [
     "gemini-4-hydrogen",
     "gemini-3.8-flash",
-    "gemini-3.6-flash",
-    "gemini-3.1-flash-lite",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+    "gemini-nano-banana-2.1",
+    "gemini-3.8-live",
 ]
 # 免费层额度（实测 2026-11-15）：按项目+模型 20 次/日；RPM/TPM 以 AI Studio
 # 该项目的 rate-limit 页为准。429 body 的 quotaId 为
 # `GenerateRequestsPerDayPerProjectPerModel-FreeTier`（quotaValue=20）。
 # 热门模型（3.8-flash）会返回 503 high demand，因此用模型级 fallbacks 在同
 # provider 内自动降级（仍走 Gemini 协议）。
+# 2026-11-29：按使用方要求下线 `gemini-3.6-flash` / `gemini-3.1-flash-lite`
+# （既不进 models，也不作任何 fallback）。决策见
+# `.agents/notes/implemented/bug-fix/2026-11-29-gemini-hydrogen-proxy-and-model-prune.md`。
+# ⚠️ 模型级 `proxy` 只能写**网关进程内可达**的地址。历史 live 配置给
+# hydrogen/carbon/neon 写了 `proxy = "http://127.0.0.1:8899"`（开发机 pproxy 的
+# 回环口），Pod 内无该监听 → 连接层立即失败并计入 timeout/network，表现即
+# 「hydrogen 不可用」。需要出海时写在 provider 级 `proxy`（pproxy Service 名或
+# 带凭据的出口 URL），模型级留空以继承 provider。
 [[providers.gemini.model_configs]]
 name = "gemini-4-hydrogen"
 tier = "F"
@@ -211,7 +221,7 @@ output_types = ["text"]
 # 四档：low / medium / high(默认) / xhigh（网关 Max→xhigh，minimal 被上游拒绝）。
 thinking_default = "high"
 thinking_max = "max"
-fallbacks = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"]
+fallbacks = ["gemini-3.8-flash"]
 
 [[providers.gemini.model_configs]]
 name = "gemini-3.8-flash"
@@ -220,24 +230,72 @@ context_window = "1M"
 max_output = "64K"
 input_types = ["text", "image", "audio", "video", "file"]
 output_types = ["text"]
-fallbacks = ["gemini-3.6-flash", "gemini-3.1-flash-lite"]
+# 官方档位 low / medium(默认) / high；`minimal` 被上游拒绝
+# （aistudio.google.com/docs/models/gemini-3.8-flash）。不显式声明时网关按
+# `gemini-3` 前缀推断成 Off→Max，会把默认档写成 low，故这里显式钉住。
+thinking_default = "medium"
+thinking_max = "high"
+
+# ── 以下 4 个模型的参数于 2026-11-29 按 Google 官方模型页逐项核对后写回 ──────
+# 依据：aistudio.google.com/docs/models/<model> 的 "Supported data types" /
+# "Token limits" / "Thinking"，并与 GET /v1beta/models/<model> 的
+# inputTokenLimit / outputTokenLimit / thinking 交叉核对。决策记录见
+# `.agents/notes/implemented/bug-fix/2026-11-29-gemini-model-param-alignment.md`。
+# ⚠️ 参数正确 ≠ 当下可用：免费层对 neon / carbon / nano-banana-2.1 的日配额是
+# 0（429 body 里 `limit: 0`），这 3 个模型只有付费层才可能 200；
+# `gemini-3.8-live` 官方只支持 `bidiGenerateContent`（WebSocket Live API），
+# 本网关 gemini 协议走 HTTP generateContent，对该模型每次调用必然
+# 400 INVALID_ARGUMENT —— 保留配置是为将来的 Live 通道，不要当作可用模型。
 
 [[providers.gemini.model_configs]]
-name = "gemini-3.6-flash"
+name = "gemini-4-neon"
 tier = "S"
 context_window = "1M"
 max_output = "64K"
 input_types = ["text", "image", "audio", "video", "file"]
 output_types = ["text"]
-fallbacks = ["gemini-3.1-flash-lite"]
+pricing_mode = "uniform"
+# 官方档位 low / medium / high(默认) / xhigh（xhigh = 网关 Max）。
+thinking_default = "high"
+thinking_max = "max"
 
 [[providers.gemini.model_configs]]
-name = "gemini-3.1-flash-lite"
-tier = "L"
+name = "gemini-4-carbon"
+tier = "S"
 context_window = "1M"
-max_output = "64K"
+max_output = "32K"
 input_types = ["text", "image", "audio", "video", "file"]
 output_types = ["text"]
+pricing_mode = "uniform"
+# 官方档位 low / medium(默认) / high —— Carbon 没有 xhigh。
+thinking_default = "medium"
+thinking_max = "high"
+
+[[providers.gemini.model_configs]]
+name = "gemini-nano-banana-2.1"
+tier = "S"
+context_window = "64K"
+max_output = "64K"
+input_types = ["text", "image", "video", "file"]
+# 官方输出是 Image + Text。只有 antigravity 协议的 /v1/images/* 会消费
+# output_types；gemini 协议的 chat 路径忽略该字段（仍然只回文本）。
+output_types = ["text", "image"]
+# 官方档位 minimal / medium(默认) / high。
+thinking_default = "medium"
+thinking_max = "high"
+
+[[providers.gemini.model_configs]]
+name = "gemini-3.8-live"
+tier = "S"
+context_window = "128K"
+max_output = "64K"
+input_types = ["text", "image", "audio"]
+output_types = ["text", "audio"]
+# 官方：`gemini-3.8-live` 不接受 thinkingLevel（带扩展思考的是另一个模型
+# `gemini-3.8-live-extended-thinking`），必须整段省略。网关用 Off→Off 表达
+# 「不发送 thinkingConfig」。
+thinking_default = "off"
+thinking_max = "off"
 
 # 境内出网：把 "direct" 换成真实 CONNECT 代理条目（如 pproxy 的 http 口），
 # 或保留 "direct" 表示网关节点本身已有可用出口。
