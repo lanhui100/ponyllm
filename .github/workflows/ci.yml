@@ -160,8 +160,19 @@ jobs:
 
       - name: Rust dependency audit
         # 漏洞（含 unmaintained/unsound 之外的安全项）→ 非零退出阻断发布；
-        # unmaintained/unsound 警告不阻断（当前为 fxhash/paste/rustls-pemfile/lru）。
-        run: cargo audit
+        # unmaintained/unsound 警告不阻断（当前为 chrono/fxhash/paste/rustls-pemfile/
+        # unsafe-libyaml/lru）。
+        #
+        # 豁免：RUSTSEC-2026-0600（kube-client 0.95.0，medium 6.8，2026-11-24 发布）
+        # —— 公告面是 `openssl-tls` feature 下 OpenSSL 默认 CA store 被额外信任。
+        # 本仓 `Cargo.toml` 用 `default-features = false, features = ["client","rustls-tls"]`，
+        # `Cargo.lock` 里没有 `openssl` / `openssl-sys` / `hyper-openssl`（只有 rustls 侧的
+        # `openssl-probe`），该代码路径根本不参与编译。cargo-audit 按 crate 粒度比对
+        # advisory、不做 feature 解析，故为误报。
+        # 决策记录：.agents/notes/implemented/process/2026-11-29-cargo-audit-kube-openssl-tls-ignore.md
+        # 解除条件见该记录 `## Reintroduction conditions`：升级 kube 或启用 openssl-tls 时
+        # 必须删掉本 ignore 并复跑 `cargo audit`。
+        run: cargo audit --ignore RUSTSEC-2026-0600
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
