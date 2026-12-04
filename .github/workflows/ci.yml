@@ -21,6 +21,7 @@ jobs:
   script-gates:
     name: Script & contract drift gates (offline)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -38,6 +39,7 @@ jobs:
   backlog-ledger:
     name: "Backlog ledger gate (v3: lint + doctor + verify-archive)"
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -58,6 +60,7 @@ jobs:
   test:
     name: Test on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +117,7 @@ jobs:
   web:
     name: Web console gates
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -149,6 +153,7 @@ jobs:
   audit:
     name: Dependency audits (cargo + pnpm)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -195,8 +200,9 @@ jobs:
 
   build-and-push-image:
     name: Build & Push GHCR Image
-    needs: [test, web, audit]
+    needs: [script-gates, backlog-ledger, test, web, audit]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -236,6 +242,13 @@ jobs:
         run: |
           pnpm --dir web install --frozen-lockfile
           pnpm --dir web build
+
+      - name: Upload built web index.html for post-deploy SPA probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist-index
+          path: web/dist/index.html
+          retention-days: 1
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -321,6 +334,7 @@ jobs:
     needs: build-and-push-image
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -336,7 +350,14 @@ jobs:
           echo "${{ secrets.KUBECONFIG_BASE64 }}" | base64 -d > "$HOME/.kube/config"
           chmod 600 "$HOME/.kube/config"
 
-      - name: Log in to Aliyun registry (resolve digest)
+      - name: Download built web index.html for SPA probe
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist-index
+          path: web/dist
+
+      - name: Log in to Aliyun registry (resolve digest fallback)
+        if: needs.build-and-push-image.outputs.aliyun-digest == ''
         uses: docker/login-action@v3
         with:
           registry: crpi-3cfwwtc3um8h6d3q.cn-hangzhou.personal.cr.aliyuncs.com
@@ -371,6 +392,7 @@ jobs:
           [ "$COUNT" -eq 4 ] || { echo "FAIL: expected 4 image lines pinned, got $COUNT"; exit 1; }
 
       - name: Commit digest pin back to main (skip CI)
+        id: pin
         run: |
           set -uo pipefail
           git config user.name "ponyllm-ci"
@@ -388,8 +410,9 @@ jobs:
             git fetch origin main
             TIP=$(git rev-parse origin/main)
             if [ "$TIP" != "$GITHUB_SHA" ]; then
-              echo "superseded: origin/main=$TIP != 本 run SHA=$GITHUB_SHA —— 交还清单并跳过 pin（由超越者钉其 digest）"
+              echo "superseded: origin/main=$TIP != 本 run SHA=$GITHUB_SHA —— 交还清单并跳过 pin 与后续滚动（由超越者接管部署）"
               git checkout origin/main -- "$MANIFEST"
+              echo "superseded=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             # 以最新清单为基线重钉：sed 只认 sha256 占位，重复执行结果一致（幂等）
@@ -401,12 +424,14 @@ jobs:
             git add "$MANIFEST"
             if git diff --cached --quiet; then
               echo "no manifest change (digest already current)"
+              echo "superseded=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             git commit -m "deploy(prod): pin image digest sha256:${GITHUB_SHA::7} [skip ci]"
             # 并发 push 造成非快进拒绝：丢弃本次提交后重来（不进 rebase，故不会冲突）
             if git push origin HEAD:main; then
               echo "digest pinned on attempt ${attempt}"
+              echo "superseded=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             git reset --hard HEAD~1
@@ -417,6 +442,7 @@ jobs:
           exit 1
 
       - name: Apply non-rolling manifests (IngressRoute)
+        if: steps.pin.outputs.superseded != 'true'
         run: |
           # --validate=false：跳过 API server OpenAPI 大 payload 下载（GitHub
           # runner → 175.24.73.251:6443 偶发 http2 连接中断）；网络瞬断用 3 次重试兜底。
@@ -431,6 +457,7 @@ jobs:
           exit 1
 
       - name: Serialized rollout across roles (C1 gate + C3 continuity prober)
+        if: steps.pin.outputs.superseded != 'true'
         env:
           PONYLLM_API_KEY: ${{ secrets.PONYLLM_API_KEY }}
           PONYLLM_BASE_URL: https://tokens.ponyjob.top
@@ -439,12 +466,13 @@ jobs:
           bash scripts/serialized-rollout.sh
 
       - name: Cluster Image Parity Gate (Anti-Split-Brain)
+        if: steps.pin.outputs.superseded != 'true'
         run: |
           # 机械硬门禁：断言全节点 Deployment 与 Pod 镜像 100% 绝对一致，杜绝版本撕裂
           bash tests/pre-flight/check-cluster-image-parity.sh
 
       - name: Post-deploy smoke
-        if: env.PONYLLM_API_KEY != ''
+        if: steps.pin.outputs.superseded != 'true' && env.PONYLLM_API_KEY != ''
         env:
           PONYLLM_API_KEY: ${{ secrets.PONYLLM_API_KEY }}
           PONYLLM_BASE_URL: https://tokens.ponyjob.top
@@ -455,6 +483,7 @@ jobs:
       # reload 稳定性 / 锁窗口。写测试 [6/7] 在 CI 中跳过（ci-deployer 无 live-config
       # 写权限，且 CI 不应改生产配置）；该步由发布操作员在具权限终端补跑完整版。
       - name: Post-deploy full verification (phase3-verify)
+        if: steps.pin.outputs.superseded != 'true'
         env:
           PONYLLM_ADMIN_TOKEN: ${{ secrets.PONYLLM_API_KEY }}
         run: |
