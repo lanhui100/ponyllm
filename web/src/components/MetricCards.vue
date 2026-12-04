@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import type { MetricsSummary, TimeseriesHistoryResponse } from '../types/telemetry';
 import type { TelemetryPoint } from '../composables/useTelemetry';
 import Icons from './ui/Icons.vue';
+import UiSegmentedControl from './ui/UiSegmentedControl.vue';
 
 const props = defineProps<{
   metrics: MetricsSummary | null;
@@ -136,22 +137,12 @@ const errorRate = computed(() => {
       <div class="flex items-center gap-2">
         <span class="text-[13px] font-semibold text-slate-700">核心指标概览</span>
       </div>
-      <div class="segment-track inline-flex items-center bg-slate-200/60 p-0.5 rounded-lg border border-slate-300/40">
-        <button
-          v-for="opt in rangeOptions"
-          :key="opt.key"
-          type="button"
-          class="px-3 py-1 text-xs font-medium rounded-md transition-all duration-150 cursor-pointer"
-          :class="[
-            (range ?? '24h') === opt.key
-              ? 'bg-white text-slate-950 font-semibold shadow-2xs'
-              : 'text-slate-600 hover:text-slate-900',
-          ]"
-          @click="emit('update:range', opt.key)"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
+      <UiSegmentedControl
+        :model-value="range ?? '24h'"
+        :options="rangeOptions.map((o) => ({ value: o.key, label: o.label }))"
+        aria-label="统计时间周期"
+        @update:model-value="emit('update:range', $event as '24h' | '7d' | '30d' | 'all')"
+      />
     </div>
 
     <div
@@ -159,7 +150,7 @@ const errorRate = computed(() => {
       :class="{ 'opacity-60 pointer-events-none': loading }"
     >
       <!-- 1. 调用次数 -->
-      <div class="swiss-card p-5 bg-white/45 backdrop-blur-xs transition-all duration-200 border border-white/40">
+      <div class="swiss-card p-5 transition-all duration-200">
         <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
           <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
             <Icons name="activity" size="16" class="text-slate-700" />
@@ -175,7 +166,7 @@ const errorRate = computed(() => {
       </div>
 
       <!-- 2. Token量 (主数字为输入 Tokens，下方为输出与缓存命中) -->
-      <div class="swiss-card p-5 bg-white/45 backdrop-blur-xs transition-all duration-200 border border-white/40">
+      <div class="swiss-card p-5 transition-all duration-200">
         <div class="flex items-center justify-between text-[13px] text-slate-500 mb-1.5">
           <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
             <Icons name="sparkles" size="16" class="text-slate-700" />
@@ -202,7 +193,7 @@ const errorRate = computed(() => {
       </div>
 
       <!-- 3. 延迟 -->
-      <div class="swiss-card p-5 bg-white/45 backdrop-blur-xs transition-all duration-200 border border-white/40">
+      <div class="swiss-card p-5 transition-all duration-200">
         <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
           <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
             <Icons name="zap" size="16" class="text-slate-700" />
@@ -218,7 +209,7 @@ const errorRate = computed(() => {
       </div>
 
       <!-- 4. 速率 -->
-      <div class="swiss-card p-5 bg-white/45 backdrop-blur-xs transition-all duration-200 border border-white/40">
+      <div class="swiss-card p-5 transition-all duration-200">
         <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
           <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
             <Icons name="sparkles" size="16" class="text-slate-700" />
@@ -234,7 +225,7 @@ const errorRate = computed(() => {
       </div>
 
       <!-- 5. 故障率 -->
-      <div class="swiss-card p-5 bg-white/45 backdrop-blur-xs transition-all duration-200 border border-white/40">
+      <div class="swiss-card p-5 transition-all duration-200">
         <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
           <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
             <Icons

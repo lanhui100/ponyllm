@@ -1,8 +1,5 @@
 <template>
   <div class="connect-page flex min-h-screen flex-col justify-center py-12 sm:px-6 lg:px-8 bg-transparent relative overflow-hidden select-none">
-    <!-- Ambient background gradient overlay -->
-    <div class="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[700px] h-[350px] bg-gradient-to-b from-orange-200/40 via-indigo-100/20 to-transparent blur-3xl" />
-
     <div class="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
       <!-- Brand icon & title -->
       <div class="flex items-center justify-center gap-2.5 mb-2">
@@ -18,7 +15,7 @@
     </div>
 
     <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-[420px] px-4 sm:px-0 relative z-10">
-      <UiCard class="p-6 sm:p-8 shadow-sm border border-white/50 bg-white/55 backdrop-blur-xs">
+      <UiCard class="p-6 sm:p-8">
         <div v-if="openMode" class="text-center py-4 space-y-4">
           <div class="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-100">
             <Icons name="check" size="22" />
@@ -44,16 +41,17 @@
               用户名
             </label>
             <div class="relative">
-              <input
+              <UiInput
                 id="username-input"
                 v-model="usernameInput"
                 type="text"
+                size="lg"
                 autocomplete="username"
                 autocapitalize="none"
                 autocorrect="off"
                 spellcheck="false"
                 placeholder="请输入用户名"
-                class="w-full h-10 px-3 py-2 text-sm bg-slate-50/50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-slate-400 focus:ring-2 focus:ring-slate-400/20 text-slate-900 placeholder:text-slate-400 transition-all tracking-wide"
+                class="tracking-wide"
                 :disabled="loading"
               />
             </div>
@@ -64,16 +62,17 @@
               密码
             </label>
             <div class="relative">
-              <input
+              <UiInput
                 id="password-input"
                 v-model="passwordInput"
                 type="password"
+                size="lg"
                 autocomplete="current-password"
                 autocapitalize="none"
                 autocorrect="off"
                 spellcheck="false"
                 placeholder="请输入密码"
-                class="w-full h-10 px-3 py-2 text-sm bg-slate-50/50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-slate-400 focus:ring-2 focus:ring-slate-400/20 text-slate-900 placeholder:text-slate-400 transition-all tracking-wide"
+                class="tracking-wide"
                 :disabled="loading"
               />
             </div>
@@ -117,6 +116,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '../stores/session';
 import { probeOpenMode } from '../router';
 import UiCard from '../components/ui/UiCard.vue';
+import UiInput from '../components/ui/UiInput.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import Icons from '../components/ui/Icons.vue';
 import PonyLogo from '../components/ui/PonyLogo.vue';

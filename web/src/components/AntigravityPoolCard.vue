@@ -1045,7 +1045,7 @@ function waterBarWidth(percent: number | null): string {
 <template>
   <div
     v-if="totalAccounts > 0"
-    class="swiss-card p-4 bg-white/45 backdrop-blur-xs transition-all duration-200 border border-white/40 shadow-xs mb-6"
+    class="swiss-card p-4 transition-all duration-200 mb-6"
     :class="{ 'border-rose-200/80 bg-rose-50/20': activeKeys.length === 0 }"
   >
     <!-- 卡片头部 -->
@@ -1301,7 +1301,7 @@ function waterBarWidth(percent: number | null): string {
                 </div>
                 <div class="flex items-center justify-between">
                   <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="repeat" size="11" class="text-purple-600" />
+                    <Icons name="repeat" size="11" class="text-teal-600" />
                     调用
                   </span>
                   <span>{{ factualCycleSummary.avgRequests5h > 0 ? `${factualCycleSummary.avgRequests5h}次` : '--' }}</span>
@@ -1342,7 +1342,7 @@ function waterBarWidth(percent: number | null): string {
                 </div>
                 <div class="flex items-center justify-between">
                   <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="repeat" size="11" class="text-purple-600" />
+                    <Icons name="repeat" size="11" class="text-teal-600" />
                     调用
                   </span>
                   <span>{{ factualCycleSummary.avgRequestsWeekly > 0 ? `${factualCycleSummary.avgRequestsWeekly}次` : '--' }}</span>
@@ -1383,7 +1383,7 @@ function waterBarWidth(percent: number | null): string {
                 </div>
                 <div class="flex items-center justify-between">
                   <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="repeat" size="11" class="text-purple-600" />
+                    <Icons name="repeat" size="11" class="text-teal-600" />
                     调用
                   </span>
                   <span>{{ factualCycleSummary.avgRequestsMonthly > 0 ? `${factualCycleSummary.avgRequestsMonthly}次` : '--' }}</span>
@@ -1399,7 +1399,7 @@ function waterBarWidth(percent: number | null): string {
     <div
       v-if="selectedKeyData"
       data-testid="single-account-detail-card"
-      class="mt-4 p-4 rounded-xl bg-white/45 backdrop-blur-xs text-slate-800 shadow-xs border border-white/50 transition-all duration-300 animate-in fade-in"
+      class="swiss-card mt-4 p-4 text-slate-800 transition-all duration-200"
     >
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200/50">
         <div class="flex flex-wrap items-center gap-2">

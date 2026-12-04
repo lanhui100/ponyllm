@@ -25,7 +25,11 @@ onMounted(async () => {
 
     <!-- 顶层主内容区（保持相对定位以浮于背景光斑之上） -->
     <div class="relative z-1 min-h-screen">
-      <router-view />
+      <router-view v-slot="{ Component, route }">
+        <div :key="route.path" class="pony-route-enter">
+          <component :is="Component" />
+        </div>
+      </router-view>
     </div>
 
     <!-- 全局毛玻璃通用 Toast（屏幕右下角）/ 二次确认通知组件（居中模态） -->

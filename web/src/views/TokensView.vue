@@ -1,7 +1,13 @@
 <script setup lang="ts">
 // B003: user self-service token panel (JWT plane, /api/user/tokens).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import PageShell from '../components/ui/PageShell.vue';
 import UiCard from '../components/ui/UiCard.vue';
+import UiEmptyState from '../components/ui/UiEmptyState.vue';
+import UiInput from '../components/ui/UiInput.vue';
+import UiModal from '../components/ui/UiModal.vue';
+import UiPageHeader from '../components/ui/UiPageHeader.vue';
+import UiSkeleton from '../components/ui/UiSkeleton.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiBadge from '../components/ui/UiBadge.vue';
 import Icons from '../components/ui/Icons.vue';
@@ -186,7 +192,7 @@ async function handleCreate(): Promise<void> {
     // 契约 §2.4：选中 ≥1 → model_limits: string[]；选中 0 → 键不得出现（undefined）。
     const payload: CreateTokenRequest = {
       name: trimmed,
-      quota: quota.value ?? undefined,
+      quota: typeof quota.value === 'number' && Number.isFinite(quota.value) ? quota.value : undefined,
     };
     if (modelLimits.value.length > 0) {
       payload.model_limits = [...modelLimits.value];
@@ -289,13 +295,12 @@ function fmtModels(list: string[] | null): string {
 <template>
   <div class="min-h-screen">
     <NavBar />
-    <main class="max-w-5xl mx-auto px-4 sm:px-8 py-8 space-y-6">
-      <div class="flex items-center justify-between">
-        <div>
-          <h1 class="text-xl font-bold tracking-tight text-slate-900">我的 Token</h1>
-          <p class="mt-1 text-xs text-slate-500">创建与管理 LLM 访问凭证。</p>
-        </div>
-      </div>
+    <PageShell class="space-y-6">
+      <UiPageHeader
+        title="我的 Token"
+        description="创建与管理 LLM 访问凭证。"
+        class="mb-0!"
+      />
 
       <div v-if="error" class="p-2.5 rounded-lg bg-rose-50 border border-rose-200/60 text-xs text-rose-600">
         <span class="error">{{ error }}</span>
@@ -306,8 +311,24 @@ function fmtModels(list: string[] | null): string {
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-sm font-semibold text-slate-800">Token 列表</h2>
         </div>
-        <div v-if="loading" class="text-xs text-slate-400 py-4">加载中...</div>
-        <div v-else-if="rows.length === 0" class="text-xs text-slate-400 py-4">还没有 Token，请点击下方新增按钮创建。</div>
+        <div v-if="loading" class="space-y-2.5 py-2" role="status" aria-label="正在加载 Token 列表" data-testid="tokens-skeleton">
+          <div v-for="i in 3" :key="i" class="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-900/[0.06] bg-white/50">
+            <div class="space-y-2 flex-1">
+              <UiSkeleton width="140px" height="16px" />
+              <UiSkeleton width="220px" height="12px" />
+            </div>
+            <div class="flex gap-2">
+              <UiSkeleton variant="rect" width="64px" height="32px" />
+              <UiSkeleton variant="rect" width="56px" height="32px" />
+            </div>
+          </div>
+        </div>
+        <UiEmptyState
+          v-else-if="rows.length === 0"
+          icon="key"
+          title="还没有 Token，请点击下方新增按钮创建。"
+          compact
+        />
         <div v-else class="space-y-2.5">
           <div
             v-for="token in rows"
@@ -343,18 +364,18 @@ function fmtModels(list: string[] | null): string {
           </UiButton>
         </div>
       </UiCard>
-    </main>
+    </PageShell>
 
     <!-- 新增编辑弹窗 -->
-    <div
-      v-if="showCreateModal"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-md"
-      data-testid="create-token-modal"
+    <UiModal
+      :open="showCreateModal"
+      max-width="lg"
+      testid="create-token-modal"
+      @close="closeCreateModal"
     >
-      <div class="bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200/80">
         <div class="p-5 border-b border-slate-100 flex items-center justify-between">
           <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Icons name="key" size="16" class="text-indigo-600" />
+            <Icons name="key" size="16" class="text-teal-600" />
             新增 Token
           </h3>
           <button
@@ -376,12 +397,12 @@ function fmtModels(list: string[] | null): string {
               <label for="token-name" class="block text-xs font-medium text-slate-700 mb-1.5">
                 名称 <span class="text-rose-500">*</span>
               </label>
-              <input
+              <UiInput
                 id="token-name"
                 v-model="name"
                 type="text"
+                size="lg"
                 placeholder="Token 名称"
-                class="w-full h-10 px-3 py-2 text-sm bg-slate-50/50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-slate-400 text-slate-900 placeholder:text-slate-400 transition-all"
                 data-testid="token-name-input"
               />
             </div>
@@ -390,13 +411,14 @@ function fmtModels(list: string[] | null): string {
               <label for="token-quota" class="block text-xs font-medium text-slate-700 mb-1.5">
                 用量上限
               </label>
-              <input
+              <UiInput
                 id="token-quota"
-                v-model.number="quota"
+                :model-value="quota"
+                @update:model-value="(v) => (quota = v === '' ? null : Number(v))"
                 type="number"
                 min="0"
+                size="lg"
                 placeholder="留空为不限"
-                class="w-full h-10 px-3 py-2 text-sm bg-slate-50/50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-slate-400 text-slate-900 placeholder:text-slate-400 transition-all"
                 data-testid="token-quota-input"
               />
             </div>
@@ -409,7 +431,7 @@ function fmtModels(list: string[] | null): string {
                 <button
                   type="button"
                   class="w-full min-h-10 px-3 py-2 text-sm bg-slate-50/50 border rounded-lg text-left flex items-center justify-between gap-2 focus:outline-none focus:bg-white transition-all"
-                  :class="modelPickerOpen ? 'border-slate-400 bg-white' : 'border-slate-200'"
+                  :class="modelPickerOpen ? 'border-orange-500 ring-3 ring-orange-500/15 bg-white' : 'border-slate-200/90 hover:border-slate-300'"
                   data-testid="token-models-select"
                   aria-haspopup="listbox"
                   aria-labelledby="token-models-label"
@@ -450,11 +472,11 @@ function fmtModels(list: string[] | null): string {
                   class="absolute z-20 left-0 right-0 bottom-full mb-1 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden"
                 >
                   <div class="p-2 border-b border-slate-100">
-                    <input
+                    <UiInput
                       v-model="modelSearch"
                       type="text"
+                      size="sm"
                       placeholder="搜索模型 id 或名称"
-                      class="w-full h-8 px-2 text-xs bg-slate-50/50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-slate-400 text-slate-900 placeholder:text-slate-400"
                       data-testid="token-models-search"
                     />
                   </div>
@@ -478,7 +500,7 @@ function fmtModels(list: string[] | null): string {
                     >
                       <span
                         class="w-3.5 h-3.5 shrink-0 rounded border flex items-center justify-center"
-                        :class="isModelSelected(m.id) ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300'"
+                        :class="isModelSelected(m.id) ? 'bg-teal-600 border-teal-600 text-white' : 'border-slate-300'"
                       >
                         <Icons v-if="isModelSelected(m.id)" name="check" size="9" />
                       </span>
@@ -499,7 +521,7 @@ function fmtModels(list: string[] | null): string {
                 <span>模型列表加载失败，可留空提交或重试。</span>
                 <button
                   type="button"
-                  class="text-indigo-600 hover:text-indigo-700 transition-colors"
+                  class="text-teal-600 hover:text-teal-700 transition-colors"
                   data-testid="token-models-retry"
                   @click="loadModels"
                 >
@@ -510,7 +532,7 @@ function fmtModels(list: string[] | null): string {
           </div>
         </div>
 
-        <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <div class="p-4 bg-slate-900/[0.025] border-t border-slate-900/[0.06] flex items-center justify-end gap-2">
           <UiButton variant="ghost" size="sm" :disabled="creating" @click="closeCreateModal">
             取消
           </UiButton>
@@ -520,16 +542,17 @@ function fmtModels(list: string[] | null): string {
             <span>{{ creating ? '保存中...' : '保存' }}</span>
           </UiButton>
         </div>
-      </div>
-    </div>
+    </UiModal>
 
     <!-- 生成/轮换后 Token 展示与复制弹窗 -->
-    <div
-      v-if="showResultModal && resultToken"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-md"
-      data-testid="token-result-modal"
+    <UiModal
+      :open="!!(showResultModal && resultToken)"
+      max-width="lg"
+      :close-on-backdrop="false"
+      testid="token-result-modal"
+      @close="closeResultModal"
     >
-      <div class="bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200/80">
+      <template v-if="resultToken">
         <div class="p-5 border-b border-slate-100 flex items-center justify-between">
           <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Icons name="key" size="16" class="text-emerald-600" />
@@ -544,16 +567,19 @@ function fmtModels(list: string[] | null): string {
               访问凭据
             </label>
             <div class="flex items-center gap-2">
-              <input
+              <UiInput
                 type="text"
                 readonly
-                :value="resultToken.apiKey"
-                class="flex-1 font-mono text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-900 select-all"
+                mono
+                :model-value="resultToken.apiKey"
+                class="flex-1 select-all"
                 data-testid="plaintext-token-input"
               />
               <UiButton
                 variant="outline"
                 size="sm"
+                class="min-w-[82px]"
+                :class="copied ? 'text-emerald-700! border-emerald-200! bg-emerald-50/80!' : ''"
                 data-testid="copy-token-btn"
                 @click="handleCopy"
               >
@@ -564,7 +590,7 @@ function fmtModels(list: string[] | null): string {
           </div>
         </div>
 
-        <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+        <div class="p-4 bg-slate-900/[0.025] border-t border-slate-900/[0.06] flex justify-end">
           <UiButton
             size="sm"
             data-testid="close-result-modal-btn"
@@ -573,7 +599,7 @@ function fmtModels(list: string[] | null): string {
             关闭
           </UiButton>
         </div>
-      </div>
-    </div>
+      </template>
+    </UiModal>
   </div>
 </template>

@@ -2,6 +2,8 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useAdminConfig } from '../composables/useAdminConfig';
 import NavBar from '../components/NavBar.vue';
+import PageShell from '../components/ui/PageShell.vue';
+import UiPageHeader from '../components/ui/UiPageHeader.vue';
 import ProviderCard from '../components/governance/ProviderCard.vue';
 import StrategySection from '../components/governance/StrategySection.vue';
 import AggregateModelSection from '../components/governance/AggregateModelSection.vue';
@@ -502,7 +504,7 @@ onUnmounted(() => {
   <div class="min-h-screen bg-transparent text-slate-900 pb-16">
     <NavBar />
 
-    <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+    <PageShell>
       <!-- 只读模式安全警示胶囊 -->
       <div
         v-if="!adminWriteEnabled"
@@ -516,21 +518,17 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 页面头部：精简标题与操作栏 -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-7">
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2.5">
-            模型管理
-            <UiBadge variant="secondary" class="font-mono text-[13px] font-semibold" data-testid="config-version-val">
-              v{{ configVersion }}
-            </UiBadge>
-          </h1>
-          <p class="text-sm text-slate-500 mt-1.5">
-            统一管理模型提供商、挂载模型字典、密钥池与 Auto 智能路由顺序
-          </p>
-        </div>
-
-        <div class="flex items-center gap-2 self-start sm:self-auto">
+      <!-- 页面头部：统一使用 UiPageHeader -->
+      <UiPageHeader
+        title="模型管理"
+        description="统一管理模型提供商、挂载模型字典、密钥池与 Auto 智能路由顺序"
+      >
+        <template #badge>
+          <UiBadge variant="secondary" class="font-mono text-[13px] font-semibold" data-testid="config-version-val">
+            v{{ configVersion }}
+          </UiBadge>
+        </template>
+        <template #actions>
           <!-- 刷新数据 -->
           <UiTooltip content="刷新远端配置">
             <UiButton
@@ -555,13 +553,13 @@ onUnmounted(() => {
             <Icons name="plus" size="14" />
             服务商
           </UiButton>
-        </div>
-      </div>
+        </template>
+      </UiPageHeader>
 
       <!-- 拨测进度条 -->
       <div v-if="batchTesting.running" class="h-1.5 w-full bg-slate-200/80 rounded-full mb-6 overflow-hidden">
         <div
-          class="h-full bg-indigo-600 transition-all duration-200"
+          class="h-full bg-teal-600 transition-all duration-200"
           :style="{ width: `${(batchTesting.current / Math.max(1, batchTesting.total)) * 100}%` }"
         />
       </div>
@@ -624,7 +622,7 @@ onUnmounted(() => {
                   type="text"
                   placeholder="例如: openai / deepseek"
                   required
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 focus:bg-white/90"
+                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
                   data-testid="provider-name-input"
                 />
               </div>
@@ -636,7 +634,7 @@ onUnmounted(() => {
                   type="url"
                   placeholder="https://tokens.ponyjob.top/v1"
                   required
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 focus:bg-white/90"
+                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
                   data-testid="provider-base-url-input"
                 />
               </div>
@@ -649,7 +647,7 @@ onUnmounted(() => {
                   v-model="newProviderForm.default_model"
                   type="text"
                   placeholder="gpt-4o"
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 focus:bg-white/90"
+                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
                   data-testid="provider-default-model-input"
                 />
               </div>
@@ -658,7 +656,7 @@ onUnmounted(() => {
                 <label class="block text-[13px] font-medium text-slate-700 mb-1.5">路由调度算法</label>
                 <select
                   v-model="newProviderForm.strategy"
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 focus:bg-white/90"
+                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
                 >
                   <option value="priority">主备优先级 (Priority)</option>
                   <option value="round_robin">轮询 (Round Robin)</option>
@@ -672,7 +670,7 @@ onUnmounted(() => {
               <label class="block text-[13px] font-medium text-slate-700 mb-1.5">计费模式</label>
               <select
                 v-model="newProviderForm.billing_mode"
-                class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 focus:bg-white/90"
+                class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
                 data-testid="provider-billing-mode-select"
               >
                 <option value="metered">按量计费 (metered)</option>
@@ -785,7 +783,7 @@ onUnmounted(() => {
                   type="text"
                   placeholder="antigravity"
                   required
-                  class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 focus:bg-white"
+                  class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
                   data-testid="ag-provider-input"
                 />
               </div>
@@ -813,7 +811,7 @@ onUnmounted(() => {
                     type="button"
                     size="sm"
                     :disabled="fetchingAuthUrl"
-                    class="bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs font-medium"
+                    class="bg-teal-600 hover:bg-teal-700 text-white shadow-xs font-medium"
                     data-testid="ag-fetch-url-btn"
                     @click="fetchAndOpenAuthUrl"
                   >
@@ -837,16 +835,16 @@ onUnmounted(() => {
               <!-- 自动授权监听动态状态条 -->
               <div
                 v-if="oauthWaiting"
-                class="flex items-center justify-between p-3 bg-indigo-50/80 border border-indigo-200/70 rounded-lg text-[13px] text-indigo-900 animate-pulse"
+                class="flex items-center justify-between p-3 bg-teal-50/80 border border-teal-200/70 rounded-lg text-[13px] text-teal-900 animate-pulse"
                 data-testid="ag-waiting-indicator"
               >
                 <div class="flex items-center gap-2">
-                  <Icons name="refresh" size="14" class="animate-spin text-indigo-600" />
+                  <Icons name="refresh" size="14" class="animate-spin text-teal-600" />
                   <span>已打开授权弹窗，等待 Google 回调。若本机没有监听该回环端口，请从地址栏复制完整链接粘贴到下方输入框。</span>
                 </div>
                 <button
                   type="button"
-                  class="text-xs text-indigo-600 hover:text-indigo-800 underline cursor-pointer font-medium"
+                  class="text-xs text-teal-600 hover:text-teal-800 underline cursor-pointer font-medium"
                   @click="cleanupOAuthSession"
                 >
                   取消自动等待
@@ -878,7 +876,7 @@ onUnmounted(() => {
                   type="text"
                   placeholder="例如: http://localhost:51121/oauth2callback?code=4/0A... 或纯 Code"
                   required
-                  class="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400"
+                  class="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                   data-testid="ag-code-input"
                 />
               </div>
@@ -1048,7 +1046,7 @@ onUnmounted(() => {
           @notice="showToast"
         />
       </div>
-    </main>
+    </PageShell>
 
     <!-- 一次性明文密钥展示弹窗 -->
     <KeySecretModal

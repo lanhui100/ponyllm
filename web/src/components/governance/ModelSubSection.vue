@@ -760,7 +760,7 @@ async function handleDelete(name: string) {
                     placeholder="例如: gpt-4o，必须与上游模型标识一致"
                     required
                     autocomplete="off"
-                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                     data-testid="model-name-input"
                   />
                 </div>
@@ -775,7 +775,7 @@ async function handleDelete(name: string) {
                     type="text"
                     placeholder="控制台展示用，留空则显示模型 ID"
                     autocomplete="off"
-                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                     data-testid="model-display-name-input"
                   />
                 </div>
@@ -851,7 +851,7 @@ async function handleDelete(name: string) {
                       v-model="form.context_window"
                       type="text"
                       placeholder="输入自定义上下文容量，例如: 256k"
-                      class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500 mt-1"
+                      class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 mt-1"
                       data-testid="model-context-window-input"
                     />
                   </UiCollapsible>
@@ -986,7 +986,7 @@ async function handleDelete(name: string) {
                           v-model="form.base_url"
                           type="text"
                           placeholder="例如: https://api.openai.com/v1 或留空继承服务商配置"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                           data-testid="model-base-url-input"
                         />
                       </div>
@@ -1017,7 +1017,7 @@ async function handleDelete(name: string) {
                           v-model="form.proxy"
                           type="text"
                           placeholder="例如: http://127.0.0.1:8899"
-                          class="mt-1.5 w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                          class="mt-1.5 w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                           data-testid="model-proxy-input"
                         />
                         <p v-else class="text-3xs text-slate-400 mt-1">关闭 = 直连；需要该模型经代理（如 pproxy 出海）访问上游时打开此开关。</p>
@@ -1034,7 +1034,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="decimal"
                             placeholder="Temperature 如 0.7"
-                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-temperature-input"
                           />
                         </div>
@@ -1044,7 +1044,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="decimal"
                             placeholder="Top P 如 0.9"
-                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-top-p-input"
                           />
                         </div>
@@ -1066,7 +1066,7 @@ async function handleDelete(name: string) {
                           type="text"
                           inputmode="numeric"
                           placeholder="例如 10（留空 = 0，无偏好）"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                           data-testid="model-priority-input"
                         />
                       </div>
@@ -1091,7 +1091,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="numeric"
                             placeholder="如 10"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-rpm-input"
                           />
                         </div>
@@ -1102,7 +1102,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="numeric"
                             placeholder="如 100000"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-tpm-input"
                           />
                         </div>
@@ -1113,7 +1113,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="numeric"
                             placeholder="默认 60"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-window-secs-input"
                           />
                         </div>
@@ -1124,7 +1124,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="numeric"
                             placeholder="如 4"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-concurrency-input"
                           />
                         </div>
@@ -1140,7 +1140,7 @@ async function handleDelete(name: string) {
                         <div class="col-span-2 flex items-center gap-2 pt-0.5">
                           <button
                             type="button"
-                            class="text-3xs text-slate-400 hover:text-red-600 underline underline-offset-2 cursor-pointer transition-colors"
+                            class="text-3xs text-slate-400 hover:text-rose-600 underline underline-offset-2 cursor-pointer transition-colors"
                             data-testid="model-rate-limits-clear"
                             @click.prevent="clearRateLimits()"
                           >
@@ -1176,7 +1176,7 @@ async function handleDelete(name: string) {
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                                 data-testid="model-input-price-input"
                               />
                             </div>
@@ -1187,7 +1187,7 @@ async function handleDelete(name: string) {
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                                 data-testid="model-cached-price-input"
                               />
                             </div>
@@ -1198,7 +1198,7 @@ async function handleDelete(name: string) {
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                                 data-testid="model-output-price-input"
                               />
                             </div>
@@ -1424,7 +1424,7 @@ async function handleDelete(name: string) {
                     type="text"
                     placeholder="留空则显示模型 ID"
                     autocomplete="off"
-                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                     data-testid="model-display-name-input"
                   />
                 </div>
@@ -1500,7 +1500,7 @@ async function handleDelete(name: string) {
                       v-model="form.context_window"
                       type="text"
                       placeholder="输入自定义上下文容量，例如: 256k"
-                      class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500 mt-1"
+                      class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 mt-1"
                       data-testid="model-context-window-input"
                     />
                   </UiCollapsible>
@@ -1637,7 +1637,7 @@ async function handleDelete(name: string) {
                           v-model="form.base_url"
                           type="text"
                           placeholder="例如: https://api.openai.com/v1 或留空继承服务商配置"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                           data-testid="model-base-url-input"
                         />
                       </div>
@@ -1668,7 +1668,7 @@ async function handleDelete(name: string) {
                           v-model="form.proxy"
                           type="text"
                           placeholder="例如: http://127.0.0.1:8899"
-                          class="mt-1.5 w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                          class="mt-1.5 w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                           data-testid="model-proxy-input"
                         />
                         <p v-else class="text-3xs text-slate-400 mt-1">关闭 = 直连；需要该模型经代理（如 pproxy 出海）访问上游时打开此开关。</p>
@@ -1691,7 +1691,7 @@ async function handleDelete(name: string) {
                           type="text"
                           inputmode="numeric"
                           placeholder="例如 10（留空 = 0，无偏好）"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                           data-testid="model-priority-input"
                         />
                       </div>
@@ -1706,7 +1706,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="decimal"
                             placeholder="Temperature 如 0.7"
-                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-temperature-input"
                           />
                         </div>
@@ -1716,7 +1716,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="decimal"
                             placeholder="Top P 如 0.9"
-                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-top-p-input"
                           />
                         </div>
@@ -1738,7 +1738,7 @@ async function handleDelete(name: string) {
                           type="text"
                           inputmode="numeric"
                           placeholder="例如 10（留空 = 0，无偏好）"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                           data-testid="model-priority-input"
                         />
                       </div>
@@ -1763,7 +1763,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="numeric"
                             placeholder="如 10"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-rpm-input"
                           />
                         </div>
@@ -1774,7 +1774,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="numeric"
                             placeholder="如 100000"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-tpm-input"
                           />
                         </div>
@@ -1785,7 +1785,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="numeric"
                             placeholder="默认 60"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-window-secs-input"
                           />
                         </div>
@@ -1796,7 +1796,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="numeric"
                             placeholder="如 4"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                             data-testid="model-concurrency-input"
                           />
                         </div>
@@ -1812,7 +1812,7 @@ async function handleDelete(name: string) {
                         <div class="col-span-2 flex items-center gap-2 pt-0.5">
                           <button
                             type="button"
-                            class="text-3xs text-slate-400 hover:text-red-600 underline underline-offset-2 cursor-pointer transition-colors"
+                            class="text-3xs text-slate-400 hover:text-rose-600 underline underline-offset-2 cursor-pointer transition-colors"
                             data-testid="model-rate-limits-clear"
                             @click.prevent="clearRateLimits()"
                           >
@@ -1848,7 +1848,7 @@ async function handleDelete(name: string) {
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                                 data-testid="model-input-price-input"
                               />
                             </div>
@@ -1859,7 +1859,7 @@ async function handleDelete(name: string) {
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                                 data-testid="model-cached-price-input"
                               />
                             </div>
@@ -1870,7 +1870,7 @@ async function handleDelete(name: string) {
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
                                 data-testid="model-output-price-input"
                               />
                             </div>

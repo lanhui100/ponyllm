@@ -11,7 +11,7 @@ import UiSkeleton from './ui/UiSkeleton.vue';
     role="status"
     aria-label="轨迹数据加载中"
     data-testid="recorder-skeleton"
-    class="swiss-card flex-1 min-h-0 flex flex-col overflow-hidden border border-white/40 shadow-xs"
+    class="swiss-card flex-1 min-h-0 flex flex-col overflow-hidden"
   >
     <!-- 表头 -->
     <div

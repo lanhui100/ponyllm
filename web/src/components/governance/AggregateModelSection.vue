@@ -226,7 +226,7 @@ async function handleSave() {
     <div class="flex items-start justify-between mb-4 gap-3">
       <div>
         <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-          <Icons name="repeat" size="18" class="text-indigo-600" />
+          <Icons name="repeat" size="18" class="text-teal-600" />
           聚合模型（优先级链）
         </h2>
         <p class="text-xs text-slate-500 mt-1">
@@ -261,12 +261,12 @@ async function handleSave() {
 
     <p
       v-if="hasDuplicateName"
-      class="mb-3 text-xs text-red-600"
+      class="mb-3 text-xs text-rose-600"
       data-testid="aggregate-model-duplicate-error"
     >
       聚合模型名重复：每个虚拟名必须唯一。
     </p>
-    <p v-if="formError" class="mb-3 text-xs text-red-600" data-testid="aggregate-model-error">
+    <p v-if="formError" class="mb-3 text-xs text-rose-600" data-testid="aggregate-model-error">
       {{ formError }}
     </p>
 
@@ -291,7 +291,7 @@ async function handleSave() {
             data-testid="aggregate-model-name"
             placeholder="虚拟模型名，如 deepseek-free"
             :disabled="!adminWriteEnabled"
-            class="flex-1 min-w-[180px] bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+            class="flex-1 min-w-[180px] bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
             @input="model.name = ($event.target as HTMLInputElement).value"
           />
           <label class="flex items-center gap-1 text-[11px] text-slate-600">
@@ -302,7 +302,7 @@ async function handleSave() {
               type="number"
               min="1"
               :disabled="!adminWriteEnabled"
-              class="w-20 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+              class="w-20 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
               @input="setCooldown(modelIndex, ($event.target as HTMLInputElement).value)"
             />
             秒
@@ -316,7 +316,7 @@ async function handleSave() {
           <UiButton
             variant="ghost"
             size="sm"
-            class="h-7 px-2 text-red-500 hover:text-red-700 hover:bg-red-50"
+            class="h-7 px-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
             :data-testid="`aggregate-model-remove-${modelIndex}`"
             :disabled="!adminWriteEnabled"
             @click="removeModel(modelIndex)"
@@ -347,7 +347,7 @@ async function handleSave() {
               :data-testid="`aggregate-chain-provider-${entryIndex}`"
               :disabled="!adminWriteEnabled"
               aria-label="链项 provider"
-              class="w-32 shrink-0 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+              class="w-32 shrink-0 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
               @change="
                 setChainProvider(
                   modelIndex,
@@ -364,7 +364,7 @@ async function handleSave() {
               :data-testid="`aggregate-chain-entry-${entryIndex}`"
               :disabled="!adminWriteEnabled"
               aria-label="链项模型"
-              class="flex-1 min-w-0 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-500"
+              class="flex-1 min-w-0 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
               @change="
                 setChainModel(modelIndex, entryIndex, ($event.target as HTMLSelectElement).value)
               "
@@ -402,7 +402,7 @@ async function handleSave() {
             <UiButton
               variant="ghost"
               size="sm"
-              class="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+              class="h-7 w-7 p-0 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
               :data-testid="`aggregate-chain-remove-${entryIndex}`"
               :disabled="!adminWriteEnabled"
               title="删除该项"

@@ -17,32 +17,32 @@ function handleLogout() {
 </script>
 
 <template>
-  <header class="h-15 bg-slate-900/5 backdrop-blur-md sticky top-0 z-40 px-4 sm:px-8 flex items-center justify-between border-b border-slate-900/5 transition-colors">
-    <div class="flex items-center gap-8">
+  <header class="glass-nav h-14 sticky top-0 z-40 px-4 sm:px-6 lg:px-8 flex items-center justify-between transition-colors">
+    <div class="flex items-center gap-7">
       <div class="flex items-center gap-2.5">
-        <PonyLogo :size="34" />
-        <span class="font-bold text-base tracking-tight text-slate-900">PonyLLM</span>
+        <PonyLogo :size="32" />
+        <span class="font-bold text-[15px] tracking-tight text-slate-900">PonyLLM</span>
       </div>
 
-      <nav class="flex items-center gap-2 text-[15px] font-medium">
+      <nav class="flex items-center gap-1.5 text-sm font-medium">
         <router-link
           to="/dashboard"
-          class="px-3.5 py-1.5 rounded-lg transition-colors text-slate-700 hover:text-slate-950 hover:bg-slate-900/5"
-          :class="{ '!text-slate-950 !bg-slate-900/10 font-semibold shadow-2xs': route.path === '/dashboard' }"
+          class="px-3 py-1.5 rounded-lg transition-all duration-150 text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.04]"
+          :class="{ 'text-slate-950! bg-white/95! font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.06]': route.path === '/dashboard' }"
         >
           Dashboard
         </router-link>
         <router-link
           to="/governance"
-          class="px-3.5 py-1.5 rounded-lg transition-colors text-slate-700 hover:text-slate-950 hover:bg-slate-900/5"
-          :class="{ '!text-slate-950 !bg-slate-900/10 font-semibold shadow-2xs': route.path === '/governance' }"
+          class="px-3 py-1.5 rounded-lg transition-all duration-150 text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.04]"
+          :class="{ 'text-slate-950! bg-white/95! font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.06]': route.path === '/governance' }"
         >
           模型管理
         </router-link>
         <router-link
           to="/recorder"
-          class="px-3.5 py-1.5 rounded-lg transition-colors text-slate-700 hover:text-slate-950 hover:bg-slate-900/5"
-          :class="{ '!text-slate-950 !bg-slate-900/10 font-semibold shadow-2xs': route.path === '/recorder' }"
+          class="px-3 py-1.5 rounded-lg transition-all duration-150 text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.04]"
+          :class="{ 'text-slate-950! bg-white/95! font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.06]': route.path === '/recorder' }"
         >
           轨迹
         </router-link>
@@ -50,8 +50,8 @@ function handleLogout() {
         <router-link
           v-if="session.hasSession()"
           to="/tokens"
-          class="px-3.5 py-1.5 rounded-lg transition-colors text-slate-700 hover:text-slate-950 hover:bg-slate-900/5"
-          :class="{ '!text-slate-950 !bg-slate-900/10 font-semibold shadow-2xs': route.path === '/tokens' }"
+          class="px-3 py-1.5 rounded-lg transition-all duration-150 text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.04]"
+          :class="{ 'text-slate-950! bg-white/95! font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.06]': route.path === '/tokens' }"
         >
           我的 Token
         </router-link>
@@ -59,8 +59,8 @@ function handleLogout() {
         <router-link
           v-if="session.role === 'admin'"
           to="/users"
-          class="px-3.5 py-1.5 rounded-lg transition-colors text-slate-700 hover:text-slate-950 hover:bg-slate-900/5"
-          :class="{ '!text-slate-950 !bg-slate-900/10 font-semibold shadow-2xs': route.path === '/users' }"
+          class="px-3 py-1.5 rounded-lg transition-all duration-150 text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.04]"
+          :class="{ 'text-slate-950! bg-white/95! font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.06]': route.path === '/users' }"
         >
           用户管理
         </router-link>
@@ -72,7 +72,7 @@ function handleLogout() {
         <UiButton
           variant="ghost"
           size="sm"
-          class="text-slate-700 hover:text-rose-600 hover:bg-rose-500/10 text-[13px] gap-1.5 font-medium"
+          class="text-slate-600 hover:text-rose-600 hover:bg-rose-500/10 text-[13px] gap-1.5 font-medium"
           @click="handleLogout"
         >
           <Icons name="lock" size="14" />

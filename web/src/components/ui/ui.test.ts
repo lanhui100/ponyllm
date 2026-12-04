@@ -7,6 +7,12 @@ import UiButton from './UiButton.vue';
 import UiBadge from './UiBadge.vue';
 import UiCollapsible from './UiCollapsible.vue';
 import UiToast from './UiToast.vue';
+import UiInput from './UiInput.vue';
+import UiSelect from './UiSelect.vue';
+import UiModal from './UiModal.vue';
+import UiSegmentedControl from './UiSegmentedControl.vue';
+import UiPageHeader from './UiPageHeader.vue';
+import UiEmptyState from './UiEmptyState.vue';
 import { toast, useToast } from '../../composables/useToast';
 
 describe('UI Primitives & Modern Design System', () => {
@@ -60,6 +66,22 @@ describe('UI Primitives & Modern Design System', () => {
     app.unmount();
   });
 
+  it('renders badge with teal variant and optional status dot', async () => {
+    const app = createApp({
+      render: () => h(UiBadge, { variant: 'teal', dot: true }, () => 'Telemetry'),
+    });
+    app.mount(container);
+    await nextTick();
+
+    const badge = container.querySelector('span');
+    expect(badge?.className).toContain('bg-teal-500/[0.12]');
+    expect(badge?.className).toContain('text-teal-800');
+    const dot = badge?.querySelector('span[aria-hidden="true"]');
+    expect(dot).not.toBeNull();
+    expect(dot?.className).toContain('bg-teal-500');
+    app.unmount();
+  });
+
   it('renders badge with soft tint variants', async () => {
     const app = createApp({
       render: () => h(UiBadge, { variant: 'success' }, () => 'Active'),
@@ -68,8 +90,8 @@ describe('UI Primitives & Modern Design System', () => {
     await nextTick();
 
     const badge = container.querySelector('span');
-    expect(badge?.className).toContain('bg-emerald-600');
-    expect(badge?.className).toContain('text-white');
+    expect(badge?.className).toContain('bg-emerald-500/[0.12]');
+    expect(badge?.className).toContain('text-emerald-800');
     expect(badge?.textContent).toBe('Active');
     app.unmount();
   });
@@ -293,6 +315,129 @@ describe('UI Primitives & Modern Design System', () => {
     await nextTick();
     const { currentToast } = useToast();
     expect(currentToast.value).toBeNull();
+    app.unmount();
+  });
+
+  it('renders UiInput and UiSelect with unified orange focus ring and v-model updates', async () => {
+    let inputVal: string | number = '';
+    let selectVal = 'a';
+    const app = createApp({
+      render: () =>
+        h('div', [
+          h(UiInput, {
+            modelValue: inputVal,
+            placeholder: 'Enter key',
+            'onUpdate:modelValue': (v: string | number) => {
+              inputVal = v;
+            },
+          }),
+          h(
+            UiSelect,
+            {
+              modelValue: selectVal,
+              mono: true,
+              'onUpdate:modelValue': (v: string) => {
+                selectVal = v;
+              },
+            },
+            () => [h('option', { value: 'a' }, 'A'), h('option', { value: 'b' }, 'B')]
+          ),
+        ]),
+    });
+    app.mount(container);
+    await nextTick();
+
+    const inp = container.querySelector('input') as HTMLInputElement;
+    expect(inp.className).toContain('focus:border-orange-500');
+    expect(inp.className).toContain('read-only:bg-slate-50/90');
+    inp.value = 'sk-test';
+    inp.dispatchEvent(new Event('input'));
+    expect(inputVal).toBe('sk-test');
+
+    const sel = container.querySelector('select') as HTMLSelectElement;
+    expect(sel.className).toContain('focus:border-orange-500');
+    expect(sel.className).toContain('font-mono');
+    sel.value = 'b';
+    sel.dispatchEvent(new Event('change'));
+    expect(selectVal).toBe('b');
+
+    app.unmount();
+  });
+
+  it('renders UiModal with L3 glass-overlay and closes on Escape key', async () => {
+    let closed = false;
+    const app = createApp({
+      render: () =>
+        h(
+          UiModal,
+          {
+            open: true,
+            testid: 'sample-modal',
+            onClose: () => {
+              closed = true;
+            },
+          },
+          () => h('div', 'Modal Body')
+        ),
+    });
+    app.mount(container);
+    await nextTick();
+
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.className).toContain('glass-overlay');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closed).toBe(true);
+    app.unmount();
+  });
+
+  it('renders UiSegmentedControl and supports click and ArrowRight navigation', async () => {
+    let current = '24h';
+    const app = createApp({
+      render: () =>
+        h(UiSegmentedControl, {
+          modelValue: current,
+          options: [
+            { value: '1h', label: '1小时' },
+            { value: '24h', label: '24小时' },
+            { value: '7d', label: '7天' },
+          ],
+          'onUpdate:modelValue': (v: string) => {
+            current = v;
+          },
+        }),
+    });
+    app.mount(container);
+    await nextTick();
+
+    const btns = Array.from(container.querySelectorAll('button'));
+    expect(btns.length).toBe(3);
+    expect(btns[1].getAttribute('aria-pressed')).toBe('true');
+
+    btns[1].focus();
+    btns[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(current).toBe('7d');
+    expect(document.activeElement).toBe(btns[2]);
+
+    btns[0].click();
+    expect(current).toBe('1h');
+    app.unmount();
+  });
+
+  it('renders UiPageHeader and UiEmptyState cleanly', async () => {
+    const app = createApp({
+      render: () =>
+        h('div', [
+          h(UiPageHeader, { title: '模型管理', description: '统一治理面板' }),
+          h(UiEmptyState, { icon: 'key', title: '暂无数据', compact: true }),
+        ]),
+    });
+    app.mount(container);
+    await nextTick();
+
+    expect(container.querySelector('h1')?.textContent).toContain('模型管理');
+    expect(container.textContent).toContain('暂无数据');
     app.unmount();
   });
 });

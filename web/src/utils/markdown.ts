@@ -34,7 +34,7 @@ export function renderFastMarkdown(text: string): string {
   });
 
   // 4. 行内代码 `code`
-  escaped = escaped.replace(/`([^`\n]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-slate-200/80 font-mono text-xs text-indigo-700 select-all">$1</code>');
+  escaped = escaped.replace(/`([^`\n]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-slate-200/80 font-mono text-xs text-teal-700 select-all">$1</code>');
 
   // 5. 标题 # ## ###
   escaped = escaped.replace(/^### (.*$)/gim, '<h3 class="font-bold text-sm text-slate-900 mt-2 mb-1">$1</h3>');
