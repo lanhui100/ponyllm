@@ -1,98 +1,266 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { computed, ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
+import { useTelemetry } from '../composables/useTelemetry';
+import { useAdminConfig, isQuotaResultFresh } from '../composables/useAdminConfig';
+import { isAntigravityScope } from '../utils/antigravityQuota';
 import NavBar from '../components/NavBar.vue';
-import DashboardSkeleton from '../components/DashboardSkeleton.vue';
-import GatewayStatusBar from '../components/GatewayStatusBar.vue';
+import PageShell from '../components/ui/PageShell.vue';
+import UiPageHeader from '../components/ui/UiPageHeader.vue';
+import StatusBanner from '../components/StatusBanner.vue';
 import MetricCards from '../components/MetricCards.vue';
+import DashboardSkeleton from '../components/DashboardSkeleton.vue';
 import AntigravityPoolCard from '../components/AntigravityPoolCard.vue';
 import TrendCharts from '../components/TrendCharts.vue';
 import ProviderMatrix from '../components/ProviderMatrix.vue';
-import { useTelemetry } from '../composables/useTelemetry';
-import { useAdminConfig } from '../composables/useAdminConfig';
-import { useSessionStore } from '../stores/session';
-import { useToastStore } from '../stores/toast';
 
 const router = useRouter();
-const session = useSessionStore();
-const toast = useToastStore();
-const telemetry = useTelemetry();
-const admin = useAdminConfig();
 
-const range = ref<'24h' | '7d' | '30d' | 'all'>('24h');
-const initialLoading = ref(true);
+const {
+  keys,
+  providers,
+  keyTestResults,
+  cycleBenchmark,
+  adminWriteEnabled,
+  fetchAll: fetchAdminConfig,
+  testSingleKey,
+} = useAdminConfig({ autoFetch: true });
 
-const antigravityKeys = computed(() =>
-  admin.keys.value.filter((k) => k.provider === 'antigravity')
-);
+const isRefreshingAntigravity = ref(false);
 
-async function handleRangeChange(nextRange: '24h' | '7d' | '30d' | 'all') {
-  range.value = nextRange;
-  try {
-    await telemetry.fetchTimeseries(nextRange);
-  } catch {
-    toast.error('切换统计周期失败');
+const antigravityKeys = computed(() => {
+  const providerMap = new Map<string, string | null>();
+  for (const p of providers.value) {
+    providerMap.set(p.name, p.default_protocol ?? null);
   }
-}
+  return keys.value.filter((k) =>
+    isAntigravityScope(k.provider, providerMap.get(k.provider))
+  );
+});
 
-async function handleRefreshQuotas() {
+async function handleRefreshAntigravityQuotas() {
+  if (antigravityKeys.value.length === 0 || isRefreshingAntigravity.value) return;
+  isRefreshingAntigravity.value = true;
   try {
-    await admin.refreshAntigravityQuotas();
-    toast.success('已完成 Antigravity 算力池配额刷新');
-  } catch {
-    toast.error('刷新配额失败');
-  }
-}
+    // 并发度为 2 的受控错峰探测队列，兼顾探测性能与跨节点锁平滑度
+    const queue = [...antigravityKeys.value];
+    const concurrency = Math.min(2, queue.length);
+    const workers = Array.from({ length: concurrency }, async (_, workerIdx) => {
+      if (workerIdx > 0) {
+        await new Promise((resolve) => setTimeout(resolve, workerIdx * 150));
+      }
+      while (queue.length > 0) {
+        const k = queue.shift();
+        if (!k) break;
+        await testSingleKey(k.id);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    });
+    await Promise.all(workers);
 
-onMounted(async () => {
-  try {
-    await Promise.all([telemetry.loadDashboard(range.value), admin.loadAll()]);
+    // 检查是否有由于跨节点锁冲突处于 lock_busy 状态的 Key，自动延迟 1.5s 补测收敛一次
+    const busyKeys = antigravityKeys.value.filter((k) => {
+      const res = keyTestResults.value[k.id];
+      const errCode = (res?.error_code || '').toLowerCase();
+      const errMsg = (res?.message || '').toLowerCase();
+      return errCode.includes('lock_busy') || errMsg.includes('serialization lock') || errMsg.includes('held by another replica');
+    });
+
+    if (busyKeys.length > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      for (const k of busyKeys) {
+        await testSingleKey(k.id);
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+    }
+
+    // 探测完成后重新拉取 Key 状态：若上游已恢复额度，后端已解除冷却并推入 Active 状态
+    await fetchAdminConfig();
   } finally {
-    initialLoading.value = false;
+    isRefreshingAntigravity.value = false;
   }
+}
+
+// 页面初始化：仅对"无新鲜缓存"的 key 补测，已有新鲜缓存不再自动打上游（防风控）。
+// 全量刷新只走用户手动"刷新配额"按钮。
+onMounted(async () => {
+  // 若首次 fetch 尚未完成或已有 keys，等待配置就绪后触发配额刷新
+  if (antigravityKeys.value.length > 0) {
+    void handleRefreshMissingQuotas();
+  } else {
+    try {
+      await fetchAdminConfig();
+      if (antigravityKeys.value.length > 0) {
+        void handleRefreshMissingQuotas();
+      }
+    } catch {
+      // 忽略初始化波动
+    }
+  }
+});
+
+// 冷却到期刷新：带 30s 防抖 + 可见性守卫，避免多个 key 到期造成高频重复拉取
+let lastCooldownSyncAt = 0;
+function handleCooldownExpired() {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  const now = Date.now();
+  if (now - lastCooldownSyncAt < 30000) return;
+  lastCooldownSyncAt = now;
+  void fetchAdminConfig();
+}
+
+async function handleRefreshMissingQuotas() {
+  if (!adminWriteEnabled.value) return;
+  if (antigravityKeys.value.length === 0 || isRefreshingAntigravity.value) return;
+  const missing = antigravityKeys.value.filter((k) => !isQuotaResultFresh(k.id));
+  if (missing.length === 0) return;
+  isRefreshingAntigravity.value = true;
+  try {
+    // 串行补测 + 800ms 间隔，避免并发打 Google 上游配额接口
+    for (const k of missing) {
+      await testSingleKey(k.id);
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    }
+    await fetchAdminConfig();
+  } finally {
+    isRefreshingAntigravity.value = false;
+  }
+}
+
+function handleNavigateGovernance() {
+  router.push('/governance');
+}
+
+const {
+  health,
+  metrics,
+  stream,
+  history,
+  transport,
+  isDown,
+  selectedRange,
+  isHistoryLoading,
+  historyData,
+  gatewayUptimeBars,
+  setRange,
+  retry,
+} = useTelemetry();
+
+const latestPoint = computed(() => {
+  return history.value[history.value.length - 1];
+});
+
+/** 首屏骨架：三路遥测均未到达时展示，一旦有过数据则永不回骨架（避免轮询闪烁）。 */
+const showSkeleton = computed(() => {
+  return health.value === 'unknown' && metrics.value === null && stream.value === null;
+});
+
+const speed24h = computed<number | undefined>(() => {
+  const points = historyData.value?.points;
+  if (points && points.length > 0) {
+    const totalTps = points.reduce((acc: number, b) => acc + (b.token_throughput ?? 0), 0);
+    return Math.round(totalTps / points.length);
+  }
+  if (metrics.value?.stream?.avg_tps !== undefined && metrics.value.stream.avg_tps !== null) {
+    return Math.round(metrics.value.stream.avg_tps);
+  }
+  return 0;
+});
+
+const activeStreamProviders = computed(() => {
+  if (!stream.value?.providers) return undefined;
+  // 当后台已加载提供商配置时，只保留实际配置中存在的提供商，防止已删除提供商残留
+  if (providers.value && providers.value.length > 0) {
+    const validNames = new Set(providers.value.map((p) => p.name));
+    const filtered: Record<string, any> = {};
+    for (const [name, snap] of Object.entries(stream.value.providers)) {
+      if (validNames.has(name)) {
+        filtered[name] = snap;
+      }
+    }
+    return filtered;
+  }
+  return stream.value.providers;
 });
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col">
+  <div class="dashboard-page">
     <NavBar />
 
-    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
-      <DashboardSkeleton v-if="initialLoading" />
+    <PageShell class="page-content" :class="{ 'is-down': isDown }">
+      <UiPageHeader
+        title="系统仪表盘"
+        description="实时遥测流、上游节点连通性微柱与多周期指标分析"
+      />
+
+      <DashboardSkeleton v-if="showSkeleton" />
 
       <template v-else>
-        <GatewayStatusBar
-          :overview="admin.overview.value"
-          :slots="telemetry.connectivity.value?.gateway ?? []"
-        />
+      <StatusBanner
+        :health="health"
+        :transport="transport"
+        :is-down="isDown"
+        :uptime-bars="gatewayUptimeBars"
+        :speed-24h="speed24h"
+        @retry="retry"
+      />
 
-        <MetricCards
-          :metrics="telemetry.metrics.value"
-          :range="range"
-          :history-data="telemetry.history.value"
-          :loading="telemetry.historyLoading.value"
-          @update:range="handleRangeChange"
-        />
+      <MetricCards
+        :metrics="metrics"
+        :latest-point="latestPoint"
+        :range="selectedRange"
+        :history-data="historyData"
+        :loading="isHistoryLoading"
+        @update:range="setRange"
+      />
 
-        <AntigravityPoolCard
-          v-if="antigravityKeys.length > 0"
-          :keys="antigravityKeys"
-          :key-test-results="admin.keyTestResults.value"
-          :benchmark="admin.benchmark.value"
-          :is-refreshing="admin.refreshingQuotas.value"
-          :admin-write-enabled="session.adminWriteEnabled"
-          @refresh-quotas="handleRefreshQuotas"
-          @cooldown-expired="admin.loadAll()"
-          @navigate-governance="router.push('/governance')"
-        />
+      <AntigravityPoolCard
+        v-if="antigravityKeys.length > 0"
+        :keys="antigravityKeys"
+        :key-test-results="keyTestResults"
+        :benchmark="cycleBenchmark"
+        :is-refreshing="isRefreshingAntigravity"
+        :admin-write-enabled="adminWriteEnabled"
+        @refresh-quotas="handleRefreshAntigravityQuotas"
+        @cooldown-expired="handleCooldownExpired"
+        @navigate-governance="handleNavigateGovernance"
+      />
 
-        <TrendCharts :history="telemetry.history.value" />
+      <TrendCharts
+        :history="history"
+        :history-data="historyData"
+        :range="selectedRange"
+        @update:range="setRange"
+      />
 
-        <ProviderMatrix
-          :providers="telemetry.metrics.value?.providers ?? null"
-          :connectivity="telemetry.connectivity.value?.providers ?? null"
-        />
+      <ProviderMatrix
+        :providers="activeStreamProviders"
+        :range="selectedRange"
+        :provider-tokens="historyData?.provider_tokens"
+        :provider-prompt-tokens="historyData?.provider_prompt_tokens"
+        :provider-completion-tokens="historyData?.provider_completion_tokens"
+        :provider-cached-tokens="historyData?.provider_cached_tokens"
+        @update:range="setRange"
+      />
       </template>
-    </main>
+    </PageShell>
   </div>
 </template>
+
+<style scoped>
+.dashboard-page {
+  min-height: 100vh;
+  background: transparent;
+}
+
+.page-content {
+  transition: filter 0.3s ease;
+}
+
+.page-content.is-down {
+  filter: grayscale(0.85);
+  pointer-events: auto;
+}
+
+</style>

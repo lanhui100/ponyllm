@@ -1,76 +1,217 @@
 <script setup lang="ts">
-import { useToastStore } from '../../stores/toast';
+import { computed } from 'vue';
+import { useToast, type ToastType } from '../../composables/useToast';
 import Icons from './Icons.vue';
 import UiButton from './UiButton.vue';
 
-const store = useToastStore();
+const props = withDefaults(
+  defineProps<{
+    // 兼容原有单条 message 属性传参
+    message?: string | null;
+    type?: ToastType;
+  }>(),
+  {
+    message: null,
+    type: 'info',
+  }
+);
+
+const { currentToast, dismissToast, handleConfirmAction } = useToast();
+
+// 活动的通知项，优先取全局状态，降级取 props.message
+const activeItem = computed(() => {
+  if (currentToast.value) {
+    return currentToast.value;
+  }
+  if (props.message) {
+    return {
+      id: 'prop-toast',
+      type: props.type || 'info',
+      message: props.message,
+      closable: true,
+      isConfirm: false,
+    };
+  }
+  return null;
+});
+
+const isConfirm = computed(() => activeItem.value?.isConfirm === true);
+
+const typeConfig = computed(() => {
+  const type = activeItem.value?.type || 'info';
+  switch (type) {
+    case 'success':
+      return {
+        icon: 'check' as const,
+        iconWrap: 'text-emerald-700',
+        ring: 'ring-emerald-500/10',
+        title: '操作成功',
+      };
+    case 'error':
+      return {
+        icon: 'cross' as const,
+        iconWrap: 'text-rose-700',
+        ring: 'ring-rose-500/10',
+        title: '发生错误',
+      };
+    case 'warning':
+      return {
+        icon: 'warning' as const,
+        iconWrap: 'text-amber-700',
+        ring: 'ring-amber-500/10',
+        title: '提示警告',
+      };
+    case 'info':
+    default:
+      return {
+        icon: 'info' as const,
+        iconWrap: 'text-teal-700',
+        ring: 'ring-teal-500/10',
+        title: '系统通知',
+      };
+  }
+});
 </script>
 
 <template>
-  <!-- Bottom-right glassmorphism toast stack -->
-  <div
-    class="fixed bottom-5 right-5 z-[1100] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"
-    aria-live="polite"
-  >
+  <!-- 遮罩层 (如果是二次确认弹窗模式则提供温和半透明背景毛玻璃聚焦) -->
+  <Transition name="pony-overlay">
     <div
-      v-for="item in store.toasts"
-      :key="item.id"
-      class="pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white/90 backdrop-blur-md border shadow-lg text-sm font-medium text-slate-800"
-      :class="{
-        'border-emerald-200': item.kind === 'success',
-        'border-rose-200': item.kind === 'error',
-        'border-amber-200': item.kind === 'warning',
-        'border-slate-200': item.kind === 'info',
-      }"
-    >
-      <div class="flex items-center gap-2.5 min-w-0">
-        <Icons
-          :name="item.kind === 'success' ? 'check' : item.kind === 'error' || item.kind === 'warning' ? 'warning' : 'sparkles'"
-          size="16"
-          :class="{
-            'text-emerald-600 shrink-0': item.kind === 'success',
-            'text-rose-600 shrink-0': item.kind === 'error',
-            'text-amber-600 shrink-0': item.kind === 'warning',
-            'text-sky-600 shrink-0': item.kind === 'info',
-          }"
-        />
-        <span class="truncate">{{ item.message }}</span>
-      </div>
-      <button
-        type="button"
-        class="text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
-        aria-label="关闭通知"
-        @click="store.dismiss(item.id)"
-      >
-        <Icons name="cross" size="14" />
-      </button>
-    </div>
-  </div>
+      v-if="activeItem && isConfirm"
+      class="fixed inset-0 z-50 bg-slate-950/28 backdrop-blur-xs transition-opacity"
+      data-testid="toast-overlay"
+      @click="handleConfirmAction(false)"
+    />
+  </Transition>
 
-  <!-- Centered confirmation dialog -->
-  <div
-    v-if="store.confirmState.open"
-    class="fixed inset-0 z-[1200] bg-slate-900/35 backdrop-blur-xs flex items-center justify-center p-4"
-    @click="store.resolveConfirm(false)"
-  >
+  <!-- 轻提示 Toast 落屏幕右下角；二次确认 Confirm 仍居中 -->
+  <Transition :name="isConfirm ? 'pony-toast-center' : 'pony-toast-corner'">
     <div
-      class="bg-white/95 backdrop-blur-xl rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4"
-      role="dialog"
-      aria-modal="true"
-      @click.stop
+      v-if="activeItem"
+      class="fixed z-60 select-none pointer-events-auto"
+      :class="[
+        isConfirm
+          ? 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-md'
+          : 'bottom-6 right-6 min-w-[280px] w-auto max-w-[min(32rem,calc(100vw-3rem))]',
+      ]"
+      data-testid="ui-toast"
+      role="alert"
     >
-      <h3 class="text-base font-bold text-slate-900">{{ store.confirmState.title }}</h3>
-      <p class="text-sm text-slate-600 leading-relaxed">{{ store.confirmState.message }}</p>
-      <div class="flex items-center justify-end gap-2.5 pt-2">
-        <UiButton variant="secondary" size="sm" @click="store.resolveConfirm(false)">取消</UiButton>
-        <UiButton
-          :variant="store.confirmState.danger ? 'danger' : 'primary'"
-          size="sm"
-          @click="store.resolveConfirm(true)"
+      <!-- 手动关闭按钮 (位于卡片右上角，仅非 Confirm 或显式 closable 时展示) -->
+      <button
+        v-if="activeItem.closable && !isConfirm"
+        type="button"
+        class="absolute top-2.5 right-2.5 w-4 h-4 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-500/15 transition-colors cursor-pointer border-0 outline-none p-0 z-20"
+        aria-label="关闭通知"
+        data-testid="toast-close-btn"
+        @click="dismissToast(activeItem.id)"
+      >
+        <Icons name="cross" size="10" />
+      </button>
+
+      <div
+        class="glass-overlay relative overflow-hidden p-5 transition-all text-slate-900"
+      >
+        <!-- 内部顶层高透微渐变光感 (增强毛玻璃流光与通透度) -->
+        <div class="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-gradient-to-br from-white/30 to-transparent blur-lg pointer-events-none" />
+
+        <div class="relative flex items-start gap-3.5">
+          <!-- 语义图标 (无背景、无边框、颜色更深) -->
+          <div
+            class="w-7 h-7 flex items-center justify-center shrink-0 transition-transform duration-200"
+            :class="typeConfig.iconWrap"
+            data-testid="toast-icon-wrap"
+          >
+            <Icons :name="typeConfig.icon" size="22" />
+          </div>
+
+          <!-- 内容主体 -->
+          <div class="flex-1 pt-0.5 min-w-0 pr-6">
+            <h4
+              v-if="activeItem.title || isConfirm"
+              class="text-sm font-bold text-slate-900 tracking-tight mb-1 flex items-center gap-2"
+              data-testid="toast-title"
+            >
+              {{ activeItem.title || typeConfig.title }}
+            </h4>
+            <div
+              class="text-sm font-medium text-slate-700 leading-relaxed break-words"
+              data-testid="toast-message"
+            >
+              {{ activeItem.message }}
+            </div>
+          </div>
+        </div>
+
+        <!-- 二次确认交互按钮组 -->
+        <div
+          v-if="isConfirm"
+          class="mt-5 pt-3.5 border-t border-slate-900/10 flex items-center justify-end gap-2.5"
+          data-testid="toast-confirm-actions"
         >
-          {{ store.confirmState.confirmLabel }}
-        </UiButton>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            class="px-3.5 text-slate-700 hover:text-slate-900 hover:bg-white/40"
+            data-testid="toast-cancel-btn"
+            @click="handleConfirmAction(false)"
+          >
+            {{ activeItem.cancelText || '取消' }}
+          </UiButton>
+          <UiButton
+            :variant="activeItem.variant || 'destructive'"
+            size="sm"
+            class="px-4 font-semibold shadow-sm"
+            data-testid="toast-ok-btn"
+            @click="handleConfirmAction(true)"
+          >
+            {{ activeItem.confirmText || '确定' }}
+          </UiButton>
+        </div>
       </div>
     </div>
-  </div>
+  </Transition>
 </template>
+
+<style scoped>
+/* 居中弹出与收缩动画：具有弹性与现代极简质感 */
+.pony-toast-center-enter-active {
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pony-toast-center-leave-active {
+  transition: all 0.18s cubic-bezier(0.4, 0, 1, 1);
+}
+.pony-toast-center-enter-from {
+  opacity: 0;
+  transform: translate(-50%, -46%) scale(0.94);
+}
+.pony-toast-center-leave-to {
+  opacity: 0;
+  transform: translate(-50%, -48%) scale(0.96);
+}
+
+/* 右下角 Toast：从右侧轻微滑入 */
+.pony-toast-corner-enter-active {
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pony-toast-corner-leave-active {
+  transition: all 0.18s cubic-bezier(0.4, 0, 1, 1);
+}
+.pony-toast-corner-enter-from {
+  opacity: 0;
+  transform: translate(12px, 8px) scale(0.97);
+}
+.pony-toast-corner-leave-to {
+  opacity: 0;
+  transform: translate(8px, 4px) scale(0.98);
+}
+
+.pony-overlay-enter-active,
+.pony-overlay-leave-active {
+  transition: opacity 0.2s ease;
+}
+.pony-overlay-enter-from,
+.pony-overlay-leave-to {
+  opacity: 0;
+}
+</style>

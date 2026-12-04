@@ -3,42 +3,64 @@ import { computed } from 'vue';
 
 const props = withDefaults(
   defineProps<{
-    variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
-    size?: 'sm' | 'md' | 'lg';
-    type?: 'button' | 'submit' | 'reset';
+    variant?: 'default' | 'outline' | 'ghost' | 'destructive' | 'secondary';
+    size?: 'default' | 'sm' | 'lg' | 'icon';
     disabled?: boolean;
+    type?: 'button' | 'submit' | 'reset';
+    class?: string;
   }>(),
   {
-    variant: 'primary',
-    size: 'md',
-    type: 'button',
+    variant: 'default',
+    size: 'default',
     disabled: false,
+    type: 'button',
+    class: '',
   }
 );
 
-const classes = computed(() => {
-  const base =
-    'inline-flex items-center justify-center whitespace-nowrap shrink-0 rounded-lg font-medium transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-slate-900/20';
+const emit = defineEmits<{
+  (e: 'click', event: MouseEvent): void;
+}>();
 
-  const variants: Record<string, string> = {
-    primary: 'bg-slate-900 text-white hover:bg-slate-800 shadow-xs',
-    secondary: 'bg-white/70 backdrop-blur-xs text-slate-800 border border-slate-900/10 hover:bg-white/95',
-    ghost: 'bg-transparent text-slate-600 hover:bg-slate-900/[0.05] hover:text-slate-900',
-    danger: 'bg-rose-600 text-white hover:bg-rose-700 shadow-xs',
-  };
+const variantClasses = computed(() => {
+  switch (props.variant) {
+    case 'outline':
+      return 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 shadow-2xs';
+    case 'ghost':
+      return 'bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100/80';
+    case 'destructive':
+      return 'bg-rose-600 text-white hover:bg-rose-700 shadow-2xs border-0';
+    case 'secondary':
+      return 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 border border-slate-200/50';
+    case 'default':
+    default:
+      return 'bg-slate-900 text-white hover:bg-slate-800 shadow-2xs';
+  }
+});
 
-  const sizes: Record<string, string> = {
-    sm: 'text-xs px-2.5 py-1.5 gap-1.5',
-    md: 'text-sm px-3.5 py-2 gap-2',
-    lg: 'text-sm px-4 py-2.5 gap-2',
-  };
-
-  return `${base} ${variants[props.variant]} ${sizes[props.size]}`;
+const sizeClasses = computed(() => {
+  switch (props.size) {
+    case 'sm':
+      return 'h-8.5 px-3 text-[13px] font-medium rounded-lg gap-1.5';
+    case 'lg':
+      return 'h-11 px-5 text-base font-medium rounded-xl gap-2.5';
+    case 'icon':
+      return 'h-8.5 w-8.5 p-0 justify-center rounded-lg';
+    case 'default':
+    default:
+      return 'h-9.5 px-4 text-sm font-medium rounded-lg gap-2';
+  }
 });
 </script>
 
 <template>
-  <button :type="type" :disabled="disabled" :class="classes">
+  <button
+    :type="type"
+    :disabled="disabled"
+    class="inline-flex items-center justify-center font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed select-none enabled:active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50 focus-visible:ring-offset-1"
+    :class="[variantClasses, sizeClasses, props.class]"
+    @click="emit('click', $event)"
+  >
     <slot />
   </button>
 </template>

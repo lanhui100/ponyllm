@@ -1,165 +1,542 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import NavBar from '../components/NavBar.vue';
+import UiPageHeader from '../components/ui/UiPageHeader.vue';
+import UiEmptyState from '../components/ui/UiEmptyState.vue';
 import FrameDrawer from '../components/FrameDrawer.vue';
+import RecorderSkeleton from '../components/RecorderSkeleton.vue';
 import Icons from '../components/ui/Icons.vue';
 import UiButton from '../components/ui/UiButton.vue';
-import UiSegmentedControl from '../components/ui/UiSegmentedControl.vue';
-import { useTelemetry } from '../composables/useTelemetry';
-import { formatDateTime, formatTokenHuman } from '../utils/format';
+import UiTooltip from '../components/ui/UiTooltip.vue';
 import type { RecordedFrame } from '../types/telemetry';
+import { maskKey } from '../utils/scrub';
+import { formatDateTime, formatMsInt } from '../utils/format';
+import { useSessionStore } from '../stores/session';
+import { onStopPolling } from '../router';
 
-const telemetry = useTelemetry();
+const frames = ref<RecordedFrame[]>([]);
+const loading = ref(false);
+/** 首屏是否已完成过一次拉取：区分首屏骨架与 2s 轮询，避免轮询闪烁。 */
+const hasLoadedOnce = ref(false);
+const selectedIndex = ref<number>(-1);
+const activeFrame = ref<RecordedFrame | null>(null);
+const isDrawerOpen = ref(false);
+// H3: 只读部署下全文帧被门控（404 telemetry_full_disabled）时的显式提示。
+const fullDisabledNotice = ref<string | null>(null);
 
-const searchQuery = ref('');
-const statusFilter = ref<'all' | 'ok' | 'err'>('all');
-const selectedFrame = ref<RecordedFrame | null>(null);
-const drawerOpen = ref(false);
-const loading = ref(true);
+const filterEndpoint = ref('');
+const filterStatus = ref('all');
+const filterProvider = ref('all');
 
-const statusOptions = [
-  { value: 'all', label: '全部' },
-  { value: 'ok', label: '成功 (2xx)' },
-  { value: 'err', label: '异常 (4xx/5xx)' },
-];
+// 分页状态
+const currentPage = ref(1);
+const pageSize = ref(20);
+const pageSizeOptions = [20, 50, 100];
+
+const tableContainerRef = ref<HTMLDivElement | null>(null);
+const listRowsRef = ref<HTMLTableRowElement[]>([]);
+
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let unregisterStop: (() => void) | null = null;
+
+function getAuthHeaders(): HeadersInit {
+  const session = useSessionStore();
+  const headers: Record<string, string> = {};
+  if (session.token) {
+    headers.Authorization = `Bearer ${session.token.trim()}`;
+  }
+  return headers;
+}
+
+async function fetchFrames() {
+  loading.value = true;
+  try {
+    // 列表模式默认拉取极轻量摘要（不带超大 request/response snippet），瞬时秒开
+    const res = await fetch('/v1/telemetry/recorder', {
+      headers: getAuthHeaders(),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as RecordedFrame[];
+      // Keep most recent first
+      frames.value = data.slice().reverse();
+    }
+  } catch {
+    // network or backend failure
+  } finally {
+    loading.value = false;
+    hasLoadedOnce.value = true;
+  }
+}
+
+// 动态提取已知 provider 列表
+const availableProviders = computed(() => {
+  const set = new Set<string>();
+  for (const f of frames.value) {
+    if (f.provider) {
+      set.add(f.provider);
+    }
+  }
+  return Array.from(set);
+});
 
 const filteredFrames = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
-  return telemetry.frames.value.filter((f) => {
-    const code = f.status_code ?? 0;
-    if (statusFilter.value === 'ok' && (code < 200 || code >= 400)) return false;
-    if (statusFilter.value === 'err' && code >= 200 && code < 400) return false;
-    if (!q) return true;
-    return (
-      f.request_id.toLowerCase().includes(q) ||
-      (f.model || '').toLowerCase().includes(q) ||
-      (f.provider || '').toLowerCase().includes(q) ||
-      f.endpoint.toLowerCase().includes(q)
-    );
+  return frames.value.filter((f) => {
+    if (filterEndpoint.value && !f.endpoint.toLowerCase().includes(filterEndpoint.value.toLowerCase())) {
+      return false;
+    }
+    if (filterProvider.value !== 'all' && (f.provider || 'unknown') !== filterProvider.value) {
+      return false;
+    }
+    if (filterStatus.value !== 'all') {
+      const code = f.status_code ?? 0;
+      if (filterStatus.value === '2xx' && (code < 200 || code >= 300)) return false;
+      if (filterStatus.value === '4xx' && (code < 400 || code >= 500)) return false;
+      if (filterStatus.value === '5xx' && (code < 500 || code >= 600)) return false;
+    }
+    return true;
   });
 });
 
-async function openFrame(frame: RecordedFrame) {
-  selectedFrame.value = frame;
-  drawerOpen.value = true;
-  const full = await telemetry.fetchFrameDetail(frame.request_id);
-  if (full) {
-    selectedFrame.value = full;
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredFrames.value.length / pageSize.value)));
+
+const paginatedFrames = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return filteredFrames.value.slice(start, start + pageSize.value);
+});
+
+// 当筛选条件变化或每页条数变化时重置页码
+watch([filteredFrames, pageSize], () => {
+  if (currentPage.value > totalPages.value) {
+    currentPage.value = totalPages.value;
+  }
+  if (currentPage.value < 1) {
+    currentPage.value = 1;
+  }
+  selectedIndex.value = -1;
+});
+
+async function openFrame(frame: RecordedFrame, idx: number) {
+  selectedIndex.value = idx;
+  activeFrame.value = frame;
+  isDrawerOpen.value = true;
+  fullDisabledNotice.value = null;
+
+  // 懒加载模式：如果当前只有摘要帧，异步按需拉取对应 request_id 的完整全量帧（含超大 payload 与全量 response）
+  if (!frame.request_snippet && !frame.response_snippet) {
+    try {
+      const res = await fetch(`/v1/telemetry/recorder/${encodeURIComponent(frame.request_id)}`, {
+        headers: getAuthHeaders(),
+      });
+      if (res.ok) {
+        const full = (await res.json()) as RecordedFrame;
+        if (activeFrame.value?.request_id === frame.request_id) {
+          activeFrame.value = full;
+        }
+        // 回写缓存
+        const listIdx = frames.value.findIndex((f) => f.request_id === frame.request_id);
+        if (listIdx !== -1) {
+          frames.value[listIdx] = full;
+        }
+      } else if (res.status === 404) {
+        // H3: 只读部署（admin_write_enabled=false）下全文帧被门控，
+        // 保留摘要并给出明确提示而非静默空白。
+        const errBody = (await res.json().catch(() => ({}))) as { error?: { code?: string } };
+        if (errBody?.error?.code === 'telemetry_full_disabled') {
+          fullDisabledNotice.value = '当前为只读部署，全文帧已禁用：仅展示摘要。如需取证全文，请在服务端显式开启 admin 写操作。';
+        }
+      }
+    } catch {
+      // 容错保留原有摘要
+    }
   }
 }
 
-async function refreshFrames() {
-  loading.value = true;
-  try {
-    await telemetry.fetchFrames(true);
-  } finally {
-    loading.value = false;
+function closeDrawer() {
+  isDrawerOpen.value = false;
+}
+
+function changePage(page: number) {
+  if (page < 1 || page > totalPages.value || page === currentPage.value) return;
+  currentPage.value = page;
+  selectedIndex.value = -1;
+  if (tableContainerRef.value) {
+    tableContainerRef.value.scrollTop = 0;
   }
 }
 
-onMounted(refreshFrames);
+function scrollToSelectedRow(index: number) {
+  nextTick(() => {
+    const rowEl = listRowsRef.value[index];
+    if (rowEl && tableContainerRef.value) {
+      const container = tableContainerRef.value;
+      const rowTop = rowEl.offsetTop;
+      const rowBottom = rowTop + rowEl.offsetHeight;
+      const viewTop = container.scrollTop;
+      const viewBottom = viewTop + container.clientHeight;
+
+      if (rowTop < viewTop) {
+        container.scrollTop = rowTop;
+      } else if (rowBottom > viewBottom) {
+        container.scrollTop = rowBottom - container.clientHeight;
+      }
+    }
+  });
+}
+
+function handleKeyDown(e: KeyboardEvent) {
+  // 忽略系统修饰组合键 (如 Ctrl+Up, Cmd+Down)
+  if (e.ctrlKey || e.metaKey || e.altKey) {
+    return;
+  }
+
+  // 抽屉展开时挂起快捷键，防止穿透
+  if (isDrawerOpen.value) {
+    return;
+  }
+
+  // 输入框或选择器聚焦时，不劫持上下键
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+    return;
+  }
+
+  const list = paginatedFrames.value;
+  if (list.length === 0) return;
+
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (selectedIndex.value < list.length - 1) {
+      selectedIndex.value += 1;
+    } else if (currentPage.value < totalPages.value) {
+      // 跨页向下
+      currentPage.value += 1;
+      selectedIndex.value = 0;
+    }
+    scrollToSelectedRow(selectedIndex.value);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (selectedIndex.value > 0) {
+      selectedIndex.value -= 1;
+    } else if (selectedIndex.value === 0 && currentPage.value > 1) {
+      // 跨页向上
+      currentPage.value -= 1;
+      selectedIndex.value = pageSize.value - 1;
+    } else if (selectedIndex.value === -1) {
+      selectedIndex.value = 0;
+    }
+    scrollToSelectedRow(selectedIndex.value);
+  } else if (e.key === 'Enter') {
+    if (selectedIndex.value >= 0 && selectedIndex.value < list.length) {
+      e.preventDefault();
+      openFrame(list[selectedIndex.value], selectedIndex.value);
+    }
+  }
+}
+
+onMounted(() => {
+  void fetchFrames();
+  pollTimer = setInterval(() => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    void fetchFrames();
+  }, 2000);
+
+  unregisterStop = onStopPolling(() => {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  });
+
+  window.addEventListener('keydown', handleKeyDown);
+});
+
+onUnmounted(() => {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  unregisterStop?.();
+  window.removeEventListener('keydown', handleKeyDown);
+});
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col">
+  <div class="min-h-screen flex flex-col bg-transparent text-slate-900">
     <NavBar />
 
-    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
-      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div>
-          <h1 class="text-xl font-bold text-slate-900 tracking-tight">请求轨迹 (Flight Recorder)</h1>
-          <p class="text-sm text-slate-500 mt-0.5">实时回溯网关转发帧、首字延迟、脱敏载荷与一键 cURL 复现</p>
-        </div>
-        <UiButton variant="secondary" size="sm" @click="refreshFrames">
-          <Icons name="refresh" size="14" :class="loading ? 'animate-spin' : ''" />
-          <span>刷新轨迹</span>
-        </UiButton>
-      </div>
+    <main class="flex-1 min-h-0 w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 py-7 flex flex-col">
+      <!-- 页面头部：统一使用 UiPageHeader 并展示轻量化键盘导航提示 -->
+      <UiPageHeader
+        title="轨迹"
+        description="保留 7 天端到端请求详情"
+        class="mb-5! shrink-0"
+      >
+        <template #badge>
+          <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-500 font-normal">
+            <kbd class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/90 font-mono text-[10px] text-slate-600 shadow-2xs">↑</kbd>
+            <kbd class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/90 font-mono text-[10px] text-slate-600 shadow-2xs">↓</kbd>
+            <span>切帧</span>
+            <kbd class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/90 font-mono text-[10px] text-slate-600 shadow-2xs">Enter</kbd>
+            <span>详情</span>
+          </span>
+        </template>
+        <template #actions>
+          <UiTooltip content="刷新远端轨迹">
+            <UiButton
+              variant="outline"
+              size="sm"
+              :disabled="loading"
+              class="refresh-btn"
+              @click="fetchFrames"
+            >
+              <Icons name="refresh" size="14" :class="loading ? 'animate-spin' : ''" />
+              {{ loading ? '拉取中...' : '刷新轨迹' }}
+            </UiButton>
+          </UiTooltip>
+        </template>
+      </UiPageHeader>
 
-      <div class="swiss-card p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="relative flex-1 min-w-[220px] max-w-md">
-          <Icons name="search" size="15" class="text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <!-- Filter Bar: 毛玻璃过滤条 -->
+      <div class="swiss-card p-3.5 sm:p-4 mb-4 flex flex-wrap items-center gap-3 sm:gap-4 text-sm shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">端点:</span>
           <input
-            v-model="searchQuery"
-            type="search"
-            placeholder="搜索模型、Provider、端点或 Request ID..."
-            aria-label="搜索轨迹记录"
-            class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200/90 bg-white/80 text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-slate-900/15"
+            v-model="filterEndpoint"
+            type="text"
+            placeholder="搜索 /v1/..."
+            class="input-search text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-all duration-150 w-36 sm:w-48"
           />
         </div>
 
-        <UiSegmentedControl
-          :model-value="statusFilter"
-          :options="statusOptions"
-          aria-label="轨迹状态筛选"
-          @update:model-value="statusFilter = $event as 'all' | 'ok' | 'err'"
-        />
+        <div class="flex items-center gap-2">
+          <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">状态:</span>
+          <select
+            v-model="filterStatus"
+            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-all duration-150 cursor-pointer"
+          >
+            <option value="all">全部状态</option>
+            <option value="2xx">2xx 成功</option>
+            <option value="4xx">4xx 客户端异常</option>
+            <option value="5xx">5xx 服务端错误</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">Provider:</span>
+          <select
+            v-model="filterProvider"
+            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-all duration-150 cursor-pointer"
+          >
+            <option value="all">全部 Provider</option>
+            <option v-for="prov in availableProviders" :key="prov" :value="prov">
+              {{ prov }}
+            </option>
+          </select>
+        </div>
+
+        <div class="ml-auto text-slate-500 font-mono text-xs sm:text-sm font-medium">
+          共 {{ filteredFrames.length }} / {{ frames.length }} 帧
+        </div>
       </div>
 
-      <div class="swiss-card overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="text-xs text-slate-500 border-b border-slate-200/70 bg-white/40">
-                <th class="py-3 pl-5 pr-3 font-semibold">时间</th>
-                <th class="py-3 px-3 font-semibold">状态</th>
-                <th class="py-3 px-3 font-semibold">模型 / 服务商</th>
-                <th class="py-3 px-3 font-semibold">端点</th>
-                <th class="py-3 px-3 font-semibold text-right">TTFT / 总耗时</th>
-                <th class="py-3 pr-5 pl-3 font-semibold text-right">Tokens (输入/输出)</th>
+      <!-- 首屏骨架：首次拉取未完成且无帧时展示，轮询不闪烁；空列表仍走下方空态 -->
+      <RecorderSkeleton v-if="!hasLoadedOnce && frames.length === 0" />
+
+      <!-- 主列表容器：毛玻璃卡片包裹，撑满视口剩余高度，可纵横滚动无右侧滚动条 -->
+      <div v-else class="swiss-card flex-1 min-h-0 flex flex-col overflow-hidden">
+        <!-- 宽表格容器：支持横向宽展铺开与无滚动条纵向滚动 -->
+        <div
+          ref="tableContainerRef"
+          class="flex-1 min-h-0 overflow-auto no-scrollbar scrollbar-none"
+        >
+          <table class="w-full min-w-[1240px] border-collapse text-left text-sm">
+            <!-- 固顶表头 -->
+            <thead class="sticky top-0 z-10 bg-slate-100/90 backdrop-blur-md border-b border-slate-200/80 text-xs font-semibold text-slate-600 select-none shadow-2xs">
+              <tr>
+                <th class="py-3.5 pl-8 pr-4 w-28">状态</th>
+                <th class="py-3.5 px-4 w-28">耗时</th>
+                <th class="py-3.5 px-4 min-w-[220px]">端点</th>
+                <th class="py-3.5 px-4 w-32">Provider</th>
+                <th class="py-3.5 px-4 w-36">模型</th>
+                <th class="py-3.5 px-4 w-36">Key 标识</th>
+                <th class="py-3.5 px-4 min-w-[200px]">摘要 / Payload</th>
+                <th class="py-3.5 pl-4 pr-8 w-48 text-right">时间</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-200/50 text-sm">
+
+            <tbody class="divide-y divide-slate-100/80">
               <tr
-                v-for="frame in filteredFrames"
+                v-for="(frame, idx) in paginatedFrames"
                 :key="frame.request_id"
-                class="hover:bg-white/60 transition-colors cursor-pointer"
-                @click="openFrame(frame)"
+                :ref="(el) => { if (el) listRowsRef[idx] = el as HTMLTableRowElement; }"
+                class="table-row cursor-pointer transition-colors duration-100 select-none group"
+                :class="{
+                  'bg-orange-50/75! font-medium border-l-2 border-l-orange-500': selectedIndex === idx,
+                  'hover:bg-slate-900/5': selectedIndex !== idx,
+                  'bg-rose-50/40': (frame.status_code ?? 0) >= 400 && selectedIndex !== idx,
+                }"
+                @click="openFrame(frame, idx)"
               >
-                <td class="py-3 pl-5 pr-3 font-mono text-xs text-slate-500 whitespace-nowrap">
-                  {{ formatDateTime(frame.timestamp) }}
-                </td>
-                <td class="py-3 px-3 whitespace-nowrap">
+                <!-- 状态 -->
+                <td class="py-3.5 pl-8 pr-4 whitespace-nowrap">
                   <span
-                    class="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-semibold tabular-nums"
-                    :class="(frame.status_code ?? 0) < 400 ? 'bg-emerald-500/12 text-emerald-800' : 'bg-rose-500/12 text-rose-700'"
+                    class="badge inline-flex items-center px-2 py-0.5 rounded font-mono text-xs font-semibold"
+                    :class="(frame.status_code ?? 0) < 400 ? 'status-ok' : 'status-err'"
                   >
                     {{ frame.status_code ?? '--' }}
                   </span>
                 </td>
-                <td class="py-3 px-3">
-                  <div class="font-semibold text-slate-900 text-[13px]">{{ frame.model || '--' }}</div>
-                  <div class="text-xs text-slate-500">
-                    <span>{{ frame.provider || '--' }}</span>
-                    <span class="mx-1 text-slate-300" aria-hidden="true">·</span>
-                    <span class="font-mono">{{ frame.key_id }}</span>
+
+                <!-- 耗时 -->
+                <td class="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-slate-700">
+                  {{ frame.latency_ms }} ms
+                </td>
+
+                <!-- 端点 -->
+                <td class="py-3.5 px-4 font-mono text-xs text-slate-900">
+                  <div class="truncate max-w-[320px]" :title="frame.endpoint">
+                    {{ frame.endpoint }}
                   </div>
                 </td>
-                <td class="py-3 px-3 font-mono text-xs text-slate-600">{{ frame.endpoint }}</td>
-                <td class="py-3 px-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
-                  <span class="text-teal-700 font-medium">{{ frame.ttft_ms != null ? `${Math.round(frame.ttft_ms)}ms` : '--' }}</span>
-                  <span class="text-slate-400 mx-1">/</span>
-                  <span class="text-slate-800">{{ frame.latency_ms }}ms</span>
+
+                <!-- Provider -->
+                <td class="py-3.5 px-4 whitespace-nowrap text-xs text-slate-600">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100/80 text-slate-700 font-medium">
+                    {{ frame.provider || '--' }}
+                  </span>
                 </td>
-                <td class="py-3 pr-5 pl-3 text-right font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
-                  {{ formatTokenHuman(frame.prompt_tokens ?? 0) }} / {{ formatTokenHuman(frame.completion_tokens ?? 0) }}
+
+                <!-- 模型 -->
+                <td class="py-3.5 px-4 text-xs text-slate-700">
+                  <div class="truncate max-w-[160px] font-mono" :title="frame.model || '--'">
+                    {{ frame.model || '--' }}
+                  </div>
                 </td>
-              </tr>
-              <tr v-if="!loading && filteredFrames.length === 0">
-                <td colspan="6" class="py-10 text-center text-sm text-slate-400">
-                  没有匹配筛选条件的轨迹记录
+
+                <!-- Key 标识 (无需脱敏) -->
+                <td class="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-slate-800 font-medium">
+                  <span :title="frame.key_id">
+                    {{ frame.key_id || '--' }}
+                  </span>
+                </td>
+
+                <!-- 摘要 / 响应概览 -->
+                <td class="py-3.5 px-4 text-xs font-mono text-slate-500">
+                  <div class="truncate max-w-[280px]" :title="frame.error || frame.request_snippet || frame.response_snippet || '--'">
+                    <span v-if="frame.error" class="text-rose-600 font-semibold">
+                      [Err] {{ frame.error }}
+                    </span>
+                    <span v-else-if="frame.stream_flow?.chunks" class="text-emerald-700">
+                      [Stream] {{ frame.stream_flow.chunks }} chunks / {{ formatMsInt(frame.stream_flow.ttft_ms) }}ms ttft
+                    </span>
+                    <span v-else>
+                      {{ frame.request_snippet || frame.response_snippet || '--' }}
+                    </span>
+                  </div>
+                </td>
+
+                <!-- 时间 -->
+                <td class="py-3.5 pl-4 pr-8 whitespace-nowrap text-right font-mono text-xs text-slate-500">
+                  {{ formatDateTime(frame.timestamp) }}
                 </td>
               </tr>
             </tbody>
           </table>
+
+          <!-- 空态 -->
+          <UiEmptyState
+            v-if="filteredFrames.length === 0"
+            icon="info"
+            title="暂无匹配的轨迹帧"
+            description="当前筛选条件下没有记录，可调整过滤条件或刷新重试。"
+          />
+        </div>
+
+        <!-- 底部毛玻璃分页组件 -->
+        <div class="shrink-0 flex flex-wrap items-center justify-between gap-3 px-8 py-3 bg-white/50 backdrop-blur-xs border-t border-slate-200/60 text-xs text-slate-600 select-none">
+          <div class="flex items-center gap-2">
+            <span>每页显示:</span>
+            <select
+              v-model="pageSize"
+              class="bg-white/80 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 cursor-pointer"
+            >
+              <option v-for="opt in pageSizeOptions" :key="opt" :value="opt">
+                {{ opt }} 条
+              </option>
+            </select>
+            <span class="text-slate-400 ml-2">
+              显示第 {{ filteredFrames.length > 0 ? (currentPage - 1) * pageSize + 1 : 0 }} - {{ Math.min(currentPage * pageSize, filteredFrames.length) }} 条
+            </span>
+          </div>
+
+          <div class="flex items-center gap-1.5 ml-auto">
+            <UiButton
+              variant="outline"
+              size="sm"
+              :disabled="currentPage <= 1"
+              class="h-7 px-2.5 text-xs text-slate-700 bg-white/70"
+              @click="changePage(currentPage - 1)"
+            >
+              <Icons name="chevron-left" size="14" />
+              上一页
+            </UiButton>
+
+            <span class="px-2 font-mono text-xs text-slate-700">
+              {{ currentPage }} / {{ totalPages }}
+            </span>
+
+            <UiButton
+              variant="outline"
+              size="sm"
+              :disabled="currentPage >= totalPages"
+              class="h-7 px-2.5 text-xs text-slate-700 bg-white/70"
+              @click="changePage(currentPage + 1)"
+            >
+              下一页
+              <Icons name="chevron-right" size="14" />
+            </UiButton>
+          </div>
         </div>
       </div>
     </main>
 
+    <!-- Frame Details Drawer -->
+    <div
+      v-if="fullDisabledNotice"
+      class="mx-8 mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
+      role="status"
+    >
+      <Icons name="info" size="14" class="shrink-0 opacity-70" />
+      <span>{{ fullDisabledNotice }}</span>
+      <button
+        type="button"
+        class="ml-auto shrink-0 underline underline-offset-2 hover:text-amber-900"
+        @click="fullDisabledNotice = null"
+      >
+        知道了
+      </button>
+    </div>
     <FrameDrawer
-      :frame="selectedFrame"
-      :is-open="drawerOpen"
-      @close="drawerOpen = false"
+      :frame="activeFrame"
+      :is-open="isDrawerOpen"
+      @close="closeDrawer"
     />
   </div>
 </template>
+
+<style scoped>
+.badge {
+  letter-spacing: 0.02em;
+}
+
+.status-ok {
+  background: rgba(220, 252, 231, 0.9);
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.status-err {
+  background: rgba(255, 228, 230, 0.9);
+  color: #9f1239;
+  border: 1px solid #fecdd3;
+}
+</style>
