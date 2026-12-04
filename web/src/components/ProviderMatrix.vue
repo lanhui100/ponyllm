@@ -1,257 +1,146 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { ProviderFlowSnapshot } from '../types/telemetry';
+import type { ProviderMetrics, ConnectivitySlot } from '../types/telemetry';
+import { formatTokenHuman } from '../utils/format';
 import Icons from './ui/Icons.vue';
 import UiTooltip from './ui/UiTooltip.vue';
-import UptimeBars from './ui/UptimeBars.vue';
 
-const props = withDefaults(
-  defineProps<{
-    providers: Record<string, ProviderFlowSnapshot> | undefined;
-    range?: '24h' | '7d' | '30d' | 'all';
-    providerTokens?: Record<string, number>;
-    providerPromptTokens?: Record<string, number>;
-    providerCompletionTokens?: Record<string, number>;
-    providerCachedTokens?: Record<string, number>;
-  }>(),
-  {
-    range: '24h',
-  }
-);
-
-const emit = defineEmits<{
-  (e: 'update:range', range: '24h' | '7d' | '30d' | 'all'): void;
+const props = defineProps<{
+  providers?: Record<string, ProviderMetrics> | null;
+  connectivity?: Record<string, ConnectivitySlot[]> | null;
 }>();
 
-const sortedProviders = computed(() => {
+const rows = computed(() => {
   if (!props.providers) return [];
-  return Object.entries(props.providers)
-    .map(([name, snapshot]) => ({ name, snapshot }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  return Object.entries(props.providers).map(([key, item]) => {
+    const prompt = item.prompt_tokens ?? 0;
+    const cached = item.cached_tokens ?? 0;
+    const hitRate = prompt > 0 ? Math.min(100, Math.round((cached / prompt) * 100)) : 0;
+    const totalReq = item.total_requests ?? 0;
+    const failedReq = item.failed_requests ?? 0;
+    const errRate = totalReq > 0 ? ((failedReq / totalReq) * 100).toFixed(1) : '0.0';
+    const slots: ConnectivitySlot[] =
+      props.connectivity?.[key] ??
+      (item.uptime_slots
+        ? item.uptime_slots.map((status, idx) => ({
+            timestamp: `T-${24 - idx}h`,
+            status,
+          }))
+        : Array.from({ length: 24 }, (_, idx) => ({
+            timestamp: `T-${24 - idx}h`,
+            status: 'ok' as const,
+            ttft_ms: item.avg_ttft_ms ?? 420,
+          })));
+
+    return {
+      id: key,
+      name: item.provider || key,
+      totalReq,
+      failedReq,
+      errRate,
+      prompt,
+      completion: item.completion_tokens ?? 0,
+      cached,
+      total: item.total_tokens ?? prompt + (item.completion_tokens ?? 0),
+      hitRate,
+      ttft: item.avg_ttft_ms != null ? `${Math.round(item.avg_ttft_ms)} ms` : '--',
+      tps: item.avg_tps != null ? `${Math.round(item.avg_tps)} t/s` : '--',
+      slots,
+    };
+  });
 });
 
-const rangeOptions: Array<{ key: '24h' | '7d' | '30d'; label: string }> = [
-  { key: '24h', label: '24小时' },
-  { key: '7d', label: '7天' },
-  { key: '30d', label: '30天' },
-];
-
-const effectiveRange = computed(() => (props.range === 'all' ? '30d' : props.range));
-
-const totalAllTokens = computed(() => {
-  let sum = 0;
-  if (props.providerTokens) {
-    for (const v of Object.values(props.providerTokens)) {
-      sum += v;
-    }
-  } else if (props.providers) {
-    for (const p of Object.values(props.providers)) {
-      sum += p.total_tokens || 0;
-    }
-  }
-  return sum;
-});
-
-function getProviderTokens(name: string, p: ProviderFlowSnapshot): number {
-  if (props.providerTokens && props.providerTokens[name] !== undefined) {
-    return props.providerTokens[name];
-  }
-  return p.total_tokens || 0;
-}
-
-function getProviderPromptTokens(name: string, p: ProviderFlowSnapshot): number {
-  if (props.providerPromptTokens && props.providerPromptTokens[name] !== undefined) {
-    return props.providerPromptTokens[name];
-  }
-  return p.prompt_tokens || 0;
-}
-
-function getProviderCompletionTokens(name: string, p: ProviderFlowSnapshot): number {
-  if (props.providerCompletionTokens && props.providerCompletionTokens[name] !== undefined) {
-    return props.providerCompletionTokens[name];
-  }
-  return p.completion_tokens || 0;
-}
-
-function getProviderCachedTokens(name: string, p: ProviderFlowSnapshot): number {
-  if (props.providerCachedTokens && props.providerCachedTokens[name] !== undefined) {
-    return props.providerCachedTokens[name];
-  }
-  return p.cached_tokens || 0;
-}
-
-function getProviderCachedPercent(name: string, p: ProviderFlowSnapshot): string {
-  const prompt = getProviderPromptTokens(name, p);
-  const cached = getProviderCachedTokens(name, p);
-  if (prompt <= 0) return '0%';
-  const rate = Math.min(100, Math.round((cached / prompt) * 100));
-  return `${rate}%`;
-}
-
-function formatTokens(n: number): string {
-  if (n >= 1_000_000) return `${Math.round(n / 1_000_000)}M`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
-  return Math.round(n).toString();
-}
-
-function getProviderTtft(p: any): string {
-  const val = p.avg_ttft_ms ?? p.ttft_ms;
-  const hasCalls = (p.stream_count ?? 0) > 0 || (p.total_requests ?? 0) > 0;
-  if (!hasCalls || val === undefined || val === null || val <= 0) return '--';
-  return `${Math.round(val)} ms`;
-}
-
-function getProviderTps(p: any): string {
-  const val = p.avg_tps ?? p.tps;
-  const hasCalls = (p.stream_count ?? 0) > 0 || (p.total_requests ?? 0) > 0;
-  if (!hasCalls || val === undefined || val === null || val <= 0) return '--';
-  return `${Math.round(val)} t/s`;
+function slotColor(slot: ConnectivitySlot): string {
+  if (slot.status === 'error') return 'bg-rose-500';
+  if (slot.status === 'degraded') return 'bg-amber-400';
+  if (slot.status === 'empty') return 'bg-slate-200';
+  if (slot.ttft_ms != null && slot.ttft_ms > 2500) return 'bg-amber-400';
+  return 'bg-emerald-500';
 }
 </script>
 
 <template>
-  <div class="swiss-card p-6 mb-6 transition-all duration-200">
-    <!-- 头部区域：标题与周期 Switch -->
-    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4">
+  <section class="swiss-card p-5">
+    <div class="flex items-center justify-between gap-3 pb-4 mb-3 border-b border-slate-200/60">
       <div class="flex items-center gap-2.5">
-        <div class="flex items-center text-slate-900">
+        <div class="w-8 h-8 rounded-lg bg-slate-900/5 flex items-center justify-center text-slate-700">
           <Icons name="server" size="16" />
         </div>
         <div>
-          <div class="flex items-center gap-2">
-            <h2 class="text-base font-bold text-slate-900 tracking-tight">提供商状态</h2>
-            <UiTooltip
-              content="展示各上游供应商最近调用的连通性微柱（每柱一次调用，最近40次；绿色 <5s 畅通、黄色 5~10s 延迟、橙色 10~60s 较慢、红色 ≥60s 或失败）、统计周期内的累计 Token 消耗与占比，以及平均首字延迟（TTFT）和平均生成速率（TPS）。数据经服务端持久化，重启后可恢复。"
-              wrap
-            >
-              <button
-                type="button"
-                aria-label="提供商状态说明"
-                class="text-slate-400 hover:text-slate-600 transition-colors cursor-help inline-flex items-center"
-              >
-                <Icons name="info" size="14" />
-              </button>
-            </UiTooltip>
-          </div>
-          <p class="text-[13px] text-slate-500">活跃上游节点的连通性微柱切片与吞吐概览</p>
+          <h2 class="text-base font-bold text-slate-800 tracking-tight">上游服务商吞吐与连通性</h2>
+          <p class="text-xs text-slate-500">按 Provider 聚合 24h TTFT 槽位、Token 吞吐与缓存命中率</p>
         </div>
       </div>
-
-      <!-- 24小时 / 7天 / 30天 Switch 选择器 -->
-      <div class="segment-track inline-flex items-center">
-          <button
-            v-for="opt in rangeOptions"
-            :key="opt.key"
-            type="button"
-            class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-all duration-150 cursor-pointer"
-            :class="[
-              effectiveRange === opt.key
-                ? 'bg-white text-slate-950 font-semibold'
-                : 'text-slate-600 hover:text-slate-900',
-            ]"
-          @click="emit('update:range', opt.key)"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
+      <span class="text-xs text-slate-500 tabular-nums">{{ rows.length }} 服务商</span>
     </div>
 
-    <div v-if="!providers || Object.keys(providers).length === 0" class="text-sm text-slate-500 py-8 text-center">
-      暂无活跃 Provider 节点数据
+    <div v-if="rows.length === 0" class="py-8 text-center text-sm text-slate-400">
+      暂无上游服务商遥测数据
     </div>
 
     <div v-else class="overflow-x-auto">
-      <table class="w-full text-left text-[14px]">
+      <table class="w-full text-left border-collapse">
         <thead>
-          <tr class="text-slate-500 font-medium text-[13px]">
-            <th class="pb-3 pt-2 px-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="server" size="14" />提供商</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="activity" size="14" />连通性状态</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="arrow-down-left" size="14" />输入</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="arrow-up-right" size="14" />输出</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="database" size="14" />缓存命中</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="repeat" size="14" />调用次数</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="zap" size="14" />平均 TTFT</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="sparkles" size="14" />平均 TPS</span></th>
-            <th class="pb-3 pt-2 px-2 font-semibold text-right whitespace-nowrap"><span class="inline-flex items-center gap-1.5 justify-end"><Icons name="warning" size="14" />错误数</span></th>
+          <tr class="text-xs text-slate-500 border-b border-slate-200/70">
+            <th class="py-2.5 pr-4 font-semibold">Provider</th>
+            <th class="py-2.5 px-3 font-semibold">24h 连通性 (TTFT)</th>
+            <th class="py-2.5 px-3 font-semibold text-right">调用 / 故障</th>
+            <th class="py-2.5 px-3 font-semibold text-right">输入 / 输出</th>
+            <th class="py-2.5 px-3 font-semibold text-right">缓存命中</th>
+            <th class="py-2.5 px-3 font-semibold text-right">平均 TTFT</th>
+            <th class="py-2.5 pl-3 font-semibold text-right">平均 TPS</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody class="divide-y divide-slate-200/50 text-sm">
           <tr
-            v-for="{ name, snapshot: p } in sortedProviders"
-            :key="name"
-            class="hover:bg-white/70 transition-colors group"
+            v-for="row in rows"
+            :key="row.id"
+            class="hover:bg-white/50 transition-colors"
           >
-            <!-- Provider 名称 -->
-            <td class="py-3.5 px-2 font-bold text-slate-900 whitespace-nowrap">
-              <span class="text-slate-600 font-mono text-[13px] font-semibold">
-                {{ name }}
+            <td class="py-3 pr-4">
+              <span class="inline-flex items-center gap-2 font-semibold text-slate-900 text-[13px]">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                {{ row.name }}
               </span>
             </td>
-
-            <!-- 柱状连续排列的连通性图例 (Uptime Bars, 5s/10s/60s 阈值) -->
-            <td class="py-3.5 whitespace-nowrap">
-              <UptimeBars
-                :slots="p.uptime_bars?.slots"
-                :latest-latency-ms="p.uptime_bars?.latest_latency_ms"
-                :is-provider="true"
-                :flat="true"
-                bar-height="h-4"
-              />
-            </td>
-
-            <!-- 输入 -->
-            <td class="py-3.5 whitespace-nowrap">
-              <span class="font-mono font-semibold text-slate-600">
-                {{ formatTokens(getProviderPromptTokens(name, p)) }}
-              </span>
-            </td>
-
-            <!-- 输出 -->
-            <td class="py-3.5 whitespace-nowrap">
-              <span class="font-mono font-semibold text-slate-600">
-                {{ formatTokens(getProviderCompletionTokens(name, p)) }}
-              </span>
-            </td>
-
-            <!-- 缓存命中 -->
-            <td class="py-3.5 whitespace-nowrap">
-              <div class="flex items-baseline gap-1.5">
-                <span class="font-mono font-semibold text-slate-600">
-                  {{ formatTokens(getProviderCachedTokens(name, p)) }}
-                </span>
-                <span
-                  v-if="getProviderCachedTokens(name, p) > 0"
-                  class="text-xs font-mono font-semibold text-slate-500"
+            <td class="py-3 px-3">
+              <div class="flex items-center gap-[2px]">
+                <UiTooltip
+                  v-for="(slot, idx) in row.slots"
+                  :key="`${row.id}-${idx}`"
+                  :content="`${slot.timestamp} · ${slot.status.toUpperCase()}${slot.ttft_ms ? ` · TTFT ${Math.round(slot.ttft_ms)}ms` : ''}`"
                 >
-                  ({{ getProviderCachedPercent(name, p) }})
-                </span>
+                  <span
+                    class="inline-block w-[5px] h-4 rounded-[1px] transition-opacity hover:opacity-80"
+                    :class="slotColor(slot)"
+                  />
+                </UiTooltip>
               </div>
             </td>
-
-            <!-- 调用次数 -->
-            <td class="py-3.5 text-slate-600 font-mono text-[13px] whitespace-nowrap">
-              {{ p.stream_count ?? 0 }}
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-[13px] text-slate-800">
+              {{ row.totalReq.toLocaleString() }}
+              <span class="text-xs ml-1" :class="row.failedReq > 0 ? 'text-rose-600' : 'text-slate-400'">
+                ({{ row.errRate }}%)
+              </span>
             </td>
-
-            <!-- 平均 TTFT -->
-            <td class="py-3.5 text-slate-600 font-mono text-[13px] whitespace-nowrap">
-              {{ getProviderTtft(p) }}
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-[13px] text-slate-700">
+              <span>{{ formatTokenHuman(row.prompt) }}</span>
+              <span class="text-slate-400 mx-1">/</span>
+              <span>{{ formatTokenHuman(row.completion) }}</span>
             </td>
-
-            <!-- 平均 TPS -->
-            <td class="py-3.5 text-slate-600 font-mono text-[13px] whitespace-nowrap">
-              {{ getProviderTps(p) }}
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-[13px]">
+              <span class="font-semibold text-teal-700">{{ row.hitRate }}%</span>
+              <span class="text-xs text-slate-400 ml-1">({{ formatTokenHuman(row.cached) }})</span>
             </td>
-
-            <!-- 错误数 -->
-            <td
-              class="py-3.5 text-right font-mono text-[13px] font-semibold whitespace-nowrap text-rose-600"
-            >
-              {{ p.error_count ?? 0 }}
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-[13px] text-slate-700">
+              {{ row.ttft }}
+            </td>
+            <td class="py-3 pl-3 text-right font-mono tabular-nums text-[13px] text-slate-700">
+              {{ row.tps }}
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-  </div>
+  </section>
 </template>

@@ -1,1064 +1,608 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { useAdminConfig } from '../composables/useAdminConfig';
+import { ref, computed, onMounted } from 'vue';
 import NavBar from '../components/NavBar.vue';
-import PageShell from '../components/ui/PageShell.vue';
-import UiPageHeader from '../components/ui/UiPageHeader.vue';
-import ProviderCard from '../components/governance/ProviderCard.vue';
-import StrategySection from '../components/governance/StrategySection.vue';
-import AggregateModelSection from '../components/governance/AggregateModelSection.vue';
-import CredentialsSection from '../components/governance/CredentialsSection.vue';
 import GovernanceSkeleton from '../components/GovernanceSkeleton.vue';
-import KeySecretModal from '../components/governance/KeySecretModal.vue';
-import ConflictModal from '../components/governance/ConflictModal.vue';
 import Icons from '../components/ui/Icons.vue';
 import UiButton from '../components/ui/UiButton.vue';
-import UiBadge from '../components/ui/UiBadge.vue';
 import UiTooltip from '../components/ui/UiTooltip.vue';
-import UiCollapsible from '../components/ui/UiCollapsible.vue';
-import type { CreateProviderPayload } from '../types/admin';
-import { toast } from '../composables/useToast';
+import { useAdminConfig } from '../composables/useAdminConfig';
+import { useToastStore } from '../stores/toast';
+import type { ModelTestView } from '../types/admin';
 
-const {
-  providers,
-  models,
-  keys,
-  configVersion,
-  loading,
-  error,
-  overview,
-  adminWriteEnabled,
-  conflictDetected,
-  createdKeyResult,
-  keyTestResults,
-  testingKeyIds,
-  proxyStatus,
-  batchTesting,
-  fetchAll,
-  refreshSilent,
-  fetchProxyStatus,
-  saveProvider,
-  editProvider,
-  removeProvider,
-  saveModel,
-  editModel,
-  removeModel,
-  addKey,
-  editKey,
-  removeKey,
-  testSingleKey,
-  batchTestAllKeys,
-  autoModels,
-  saveAutoModels,
-  aggregateModels,
-  saveAggregateModels,
-  clearConflict,
-  clearCreatedKeyResult,
-  getAntigravityAuthUrl,
-  getAntigravityPending,
-  authorizeAntigravity,
-} = useAdminConfig({ autoFetch: true });
+const admin = useAdminConfig();
+const toast = useToastStore();
 
-type TabType = 'providers' | 'strategy' | 'credentials';
-const currentTab = ref<TabType>('providers');
+const activeTab = ref<'providers' | 'models'>('providers');
+const expandedProviders = ref<Record<string, boolean>>({});
+const testingModel = ref<string | null>(null);
+const testingKey = ref<string | null>(null);
+const modelTestResults = ref<Record<string, ModelTestView>>({});
 
-/** Auth compatibility mode echo (F4 banner): surfaces `strict` before it locks out legacy clients. */
-const authCompat = computed(() => overview.value?.auth_compat ?? 'dual');
-
-/**
- * 首屏骨架：首次加载且列表仍空、无错误时展示。
- * 已有列表后的刷新走按钮 spinner，不閃骨架；error 时优先错误横幅。
- */
-const showSkeleton = computed(() => {
-  return loading.value && providers.value.length === 0 && !error.value;
-});
-
-/** 轻量 toast（单条，自动消失，接入全局中央毛玻璃 Toast）。 */
-function showToast(message: string, ms = 3500) {
-  toast.info(message, { duration: ms });
-}
-
-/** 上游名单批量添加：逐个复用 saveModel（版本控制内聚），409 记为跳过。 */
-async function batchCreateModels(
-  provider: string,
-  ids: string[],
-  onProgress: (done: number, total: number) => void,
-): Promise<{ added: number; skipped: number; failed: number }> {
-  let added = 0;
-  let skipped = 0;
-  let failed = 0;
-  for (let i = 0; i < ids.length; i += 1) {
-    try {
-      await saveModel({
-        name: ids[i],
-        provider,
-        tier: 'Smart',
-        context_window: '256k',
-        thinking_default: 'Off',
-        thinking_max: 'High',
-        input_types: ['text', 'image'],
-        output_types: ['text'],
-      });
-      added += 1;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (/409|already exists|已存在/.test(msg)) {
-        skipped += 1;
-      } else {
-        failed += 1;
-      }
-    }
-    onProgress(i + 1, ids.length);
-  }
-  return { added, skipped, failed };
-}
-
-type ProviderMode = 'standard' | 'antigravity';
-const newProviderMode = ref<ProviderMode>('standard');
-const showAgAdvanced = ref(false);
-
-// 行内新建服务商状态
-const isAddingProvider = ref(false);
-const providerSubmitting = ref(false);
-const providerFormError = ref<string | null>(null);
-
-const newProviderForm = ref<CreateProviderPayload>({
+// Add Model Modal state
+const showAddModel = ref(false);
+const newModel = ref({
+  provider: 'deepseek',
   name: '',
-  base_url: 'https://tokens.ponyjob.top/v1',
-  default_model: '',
-  strategy: 'priority',
-  billing_mode: 'metered',
-  input_price: 0,
-  cached_price: 0,
-  output_price: 0,
-});
-const newProviderProtocols = ref<string[]>(['chat']);
-const newProviderCustomUrls = ref({
-  chat: '',
-  messages: '',
-  responses: '',
+  display_name: '',
+  tier: 'balanced',
+  context_window: '128k',
+  protocol: 'openai_chat',
+  priority: 10,
 });
 
-// Antigravity OAuth 专属表单状态
-const antigravityForm = ref({
-  provider: 'antigravity',
+// Add Key Modal state
+const showAddKey = ref(false);
+const newKey = ref({
+  provider: 'deepseek',
   id: '',
-  code_or_url: '',
+  api_key: '',
   priority: 1,
   weight: 10,
 });
-// 重新授权目标：非空时表示当前 OAuth 流程是"重新授权已禁用账号"而非新建
-const reauthorizeTarget = ref<{ provider: string; keyId: string } | null>(null);
-const antigravityAuthUrl = ref('');
-const fetchingAuthUrl = ref(false);
-const authUrlCopied = ref(false);
-const probingProxy = ref(false);
-const copiedPproxyOn = ref(false);
-const oauthWaiting = ref(false);
-const oauthState = ref<string | null>(null);
-const oauthPopupRef = ref<Window | null>(null);
-let pollTimer: ReturnType<typeof setInterval> | null = null;
 
-async function probeProxy() {
-  probingProxy.value = true;
-  try {
-    await fetchProxyStatus();
-  } finally {
-    probingProxy.value = false;
+const modelsByProvider = computed(() => {
+  const map: Record<string, typeof admin.models.value> = {};
+  for (const m of admin.models.value) {
+    if (!map[m.provider]) map[m.provider] = [];
+    map[m.provider].push(m);
   }
+  return map;
+});
+
+const keysByProvider = computed(() => {
+  const map: Record<string, typeof admin.keys.value> = {};
+  for (const k of admin.keys.value) {
+    if (!map[k.provider]) map[k.provider] = [];
+    map[k.provider].push(k);
+  }
+  return map;
+});
+
+function toggleProvider(name: string) {
+  expandedProviders.value[name] = !(expandedProviders.value[name] ?? true);
 }
 
-async function copyPproxyOn() {
-  if (typeof navigator !== 'undefined' && navigator.clipboard) {
-    await navigator.clipboard.writeText('pproxy on');
-    copiedPproxyOn.value = true;
-    setTimeout(() => {
-      copiedPproxyOn.value = false;
-    }, 2000);
-  }
+function formatStrategy(strategy?: string | null): string {
+  const key = (strategy || '').toLowerCase();
+  const map: Record<string, string> = {
+    sticky_priority: '粘性优先',
+    weighted: '权重调度',
+    priority: '优先级调度',
+    round_robin: '轮询调度',
+    failover: '故障转移',
+    least_used: '最少使用',
+    random: '随机调度',
+  };
+  return map[key] || strategy || '默认调度';
 }
 
-// 服务端 auth-url 返回的回环 redirect_uri（默认 http://localhost:51121/oauth2callback）。
-// 前端不硬编码端口，避免与服务端 DEFAULT_ANTIGRAVITY_OAUTH_REDIRECT_PORT 漂移；
-// 授权载荷也不再发送 redirect_uri——服务端会优先采用粘贴回调 URL 里的 redirect_uri
-// （即 Google 实际绑定 code 的那个），保证换票时 §4.1.3 一致。
-const oauthRedirectUri = ref<string | null>(null);
+function formatTier(tier?: string | null): string {
+  const key = (tier || '').toLowerCase();
+  if (key === 'flagship' || key === 'large') return '旗舰';
+  if (key === 'fast' || key === 'light') return '轻量';
+  if (key === 'balanced' || key === 'standard' || key === 'smart') return '主力';
+  return tier || '主力';
+}
 
-async function checkClipboardForOAuthCode() {
-  if (!oauthWaiting.value) return;
-  if (antigravityForm.value.code_or_url.trim()) return;
+function tierCategory(tier?: string | null): 'flagship' | 'fast' | 'balanced' {
+  const key = (tier || '').toLowerCase();
+  if (key === 'flagship' || key === 'large') return 'flagship';
+  if (key === 'fast' || key === 'light') return 'fast';
+  return 'balanced';
+}
+
+function formatProtocol(protocol?: string | null): string {
+  const key = (protocol || '').toLowerCase();
+  const map: Record<string, string> = {
+    openai_chat: 'OpenAI 对话',
+    openai_responses: 'OpenAI 响应',
+    anthropic: 'Anthropic 协议',
+    anthropic_messages: 'Anthropic 协议',
+    gemini: 'Gemini 协议',
+    antigravity: 'Antigravity 协议',
+    auto: '自动识别',
+  };
+  return map[key] || protocol || 'OpenAI 对话';
+}
+
+function formatThinking(level?: string | null): string {
+  const key = (level || '').toLowerCase();
+  const map: Record<string, string> = {
+    off: '关闭',
+    none: '关闭',
+    low: '低',
+    medium: '中',
+    high: '高',
+    auto: '自动',
+  };
+  return map[key] || level || '关闭';
+}
+
+async function handleTestModel(modelName: string) {
+  testingModel.value = modelName;
   try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
-      const clipText = (await navigator.clipboard.readText()).trim();
-      if (!clipText) return;
-      // If clipboard contains code parameter or oauth2callback url
-      if (clipText.includes('oauth2callback') || clipText.includes('code=') || (clipText.startsWith('4/') && clipText.length > 20)) {
-        antigravityForm.value.code_or_url = clipText;
-        showToast('已自动从剪贴板捕获授权凭据，正在换票...');
-        void handleAuthorizeAntigravity();
+    const res = await admin.testModel(modelName);
+    if (res) {
+      modelTestResults.value = { ...modelTestResults.value, [modelName]: res };
+      if (res.success) {
+        toast.success(`${modelName} 连通测试通过 (${res.latency_ms}ms)`);
+      } else {
+        toast.error(`${modelName} 测试失败: ${res.message}`);
       }
     }
   } catch {
-    // Clipboard permission denied or unavailable - ignore silently
-  }
-}
-
-function handleWindowFocus() {
-  void checkClipboardForOAuthCode();
-}
-
-function cleanupOAuthSession() {
-  oauthWaiting.value = false;
-  oauthState.value = null;
-  oauthRedirectUri.value = null;
-  oauthPopupRef.value = null;
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('focus', handleWindowFocus);
-  }
-}
-
-async function loadAntigravityAuthUrl() {
-  fetchingAuthUrl.value = true;
-  try {
-    const res = await getAntigravityAuthUrl();
-    antigravityAuthUrl.value = res.auth_url;
-    oauthState.value = res.state;
-    oauthRedirectUri.value = res.redirect_uri ?? null;
-  } catch (err: unknown) {
-    providerFormError.value = `获取授权链接失败: ${err instanceof Error ? err.message : String(err)}`;
+    toast.error(`测试模型 ${modelName} 失败`);
   } finally {
-    fetchingAuthUrl.value = false;
+    testingModel.value = null;
   }
 }
 
-async function switchToAntigravityMode() {
-  newProviderMode.value = 'antigravity';
-  providerFormError.value = null;
-  if (!antigravityAuthUrl.value) {
-    await loadAntigravityAuthUrl();
-  }
-  void fetchProxyStatus().catch(() => {});
-}
-
-async function fetchAndOpenAuthUrl() {
-  fetchingAuthUrl.value = true;
-  providerFormError.value = null;
+async function handleTestKey(keyId: string) {
+  testingKey.value = keyId;
   try {
-    const res = await getAntigravityAuthUrl();
-    antigravityAuthUrl.value = res.auth_url;
-    oauthState.value = res.state;
-    oauthRedirectUri.value = res.redirect_uri ?? null;
-
-    if (typeof window !== 'undefined') {
-      oauthWaiting.value = true;
-      // F14: noopener=yes —— 弹窗不再持有 opener 引用，杜绝 tabnabbing；
-      // 授权结果回传走服务端 pending 轮询（下方 45s）与剪贴板捕获，不再依赖
-      // 跨源 postMessage 通道（已移除）。
-      window.addEventListener('focus', handleWindowFocus);
-
-      const width = 600;
-      const height = 720;
-      const left = window.screenX + (window.outerWidth - width) / 2;
-      const top = window.screenY + (window.outerHeight - height) / 2;
-      oauthPopupRef.value = window.open(
-        res.auth_url,
-        'google_oauth_popup',
-        `width=${width},height=${height},left=${left},top=${top},status=no,toolbar=no,menubar=no,noopener=yes`
-      );
-
-
-      // 双重保障：开启轻量轮询 (最长 45s)
-      let attempts = 0;
-      if (pollTimer) clearInterval(pollTimer);
-      pollTimer = setInterval(async () => {
-        attempts++;
-        if (attempts > 45 || !oauthWaiting.value) {
-          cleanupOAuthSession();
-          return;
-        }
-        try {
-          if (oauthState.value) {
-            const pending = await getAntigravityPending(oauthState.value);
-            if (pending.ready) {
-              if (pending.code) {
-                antigravityForm.value.code_or_url = pending.code;
-                showToast('已检测到授权完成，正在自动换票...');
-                void handleAuthorizeAntigravity();
-              } else if (pending.error) {
-                providerFormError.value = `Google 授权失败: ${pending.error}`;
-                cleanupOAuthSession();
-              }
-            }
-          }
-        } catch {
-          // ignore network hiccups while polling
-        }
-      }, 1000);
+    const res = await admin.testKey(keyId);
+    if (res?.success) {
+      toast.success(`密钥 ${keyId} 探活成功 (${res.latency_ms}ms)`);
+    } else {
+      toast.warning(`密钥 ${keyId} 探活异常: ${res?.message ?? '未知错误'}`);
     }
-  } catch (err: unknown) {
-    providerFormError.value = `获取授权链接失败: ${err instanceof Error ? err.message : String(err)}`;
   } finally {
-    fetchingAuthUrl.value = false;
+    testingKey.value = null;
   }
 }
 
-async function copyAuthUrl() {
-  if (!antigravityAuthUrl.value) return;
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(antigravityAuthUrl.value);
-      authUrlCopied.value = true;
-      setTimeout(() => {
-        authUrlCopied.value = false;
-      }, 2000);
-    }
-  } catch {
-    // ignore
-  }
-}
-
-function openAddProvider() {
-  newProviderMode.value = 'standard';
-  reauthorizeTarget.value = null;
-  newProviderForm.value = {
-    name: '',
-    base_url: 'https://tokens.ponyjob.top/v1',
-    default_model: '',
-    strategy: 'priority',
-    billing_mode: 'metered',
-    input_price: 0,
-    cached_price: 0,
-    output_price: 0,
-  };
-  newProviderProtocols.value = ['chat'];
-  newProviderCustomUrls.value = { chat: '', messages: '', responses: '' };
-  const agKeys = keys.value.filter((k) => k.provider === 'antigravity');
-  const nextPriority = agKeys.length > 0 ? Math.max(...agKeys.map((k) => k.priority || 0)) + 1 : 1;
-  antigravityForm.value = {
-    provider: 'antigravity',
-    id: '',
-    code_or_url: '',
-    priority: nextPriority,
-    weight: 10,
-  };
-  antigravityAuthUrl.value = '';
-  authUrlCopied.value = false;
-  showAgAdvanced.value = false;
-  providerFormError.value = null;
-  cleanupOAuthSession();
-  isAddingProvider.value = true;
-}
-
-function cancelAddProvider() {
-  cleanupOAuthSession();
-  reauthorizeTarget.value = null;
-  isAddingProvider.value = false;
-  providerFormError.value = null;
-}
-
-async function handleSaveProvider() {
-  if (!adminWriteEnabled.value) return;
-  const name = newProviderForm.value.name.trim();
-  const url = newProviderForm.value.base_url.trim() || 'https://tokens.ponyjob.top/v1';
-  if (!name) {
-    providerFormError.value = '请输入服务商标识';
+async function submitAddModel() {
+  if (!newModel.value.name.trim()) {
+    toast.warning('请填写模型名称');
     return;
   }
-  if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) {
-    providerFormError.value = 'Base URL 格式无效（必须以 http:// 或 https:// 开头）';
-    return;
-  }
-
-  providerSubmitting.value = true;
-  providerFormError.value = null;
   try {
-    // 多选持久化（与 ProviderCard.handleSaveProtocols 同规则）：选中的协议若
-    // 未填专属 URL，用 base_url 回填做显式声明，否则纯胶囊选中不落盘。
-    await saveProvider({
-      ...newProviderForm.value,
-      name,
-      base_url: url,
-      default_protocol: newProviderProtocols.value[0] || 'chat',
-      chat_url: newProviderProtocols.value.includes('chat') ? (newProviderCustomUrls.value.chat.trim() || url) : null,
-      messages_url: newProviderProtocols.value.includes('messages') ? (newProviderCustomUrls.value.messages.trim() || url) : null,
-      responses_url: newProviderProtocols.value.includes('responses') ? (newProviderCustomUrls.value.responses.trim() || url) : null,
+    await admin.createModel({
+      ...newModel.value,
+      name: newModel.value.name.trim(),
+      display_name: newModel.value.display_name.trim() || newModel.value.name.trim(),
+      thinking_default: 'off',
+      thinking_max: 'high',
     });
-    isAddingProvider.value = false;
-  } catch (err: unknown) {
-    providerFormError.value = err instanceof Error ? err.message : String(err);
-  } finally {
-    providerSubmitting.value = false;
+    showAddModel.value = false;
+    newModel.value.name = '';
+    newModel.value.display_name = '';
+    toast.success('已新增模型路由配置');
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : '新增模型失败');
   }
 }
 
-async function handleAuthorizeAntigravity() {
-  if (!adminWriteEnabled.value) return;
-  const codeOrUrl = antigravityForm.value.code_or_url.trim();
-  if (!codeOrUrl) {
-    providerFormError.value = '请输入重定向 URL 或 Code';
+async function handleDeleteModel(name: string) {
+  const ok = await toast.confirm({
+    title: '删除模型路由',
+    message: `确认从网关配置中移除模型 "${name}"？已有请求将无法继续路由至此模型。`,
+    confirmLabel: '确认删除',
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await admin.deleteModel(name);
+    toast.success(`已删除模型 ${name}`);
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : '删除模型失败');
+  }
+}
+
+async function submitAddKey() {
+  if (!newKey.value.id.trim() || !newKey.value.api_key.trim()) {
+    toast.warning('请填写密钥标识与凭证内容');
     return;
   }
-
-  providerSubmitting.value = true;
-  providerFormError.value = null;
   try {
-    // 不发送 redirect_uri：服务端优先采用粘贴 URL 中的 redirect_uri（Google
-    // 绑定 code 的那个），无粘贴 URL 时回落到回环默认端口。
-    await authorizeAntigravity({
-      code_or_url: codeOrUrl,
-      provider: antigravityForm.value.provider.trim() || 'antigravity',
-      id: antigravityForm.value.id.trim() || undefined,
-      priority: antigravityForm.value.priority,
-      weight: antigravityForm.value.weight,
-      state: oauthState.value || undefined,
+    await admin.createKey({
+      provider: newKey.value.provider,
+      id: newKey.value.id.trim(),
+      api_key: newKey.value.api_key.trim(),
+      priority: newKey.value.priority,
+      weight: newKey.value.weight,
     });
-    const wasReauthorize = reauthorizeTarget.value !== null;
-    cleanupOAuthSession();
-    isAddingProvider.value = false;
-    reauthorizeTarget.value = null;
-    showToast(wasReauthorize ? `账号 ${antigravityForm.value.id.trim()} 已重新授权并恢复可用` : `Google Antigravity 账号已成功接入`);
-  } catch (err: unknown) {
-    providerFormError.value = err instanceof Error ? err.message : String(err);
-  } finally {
-    providerSubmitting.value = false;
+    showAddKey.value = false;
+    newKey.value.id = '';
+    newKey.value.api_key = '';
+    toast.success('已添加上游密钥');
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : '新增密钥失败');
   }
 }
 
-async function handleAuthorizeAntigravityKey(payload: {
-  code_or_url: string;
-  provider?: string | null;
-  id?: string | null;
-  priority?: number;
-  weight?: number;
-}) {
-  if (!adminWriteEnabled.value) return;
-  await authorizeAntigravity(payload);
-}
-
-async function handleOpenAntigravityForProvider(providerName: string) {
-  openAddProvider();
-  await switchToAntigravityMode();
-  antigravityForm.value.provider = providerName;
-}
-
-/** 重新授权已禁用的 Antigravity 账号：打开 OAuth 表单并锁定目标 Key ID */
-async function handleReauthorizeAntigravity(providerName: string, keyId: string) {
-  if (!adminWriteEnabled.value) return;
-  openAddProvider();
-  await switchToAntigravityMode();
-  const existing = keys.value.find((k) => k.id === keyId && k.provider === providerName);
-  antigravityForm.value = {
-    provider: providerName,
-    id: keyId,
-    code_or_url: '',
-    priority: existing?.priority ?? 1,
-    weight: existing?.weight ?? 10,
-  };
-  reauthorizeTarget.value = { provider: providerName, keyId };
-  showAgAdvanced.value = true;
-  showToast(`正在重新授权已禁用账号 ${keyId}，授权完成后将自动恢复可用`);
-}
-
-async function handleRefresh() {
-  clearConflict();
-  await fetchAll().catch(() => {});
-}
-
-// 冷却到期刷新：无自动轮询，仅在本地倒计时归零时单次对齐后端（30s 防抖，
-// 避免多 provider 计时器惊群；页面静置不产生任何请求，降低上游风控面）。
-let lastCooldownSyncAt = 0;
-
-function canManualSync(): boolean {
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-    return false;
+async function handleDeleteKey(id: string) {
+  const ok = await toast.confirm({
+    title: '删除上游密钥',
+    message: `确认永久移除密钥 "${id}"？`,
+    confirmLabel: '确认删除',
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await admin.deleteKey(id);
+    toast.success(`已删除密钥 ${id}`);
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : '删除密钥失败');
   }
-  // 用户正在新建服务商或执行批量拨测时，暂缓冷却对齐，避免打断表单/探测
-  if (isAddingProvider.value || batchTesting.value.running) {
-    return false;
+}
+
+onMounted(async () => {
+  await admin.loadAll();
+  for (const p of admin.providers.value) {
+    expandedProviders.value[p.name] = true;
   }
-  return true;
-}
-
-function handleCooldownExpired() {
-  if (!canManualSync()) return;
-  const now = Date.now();
-  if (now - lastCooldownSyncAt < 30000) return;
-  lastCooldownSyncAt = now;
-  void refreshSilent();
-}
-
-onMounted(() => {
-  // 无周期轮询：状态同步仅由用户手动刷新、写操作后 fetchAll、冷却到期单次对齐触发。
-});
-
-onUnmounted(() => {
-  cleanupOAuthSession();
+  if (admin.providers.value.length > 0) {
+    newModel.value.provider = admin.providers.value[0].name;
+    newKey.value.provider = admin.providers.value[0].name;
+  }
 });
 </script>
 
 <template>
-  <div class="min-h-screen bg-transparent text-slate-900 pb-16">
+  <div class="min-h-screen flex flex-col">
     <NavBar />
 
-    <PageShell>
-      <!-- 只读模式安全警示胶囊 -->
-      <div
-        v-if="!adminWriteEnabled"
-        class="flex items-center gap-2.5 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl mb-6 text-sm text-amber-800 shadow-2xs"
-        data-testid="readonly-banner"
-      >
-        <Icons name="lock" size="16" class="text-amber-600 shrink-0" />
-        <div class="flex-1">
-          <strong class="font-semibold">只读治理模式：</strong>
-          当前网关服务端未启用写权限（<code>admin_write_enabled=false</code>）。所有新增、修改与删除已被安全锁定。
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <h1 class="text-xl font-bold text-slate-900 tracking-tight">模型与服务商治理</h1>
+          <p class="text-sm text-slate-500 mt-0.5">统一管理上游 Provider、模型路由优先级、降级链与凭证池状态</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <UiButton variant="secondary" size="sm" @click="showAddKey = true">
+            <Icons name="key" size="14" />
+            <span>新增密钥</span>
+          </UiButton>
+          <UiButton variant="primary" size="sm" @click="showAddModel = true">
+            <Icons name="plus" size="14" />
+            <span>新增模型</span>
+          </UiButton>
         </div>
       </div>
 
-      <!-- 页面头部：统一使用 UiPageHeader -->
-      <UiPageHeader
-        title="模型管理"
-        description="统一管理模型提供商、挂载模型字典、密钥池与 Auto 智能路由顺序"
-      >
-        <template #badge>
-          <UiBadge variant="secondary" class="font-mono text-[13px] font-semibold" data-testid="config-version-val">
-            v{{ configVersion }}
-          </UiBadge>
-        </template>
-        <template #actions>
-          <!-- 刷新数据 -->
-          <UiTooltip content="刷新远端配置">
-            <UiButton
-              variant="outline"
-              size="sm"
-              :disabled="loading"
-              data-testid="refresh-all-btn"
-              @click="handleRefresh"
-            >
-              <Icons name="refresh" size="14" :class="loading ? 'animate-spin' : ''" />
-              {{ loading ? '刷新中' : '刷新' }}
-            </UiButton>
-          </UiTooltip>
+      <GovernanceSkeleton v-if="admin.loading.value && admin.providers.value.length === 0" />
 
-          <!-- 新建服务商 (纯行内平滑展开，无抽屉) -->
-          <UiButton
-            size="sm"
-            :disabled="!adminWriteEnabled || isAddingProvider"
-            data-testid="add-provider-btn"
-            @click="openAddProvider"
+      <template v-else>
+        <!-- Category Tabs -->
+        <div class="flex items-center gap-6 border-b border-slate-900/10 mb-5">
+          <button
+            type="button"
+            class="pb-2.5 -mb-px text-sm transition-colors cursor-pointer whitespace-nowrap border-b-2"
+            :class="activeTab === 'providers' ? 'border-slate-900 text-slate-900 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'"
+            @click="activeTab = 'providers'"
           >
-            <Icons name="plus" size="14" />
-            服务商
-          </UiButton>
-        </template>
-      </UiPageHeader>
+            按服务商分组 <span class="font-mono text-xs text-slate-400 ml-1">{{ admin.providers.value.length }}</span>
+          </button>
+          <button
+            type="button"
+            class="pb-2.5 -mb-px text-sm transition-colors cursor-pointer whitespace-nowrap border-b-2"
+            :class="activeTab === 'models' ? 'border-slate-900 text-slate-900 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'"
+            @click="activeTab = 'models'"
+          >
+            全部模型清单 <span class="font-mono text-xs text-slate-400 ml-1">{{ admin.models.value.length }}</span>
+          </button>
+        </div>
 
-      <!-- 拨测进度条 -->
-      <div v-if="batchTesting.running" class="h-1.5 w-full bg-slate-200/80 rounded-full mb-6 overflow-hidden">
-        <div
-          class="h-full bg-teal-600 transition-all duration-200"
-          :style="{ width: `${(batchTesting.current / Math.max(1, batchTesting.total)) * 100}%` }"
-        />
-      </div>
-
-      <!-- 错误提示横幅 -->
-      <div v-if="error" class="flex items-center justify-between p-4 mb-6 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-700">
-        <span>配置获取失败: {{ error }}</span>
-        <UiButton variant="ghost" size="sm" class="text-rose-700 hover:bg-rose-100/60 text-[13px]" @click="handleRefresh">
-          重试
-        </UiButton>
-      </div>
-
-      <!-- 行内平滑展开：新建服务商表单 (替代原有抽屉) -->
-      <UiCollapsible :open="isAddingProvider">
-        <div class="swiss-card p-6 mb-6">
-          <div class="flex items-center justify-between mb-4">
-            <span class="font-bold text-lg text-slate-900 flex items-center gap-2">
-              <Icons name="server" size="20" class="text-slate-800" />
-              新建服务商
-            </span>
-            <button type="button" class="text-slate-400 hover:text-slate-700 cursor-pointer" @click="cancelAddProvider">
-              <Icons name="cross" size="16" />
-            </button>
-          </div>
-
-          <div v-if="providerFormError" class="p-3 mb-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm font-medium">
-            {{ providerFormError }}
-          </div>
-
-          <!-- 服务商类型切换 -->
-          <div class="flex items-center gap-2 p-1 bg-white/40 rounded-lg w-fit mb-5 border border-white/50 backdrop-blur-xs">
-            <button
-              type="button"
-              class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-all cursor-pointer"
-              :class="newProviderMode === 'standard' ? 'bg-white/80 text-slate-950 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
-              data-testid="mode-standard-btn"
-              @click="newProviderMode = 'standard'"
-            >
-              通用服务商 (OpenAI / Claude 兼容)
-            </button>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-all cursor-pointer"
-              :class="newProviderMode === 'antigravity' ? 'bg-white/80 text-slate-950 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
-              data-testid="mode-antigravity-btn"
-              @click="switchToAntigravityMode"
-            >
-              <Icons name="zap" size="14" class="text-amber-500" />
-              Google Antigravity (内置协议与 OAuth2 授权)
-            </button>
-          </div>
-
-          <!-- 通用服务商表单 -->
-          <form v-if="newProviderMode === 'standard'" class="space-y-4" @submit.prevent="handleSaveProvider">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div>
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">服务商标识 *</label>
-                <input
-                  v-model="newProviderForm.name"
-                  type="text"
-                  placeholder="例如: openai / deepseek"
-                  required
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
-                  data-testid="provider-name-input"
-                />
-              </div>
-
-              <div class="sm:col-span-2">
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">Base URL *</label>
-                <input
-                  v-model="newProviderForm.base_url"
-                  type="url"
-                  placeholder="https://tokens.ponyjob.top/v1"
-                  required
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
-                  data-testid="provider-base-url-input"
-                />
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">默认模型</label>
-                <input
-                  v-model="newProviderForm.default_model"
-                  type="text"
-                  placeholder="gpt-4o"
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
-                  data-testid="provider-default-model-input"
-                />
-              </div>
-
-              <div>
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">路由调度算法</label>
-                <select
-                  v-model="newProviderForm.strategy"
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
-                >
-                  <option value="priority">主备优先级 (Priority)</option>
-                  <option value="round_robin">轮询 (Round Robin)</option>
-                  <option value="weighted_round_robin">加权轮询 (Weighted)</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- 计费模式：后端仅接受 metered | plan | free -->
-            <div>
-              <label class="block text-[13px] font-medium text-slate-700 mb-1.5">计费模式</label>
-              <select
-                v-model="newProviderForm.billing_mode"
-                class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
-                data-testid="provider-billing-mode-select"
-              >
-                <option value="metered">按量计费 (metered)</option>
-                <option value="plan">套餐订阅 (plan)</option>
-                <option value="free">免费额度 (free)</option>
-              </select>
-            </div>
-
-            <!-- 支持模型协议选择器 (非下拉胶囊药丸) -->
-            <div>
-              <label class="block text-[13px] font-medium text-slate-700 mb-2">支持模型协议</label>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  v-for="proto in [
-                    { id: 'chat', label: 'OpenAI Chat' },
-                    { id: 'messages', label: 'Anthropic Messages' },
-                    { id: 'responses', label: 'OpenAI Responses' },
-                  ]"
-                  :key="proto.id"
-                  type="button"
-                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all border select-none cursor-pointer"
-                  :class="newProviderProtocols.includes(proto.id)
-                    ? 'bg-amber-100/90 text-amber-900 border-amber-300 font-semibold shadow-2xs'
-                    : 'bg-white/60 text-slate-600 border-white/50 hover:bg-white/80'"
-                  @click="
-                    newProviderProtocols.includes(proto.id)
-                      ? (newProviderProtocols.length > 1 && newProviderProtocols.splice(newProviderProtocols.indexOf(proto.id), 1))
-                      : newProviderProtocols.push(proto.id)
-                  "
-                >
-                  <span
-                    class="w-2 h-2 rounded-full"
-                    :class="newProviderProtocols.includes(proto.id) ? 'bg-amber-500' : 'bg-slate-300'"
-                  />
-                  {{ proto.label }}
-                </button>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-              <UiButton variant="ghost" size="sm" @click="cancelAddProvider">
-                取消
-              </UiButton>
-              <UiButton
-                type="submit"
-                size="sm"
-                :disabled="providerSubmitting || !adminWriteEnabled"
-                data-testid="submit-provider-btn"
-              >
-                {{ providerSubmitting ? '保存中...' : '确认创建' }}
-              </UiButton>
-            </div>
-          </form>
-
-          <!-- Google Antigravity OAuth 专属表单 -->
-          <form v-else class="space-y-4" @submit.prevent="handleAuthorizeAntigravity">
-            <!-- 重新授权横幅：明确告知当前流程是恢复已禁用账号而非新建 -->
+        <!-- Grouped by Provider -->
+        <div v-if="activeTab === 'providers'" class="space-y-4">
+          <section
+            v-for="provider in admin.providers.value"
+            :key="provider.name"
+            class="swiss-card overflow-hidden"
+          >
             <div
-              v-if="reauthorizeTarget"
-              class="flex items-center gap-2.5 px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[13px] text-amber-800"
-              data-testid="reauthorize-banner"
+              class="px-5 py-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-white/35 transition-colors"
+              @click="toggleProvider(provider.name)"
             >
-              <Icons name="repeat" size="15" class="text-amber-600 shrink-0" />
-              <div class="flex-1">
-                <strong class="font-semibold">重新授权已禁用账号：</strong>
-                <span class="font-mono">{{ reauthorizeTarget.keyId }}</span>
-                <span class="text-amber-700/80"> — 授权完成后将替换失效凭据并自动解除禁用、恢复调度。</span>
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-xs tracking-wider uppercase shrink-0">
+                  {{ provider.name.slice(0, 2) }}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-900 tracking-tight">{{ provider.name }}</h2>
+                    <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-900/[0.06] text-slate-700">
+                      {{ formatProtocol(provider.default_protocol) }}
+                    </span>
+                    <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-teal-600/10 text-teal-800">
+                      {{ formatStrategy(provider.strategy) }}
+                    </span>
+                  </div>
+                  <div class="text-xs font-mono text-slate-400 truncate mt-0.5">
+                    {{ provider.base_url }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-3 shrink-0">
+                <span class="text-xs text-slate-600 tabular-nums">
+                  {{ (modelsByProvider[provider.name] ?? []).length }} 模型 · {{ (keysByProvider[provider.name] ?? []).length }} 密钥
+                </span>
+                <Icons
+                  :name="expandedProviders[provider.name] !== false ? 'chevron-down' : 'chevron-right'"
+                  size="16"
+                  class="text-slate-400"
+                />
               </div>
             </div>
-            <!-- 极简本地代理状态检测：无背景无边框无注释，仅显示状态与重新探测 -->
+
             <div
-              class="flex items-center justify-between text-[13px] py-1"
-              data-testid="proxy-status-capsule"
+              v-if="expandedProviders[provider.name] !== false"
+              class="px-5 pb-5 pt-2 border-t border-slate-200/60 space-y-4"
             >
-              <div class="flex items-center gap-2">
-                <span class="relative flex h-2 w-2">
-                  <span
-                    class="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
-                    :class="proxyStatus?.available ? 'bg-emerald-400' : 'bg-amber-400'"
-                  ></span>
-                  <span
-                    class="relative inline-flex rounded-full h-2 w-2"
-                    :class="proxyStatus?.available ? 'bg-emerald-500' : 'bg-amber-500'"
-                  ></span>
-                </span>
-                <span class="font-medium text-slate-700">代理状态</span>
-                <span v-if="proxyStatus?.latency_ms" class="text-xs px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono">
-                  {{ proxyStatus.latency_ms }}ms
-                </span>
-              </div>
-              <UiButton
-                type="button"
-                size="sm"
-                variant="ghost"
-                :disabled="probingProxy"
-                class="text-[12px] h-7 px-2 text-slate-600 hover:text-slate-900"
-                data-testid="probe-proxy-btn"
-                @click="probeProxy"
-              >
-                <Icons name="refresh" size="12" :class="{ 'animate-spin': probingProxy }" />
-                {{ probingProxy ? '探测中' : '重新探测' }}
-              </UiButton>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <!-- Models List -->
               <div>
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">服务商标识 *</label>
-                <input
-                  v-model="antigravityForm.provider"
-                  type="text"
-                  placeholder="antigravity"
-                  required
-                  class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
-                  data-testid="ag-provider-input"
-                />
-              </div>
-
-              <div class="sm:col-span-2">
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">Base URL (官方反代端点)</label>
-                <input
-                  value="https://daily-cloudcode-pa.googleapis.com"
-                  type="text"
-                  disabled
-                  class="w-full bg-slate-100 border border-slate-200/80 rounded-lg px-3.5 py-2 text-sm text-slate-500 cursor-not-allowed"
-                />
-              </div>
-            </div>
-
-            <!-- OAuth 2.0 授权引导步骤 -->
-            <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-4.5 space-y-3.5">
-              <div class="flex items-center justify-between">
-                <span class="text-[14px] font-semibold text-slate-800 flex items-center gap-2">
-                  <span class="flex items-center justify-center w-5 h-5 rounded-full bg-slate-900 text-white text-xs font-bold">1</span>
-                  前往 Google 授权
-                </span>
-                <div class="flex items-center gap-2">
-                  <UiButton
-                    type="button"
-                    size="sm"
-                    :disabled="fetchingAuthUrl"
-                    class="bg-teal-600 hover:bg-teal-700 text-white shadow-xs font-medium"
-                    data-testid="ag-fetch-url-btn"
-                    @click="fetchAndOpenAuthUrl"
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">模型路由</h3>
+                <div class="divide-y divide-slate-200/40">
+                  <div
+                    v-for="model in modelsByProvider[provider.name] ?? []"
+                    :key="`${model.provider}:${model.name}`"
+                    class="py-2.5 px-2.5 -mx-2.5 rounded-lg hover:bg-white/40 transition-colors flex flex-wrap items-center justify-between gap-2"
                   >
-                    <Icons name="external" size="14" />
-                    {{ fetchingAuthUrl ? '生成中...' : '前往 Google 授权' }}
-                  </UiButton>
-                  <UiButton
-                    v-if="antigravityAuthUrl"
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    data-testid="ag-copy-url-btn"
-                    @click="copyAuthUrl"
-                  >
-                    <Icons name="copy" size="14" />
-                    {{ authUrlCopied ? '已复制！' : '复制授权链接' }}
-                  </UiButton>
-                </div>
-              </div>
-
-              <!-- 自动授权监听动态状态条 -->
-              <div
-                v-if="oauthWaiting"
-                class="flex items-center justify-between p-3 bg-teal-50/80 border border-teal-200/70 rounded-lg text-[13px] text-teal-900 animate-pulse"
-                data-testid="ag-waiting-indicator"
-              >
-                <div class="flex items-center gap-2">
-                  <Icons name="refresh" size="14" class="animate-spin text-teal-600" />
-                  <span>已打开授权弹窗，等待 Google 回调。若本机没有监听该回环端口，请从地址栏复制完整链接粘贴到下方输入框。</span>
-                </div>
-                <button
-                  type="button"
-                  class="text-xs text-teal-600 hover:text-teal-800 underline cursor-pointer font-medium"
-                  @click="cleanupOAuthSession"
-                >
-                  取消自动等待
-                </button>
-              </div>
-
-              <!-- 自动生成的授权链接（多行展示，完全展现，只读禁止编辑） -->
-              <div v-if="antigravityAuthUrl" class="space-y-1">
-                <label class="block text-xs text-slate-500 font-medium">授权链接 (系统自动生成)</label>
-                <textarea
-                  :value="antigravityAuthUrl"
-                  readonly
-                  rows="3"
-                  class="w-full text-xs text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200 font-mono break-all select-all resize-none focus:outline-none cursor-default"
-                ></textarea>
-              </div>
-
-              <div class="space-y-1.5 pt-1">
-                <div class="text-[14px] font-semibold text-slate-800 flex items-center gap-2">
-                  <span class="flex items-center justify-center w-5 h-5 rounded-full bg-slate-900 text-white text-xs font-bold">2</span>
-                  重定向 URL 或 Code *
-                </div>
-                <p class="text-[13px] text-slate-500 leading-relaxed">
-                  Google 仅接受本机回环回调，授权完成后浏览器会跳到本机回环地址（默认 <code>http://localhost:51121/oauth2callback</code>，以授权链接中的 <code>redirect_uri</code> 为准）。
-                  若本机无监听服务导致页面打不开，请从浏览器地址栏复制完整重定向链接（以 <code>/oauth2callback</code> 结尾并带有参数）或授权码（<code>code=</code> 后的凭证）粘贴至下方输入框，点击“确认授权”。
-                </p>
-                <input
-                  v-model="antigravityForm.code_or_url"
-                  type="text"
-                  placeholder="例如: http://localhost:51121/oauth2callback?code=4/0A... 或纯 Code"
-                  required
-                  class="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
-                  data-testid="ag-code-input"
-                />
-              </div>
-
-              <div class="pt-1">
-                <button
-                  type="button"
-                  class="text-[13px] font-semibold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1.5 cursor-pointer py-0.5 select-none"
-                  @click="showAgAdvanced = !showAgAdvanced"
-                >
-                  <Icons :name="showAgAdvanced ? 'chevron-down' : 'chevron-right'" size="13" />
-                  高级选项 (自定义 Key ID 与调度权重)
-                </button>
-
-                <UiCollapsible :open="showAgAdvanced">
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 p-3.5 bg-white rounded-lg border border-slate-200 mt-2">
-                    <div>
-                      <label class="block text-xs text-slate-600 mb-1 font-medium">Key 标识 (选填)</label>
-                      <input
-                        v-model="antigravityForm.id"
-                        type="text"
-                        :disabled="reauthorizeTarget !== null"
-                        placeholder="留空自动以 Google 邮箱命名"
-                        :class="reauthorizeTarget !== null
-                          ? 'w-full bg-slate-100 border border-slate-200/80 rounded-lg px-3 py-1.5 text-sm text-slate-500 cursor-not-allowed'
-                          : 'w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-900'"
-                        data-testid="ag-custom-id-input"
-                      />
+                    <div class="flex items-center gap-2 flex-wrap min-w-0">
+                      <span class="text-sm font-semibold text-slate-900">{{ model.name }}</span>
+                      <span class="px-1.5 py-0.5 rounded-md bg-slate-900/[0.06] text-[11px] font-mono text-slate-600 tabular-nums">
+                        {{ model.context_window }}
+                      </span>
+                      <span
+                        class="px-1.5 py-0.5 rounded-md text-[11px] font-medium"
+                        :class="{
+                          'bg-amber-500/12 text-amber-800': tierCategory(model.tier) === 'flagship',
+                          'bg-sky-500/12 text-sky-800': tierCategory(model.tier) === 'fast',
+                          'bg-slate-900/[0.06] text-slate-700': tierCategory(model.tier) === 'balanced',
+                        }"
+                      >
+                        {{ formatTier(model.tier) }}
+                      </span>
+                      <span v-if="model.priority != null" class="text-xs font-mono text-slate-500 tabular-nums">
+                        P{{ model.priority }}
+                      </span>
                     </div>
-                    <div>
-                      <label class="block text-xs text-slate-600 mb-1 font-medium">优先级</label>
-                      <input
-                        v-model.number="antigravityForm.priority"
-                        type="number"
-                        min="0"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-900"
-                        data-testid="ag-priority-input"
-                      />
-                    </div>
-                    <div>
-                      <label class="block text-xs text-slate-600 mb-1 font-medium">权重</label>
-                      <input
-                        v-model.number="antigravityForm.weight"
-                        type="number"
-                        min="1"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-900"
-                        data-testid="ag-weight-input"
-                      />
+
+                    <div class="flex items-center gap-2">
+                      <span
+                        v-if="modelTestResults[model.name]"
+                        class="text-xs font-mono font-medium tabular-nums px-2 py-0.5 rounded-md"
+                        :class="modelTestResults[model.name].success ? 'bg-emerald-500/12 text-emerald-800' : 'bg-rose-500/12 text-rose-700'"
+                      >
+                        {{ modelTestResults[model.name].success ? `${modelTestResults[model.name].latency_ms}ms` : '失败' }}
+                      </span>
+                      <UiTooltip content="发起连通性与首字延迟拨测">
+                        <UiButton
+                          variant="ghost"
+                          size="sm"
+                          :disabled="testingModel === model.name"
+                          :aria-label="`测试模型 ${model.name}`"
+                          @click="handleTestModel(model.name)"
+                        >
+                          <Icons name="play" size="13" />
+                          <span>测试</span>
+                        </UiButton>
+                      </UiTooltip>
+                      <UiTooltip content="删除此模型路由">
+                        <UiButton
+                          variant="ghost"
+                          size="sm"
+                          class="text-slate-400 hover:text-rose-600"
+                          :aria-label="`删除模型 ${model.name}`"
+                          @click="handleDeleteModel(model.name)"
+                        >
+                          <Icons name="trash" size="13" />
+                        </UiButton>
+                      </UiTooltip>
                     </div>
                   </div>
-                </UiCollapsible>
+                </div>
+              </div>
+
+              <!-- Keys List -->
+              <div>
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">密钥池</h3>
+                <div class="divide-y divide-slate-200/40">
+                  <div
+                    v-for="k in keysByProvider[provider.name] ?? []"
+                    :key="k.id"
+                    class="py-2 px-2.5 -mx-2.5 rounded-lg hover:bg-white/40 transition-colors flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div class="flex items-center gap-2.5 flex-wrap min-w-0">
+                      <span
+                        class="w-1.5 h-1.5 rounded-full shrink-0"
+                        :class="{
+                          'bg-emerald-500': k.state === 'active',
+                          'bg-amber-500': k.state === 'cooling_down',
+                          'bg-rose-500': k.state === 'disabled',
+                        }"
+                      />
+                      <span class="font-mono text-[13px] font-medium text-slate-800">{{ k.id }}</span>
+                      <span class="font-mono text-xs text-slate-400">{{ k.masked_key }}</span>
+                      <span
+                        v-if="k.state !== 'active'"
+                        class="px-2 py-0.5 rounded-md text-[11px] font-medium"
+                        :class="{
+                          'bg-amber-500/12 text-amber-800': k.state === 'cooling_down',
+                          'bg-rose-500/12 text-rose-700': k.state === 'disabled',
+                        }"
+                      >
+                        {{ k.state === 'cooling_down' ? '冷却中' : '已禁用' }}
+                      </span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                      <UiButton
+                        variant="ghost"
+                        size="sm"
+                        :disabled="testingKey === k.id"
+                        :aria-label="`测试密钥 ${k.id}`"
+                        @click="handleTestKey(k.id)"
+                      >
+                        <Icons name="refresh" size="13" :class="testingKey === k.id ? 'animate-spin' : ''" />
+                        <span>探活</span>
+                      </UiButton>
+                      <UiButton
+                        variant="ghost"
+                        size="sm"
+                        class="text-slate-400 hover:text-rose-600"
+                        :aria-label="`删除密钥 ${k.id}`"
+                        @click="handleDeleteKey(k.id)"
+                      >
+                        <Icons name="trash" size="13" />
+                      </UiButton>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
+          </section>
+        </div>
 
-            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-              <UiButton variant="ghost" size="sm" @click="cancelAddProvider">
-                取消
-              </UiButton>
-              <UiButton
-                type="submit"
-                size="sm"
-                :disabled="providerSubmitting || !adminWriteEnabled"
-                data-testid="submit-ag-provider-btn"
+        <!-- Flat Models List -->
+        <div v-else class="swiss-card p-5 overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="text-xs text-slate-500 border-b border-slate-200/70">
+                <th class="py-2.5 pr-4 font-semibold">模型标识</th>
+                <th class="py-2.5 px-3 font-semibold">服务商</th>
+                <th class="py-2.5 px-3 font-semibold">协议</th>
+                <th class="py-2.5 px-3 font-semibold">上下文</th>
+                <th class="py-2.5 px-3 font-semibold">思考模式</th>
+                <th class="py-2.5 pl-3 font-semibold text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200/50 text-sm">
+              <tr v-for="m in admin.models.value" :key="`${m.provider}-${m.name}`" class="hover:bg-white/40">
+                <td class="py-3 pr-4 font-semibold text-slate-900">{{ m.name }}</td>
+                <td class="py-3 px-3 text-xs text-slate-600">{{ m.provider }}</td>
+                <td class="py-3 px-3 text-xs text-slate-600">{{ formatProtocol(m.protocol || 'auto') }}</td>
+                <td class="py-3 px-3 font-mono text-xs text-slate-600">{{ m.context_window }}</td>
+                <td class="py-3 px-3 text-xs text-slate-600">{{ formatThinking(m.thinking_default) }} / {{ formatThinking(m.thinking_max) }}</td>
+                <td class="py-3 pl-3 text-right">
+                  <UiButton variant="ghost" size="sm" @click="handleTestModel(m.name)">测试</UiButton>
+                  <UiButton variant="ghost" size="sm" class="text-rose-600" @click="handleDeleteModel(m.name)">删除</UiButton>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+
+      <!-- Add Model Modal -->
+      <div
+        v-if="showAddModel"
+        class="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-xs flex items-center justify-center p-4"
+        @click="showAddModel = false"
+      >
+        <form
+          class="bg-white/95 backdrop-blur-xl rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4"
+          @click.stop
+          @submit.prevent="submitAddModel"
+        >
+          <h2 class="text-base font-bold text-slate-900">新增模型路由</h2>
+          <div class="space-y-3">
+            <div>
+              <label for="model-provider" class="block text-sm font-medium text-slate-700 mb-1">所属服务商</label>
+              <select
+                id="model-provider"
+                v-model="newModel.provider"
+                class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
               >
-                {{ providerSubmitting ? '正在授权...' : '确认授权' }}
-              </UiButton>
+                <option v-for="p in admin.providers.value" :key="p.name" :value="p.name">{{ p.name }}</option>
+              </select>
             </div>
-          </form>
-        </div>
-      </UiCollapsible>
+            <div>
+              <label for="model-name" class="block text-sm font-medium text-slate-700 mb-1">模型名称 (Model ID)</label>
+              <input
+                id="model-name"
+                v-model="newModel.name"
+                type="text"
+                placeholder="例如 gemini-2.5-pro"
+                required
+                class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900"
+              />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="model-tier" class="block text-sm font-medium text-slate-700 mb-1">等级</label>
+                <select
+                  id="model-tier"
+                  v-model="newModel.tier"
+                  class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+                >
+                  <option value="flagship">旗舰</option>
+                  <option value="balanced">主力</option>
+                  <option value="fast">轻量</option>
+                </select>
+              </div>
+              <div>
+                <label for="model-ctx" class="block text-sm font-medium text-slate-700 mb-1">上下文窗口</label>
+                <input
+                  id="model-ctx"
+                  v-model="newModel.context_window"
+                  type="text"
+                  class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900"
+                />
+              </div>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <UiButton variant="secondary" size="sm" @click="showAddModel = false">取消</UiButton>
+            <UiButton type="submit" variant="primary" size="sm">保存模型</UiButton>
+          </div>
+        </form>
+      </div>
 
-      <!-- 视图与导航微标签 (兼具分类过滤与测试兼容) -->
-      <div class="flex items-center gap-2 mb-6 border-b border-white/50 pb-2">
-        <button
-          type="button"
-          class="px-4 py-2 text-[14px] font-medium rounded-lg transition-colors cursor-pointer"
-          :class="currentTab === 'providers' ? 'bg-white/70 shadow-2xs text-slate-950 font-semibold border border-white/60 backdrop-blur-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-white/30'"
-          data-testid="tab-providers"
-          @click="currentTab = 'providers'"
+      <!-- Add Key Modal -->
+      <div
+        v-if="showAddKey"
+        class="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-xs flex items-center justify-center p-4"
+        @click="showAddKey = false"
+      >
+        <form
+          class="bg-white/95 backdrop-blur-xl rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4"
+          @click.stop
+          @submit.prevent="submitAddKey"
         >
-          全部服务商 ({{ providers.length }})
-        </button>
-
-        <button
-          type="button"
-          class="px-4 py-2 text-[14px] font-medium rounded-lg transition-colors cursor-pointer"
-          :class="currentTab === 'strategy' ? 'bg-white/70 shadow-2xs text-slate-950 font-semibold border border-white/60 backdrop-blur-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-white/30'"
-          data-testid="tab-strategy"
-          @click="currentTab = 'strategy'"
-        >
-          全局策略
-        </button>
-
-        <button
-          type="button"
-          class="px-4 py-2 text-[14px] font-medium rounded-lg transition-colors cursor-pointer"
-          :class="currentTab === 'credentials' ? 'bg-white/70 shadow-2xs text-slate-950 font-semibold border border-white/60 backdrop-blur-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-white/30'"
-          data-testid="tab-credentials"
-          @click="currentTab = 'credentials'"
-        >
-          网关凭证
-        </button>
+          <h2 class="text-base font-bold text-slate-900">新增上游密钥</h2>
+          <div class="space-y-3">
+            <div>
+              <label for="key-provider" class="block text-sm font-medium text-slate-700 mb-1">所属服务商</label>
+              <select
+                id="key-provider"
+                v-model="newKey.provider"
+                class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                <option v-for="p in admin.providers.value" :key="p.name" :value="p.name">{{ p.name }}</option>
+              </select>
+            </div>
+            <div>
+              <label for="key-id" class="block text-sm font-medium text-slate-700 mb-1">密钥标识 (ID)</label>
+              <input
+                id="key-id"
+                v-model="newKey.id"
+                type="text"
+                placeholder="例如 ds-prod-02"
+                required
+                class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900"
+              />
+            </div>
+            <div>
+              <label for="key-secret" class="block text-sm font-medium text-slate-700 mb-1">API Key / Token</label>
+              <input
+                id="key-secret"
+                v-model="newKey.api_key"
+                type="password"
+                placeholder="sk-..."
+                required
+                class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900"
+              />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <UiButton variant="secondary" size="sm" @click="showAddKey = false">取消</UiButton>
+            <UiButton type="submit" variant="primary" size="sm">添加密钥</UiButton>
+          </div>
+        </form>
       </div>
-
-      <!-- 首屏骨架（仅初始加载且无数据时，避免误报空态） -->
-      <GovernanceSkeleton v-if="showSkeleton" />
-
-      <!-- 主视图：按服务商一级卡片排列 (三合一架构) -->
-      <div v-else-if="currentTab === 'providers'" class="space-y-4">
-        <div v-if="providers.length === 0" class="text-center py-16 swiss-card">
-          <Icons name="server" size="36" class="text-slate-300 mx-auto mb-2.5" />
-          <p class="text-base font-semibold text-slate-800">暂无模型服务商</p>
-          <p class="text-sm text-slate-500 mt-1 mb-4">点击上方「+ 服务商」按钮即可接入上游 LLM</p>
-        </div>
-
-        <template v-else>
-          <ProviderCard
-            v-for="p in providers"
-            :key="p.name"
-            :provider="p"
-            :models="models.filter((m) => m.provider ? m.provider === p.name : true)"
-            :keys="keys.filter((k) => k.provider === p.name)"
-            :on-delete-model="removeModel"
-            :on-batch-create="batchCreateModels"
-            @notice="showToast"
-            :admin-write-enabled="adminWriteEnabled"
-            :key-test-results="keyTestResults"
-            :testing-key-ids="testingKeyIds"
-            @delete-provider="removeProvider"
-            @update-provider="editProvider"
-            @create-model="async (payload) => { await saveModel(payload); }"
-            @update-model="async (name, payload) => { await editModel(name, payload); }"
-            @delete-model="removeModel"
-            @create-key="addKey"
-            @update-key="editKey"
-            @delete-key="removeKey"
-            @test-single-key="testSingleKey"
-            @oauth-antigravity="handleOpenAntigravityForProvider"
-            @reauthorize="handleReauthorizeAntigravity"
-            @cooldown-expired="handleCooldownExpired"
-          />
-        </template>
-      </div>
-
-
-      <!-- Strategy Tab：Auto 智能路由候选模型优先级 -->
-      <div v-else-if="currentTab === 'strategy'" class="space-y-6">
-        <StrategySection
-          :admin-write-enabled="adminWriteEnabled"
-          :auto-models="autoModels"
-          :all-models="models"
-          @update-auto-models="saveAutoModels"
-        />
-        <AggregateModelSection
-          :admin-write-enabled="adminWriteEnabled"
-          :aggregate-models="aggregateModels"
-          :all-models="models"
-          @update-aggregate-models="saveAggregateModels"
-        />
-      </div>
-
-      <!-- Credentials Tab：网关分级凭证治理 -->
-      <div v-else-if="currentTab === 'credentials'">
-        <CredentialsSection
-          :admin-write-enabled="adminWriteEnabled"
-          :auth-compat="authCompat"
-          @notice="showToast"
-        />
-      </div>
-    </PageShell>
-
-    <!-- 一次性明文密钥展示弹窗 -->
-    <KeySecretModal
-      :key-result="createdKeyResult"
-      @close="clearCreatedKeyResult"
-    />
-
-    <!-- 412 并发冲突提示与重载引导 -->
-    <ConflictModal
-      :show="conflictDetected"
-      @refresh="handleRefresh"
-      @close="clearConflict"
-    />
+    </main>
   </div>
 </template>

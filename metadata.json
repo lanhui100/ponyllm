@@ -1,0 +1,5 @@
+{
+  "name": "PonyLLM Console",
+  "description": "Multi-protocol LLM gateway observability, model governance, flight recorder, and quota management console.",
+  "requestFramePermissions": []
+}

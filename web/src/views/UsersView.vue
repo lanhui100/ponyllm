@@ -1,302 +1,244 @@
 <script setup lang="ts">
-// B003: admin user governance panel (JWT admin only, /api/user/admin/users).
-import { onMounted, ref } from 'vue';
-import PageShell from '../components/ui/PageShell.vue';
-import UiCard from '../components/ui/UiCard.vue';
-import UiEmptyState from '../components/ui/UiEmptyState.vue';
-import UiInput from '../components/ui/UiInput.vue';
-import UiPageHeader from '../components/ui/UiPageHeader.vue';
-import UiSelect from '../components/ui/UiSelect.vue';
-import UiSkeleton from '../components/ui/UiSkeleton.vue';
-import UiButton from '../components/ui/UiButton.vue';
-import UiBadge from '../components/ui/UiBadge.vue';
-import Icons from '../components/ui/Icons.vue';
+import { ref, onMounted } from 'vue';
 import NavBar from '../components/NavBar.vue';
-import {
-  listAdminUsers,
-  createAdminUser,
-  updateAdminUser,
-  deleteAdminUser,
-  resetAdminUserPassword,
-  resetAdminUserUsage,
-  type AdminUserView,
-} from '../lib/userApi';
-import { useToast } from '../composables/useToast';
+import Icons from '../components/ui/Icons.vue';
+import UiButton from '../components/ui/UiButton.vue';
+import { useToastStore } from '../stores/toast';
+import { formatTokenHuman } from '../utils/format';
+import type { UserView } from '../types/admin';
 
-const rows = ref<AdminUserView[]>([]);
+const toast = useToastStore();
+
+const users = ref<UserView[]>([]);
 const loading = ref(true);
-const error = ref('');
-const { toast } = useToast();
+const showCreate = ref(false);
+const form = ref({
+  username: '',
+  name: '',
+  role: 'user',
+  daily_token_limit: 5_000_000,
+});
 
-// Create form
-const username = ref('');
-const password = ref('');
-const role = ref<'admin' | 'user'>('user');
-const displayName = ref('');
-const allowedModels = ref('');
-const maxTokens = ref<number | null>(null);
-const creating = ref(false);
-
-// Reset-password form (inline per row)
-const resetPasswordFor = ref<string | null>(null);
-const resetPasswordValue = ref('');
-
-async function refresh(): Promise<void> {
+async function loadUsers() {
   loading.value = true;
-  error.value = '';
   try {
-    rows.value = await listAdminUsers();
-  } catch (e) {
-    error.value = (e as Error).message ?? '加载用户列表失败';
+    const res = await fetch('/api/admin/users', { credentials: 'include' });
+    if (res.ok) users.value = await res.json();
   } finally {
     loading.value = false;
   }
 }
 
-onMounted(() => {
-  void refresh();
-});
-
-async function handleCreate(): Promise<void> {
-  if (creating.value) return;
-  const uname = username.value.trim();
-  if (uname === '' || password.value === '') {
-    error.value = '用户名与密码不能为空';
+async function createUser() {
+  if (!form.value.username.trim()) {
+    toast.warning('请填写用户名');
     return;
   }
-  creating.value = true;
-  error.value = '';
-  try {
-    const models = allowedModels.value
-      .split(',')
-      .map((s) => s.trim())
-      .filter((s) => s !== '');
-    await createAdminUser({
-      username: uname,
-      password: password.value,
-      role: role.value,
-      name: displayName.value.trim() || undefined,
-      allowed_models: models.length > 0 ? models : undefined,
-      max_tokens: maxTokens.value ?? undefined,
-    });
-    username.value = '';
-    password.value = '';
-    role.value = 'user';
-    displayName.value = '';
-    allowedModels.value = '';
-    maxTokens.value = null;
-    toast.success('用户已创建');
-    await refresh();
-  } catch (e) {
-    error.value = (e as Error).message ?? '创建失败';
-  } finally {
-    creating.value = false;
-  }
-}
-
-async function handleToggle(user: AdminUserView): Promise<void> {
-  try {
-    await updateAdminUser(user.id, { enabled: !user.enabled });
-    toast.success(user.enabled ? '用户已停用' : '用户已启用');
-    await refresh();
-  } catch (e) {
-    error.value = (e as Error).message ?? '操作失败';
-  }
-}
-
-async function handleRoleToggle(user: AdminUserView): Promise<void> {
-  try {
-    await updateAdminUser(user.id, { role: user.role === 'admin' ? 'user' : 'admin' });
-    toast.success('角色已更新');
-    await refresh();
-  } catch (e) {
-    error.value = (e as Error).message ?? '角色更新失败';
-  }
-}
-
-async function handleResetUsage(user: AdminUserView): Promise<void> {
-  try {
-    await resetAdminUserUsage(user.id);
-    toast.success('用量已重置');
-    await refresh();
-  } catch (e) {
-    error.value = (e as Error).message ?? '用量重置失败';
-  }
-}
-
-async function handleDelete(user: AdminUserView): Promise<void> {
-  try {
-    await deleteAdminUser(user.id);
-    toast.success('用户已删除');
-    await refresh();
-  } catch (e) {
-    error.value = (e as Error).message ?? '删除失败';
-  }
-}
-
-function beginResetPassword(user: AdminUserView): void {
-  resetPasswordFor.value = user.id;
-  resetPasswordValue.value = '';
-}
-
-async function confirmResetPassword(): Promise<void> {
-  const uid = resetPasswordFor.value;
-  if (!uid) return;
-  if (resetPasswordValue.value === '') {
-    error.value = '新密码不能为空';
+  const res = await fetch('/api/admin/users', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({
+      username: form.value.username.trim(),
+      name: form.value.name.trim() || form.value.username.trim(),
+      role: form.value.role,
+      daily_token_limit: Number(form.value.daily_token_limit) || null,
+    }),
+  });
+  if (!res.ok) {
+    toast.error('创建用户失败');
     return;
   }
-  try {
-    await resetAdminUserPassword(uid, resetPasswordValue.value);
-    toast.success('密码已重置（旧 JWT 全部失效）');
-    resetPasswordFor.value = null;
-    resetPasswordValue.value = '';
-  } catch (e) {
-    error.value = (e as Error).message ?? '密码重置失败';
+  showCreate.value = false;
+  form.value.username = '';
+  form.value.name = '';
+  await loadUsers();
+  toast.success('已创建新用户');
+}
+
+async function resetUsage(u: UserView) {
+  const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/reset-usage`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (res.ok) {
+    await loadUsers();
+    toast.success(`已重置 ${u.username} 的当日配额用量`);
   }
 }
 
-function fmtTokens(n: number | null): string {
-  return n === null ? '∞' : String(n);
+async function toggleEnabled(u: UserView) {
+  const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ enabled: !u.enabled }),
+  });
+  if (res.ok) {
+    await loadUsers();
+    toast.success(u.enabled ? `已停用 ${u.username}` : `已启用 ${u.username}`);
+  }
 }
 
-function fmtModels(list: string[] | null): string {
-  return list && list.length > 0 ? list.join(', ') : '全部模型';
+function quotaPct(u: UserView): number {
+  if (!u.daily_token_limit || u.daily_token_limit <= 0) return 0;
+  return Math.min(100, Math.round((u.daily_tokens_used / u.daily_token_limit) * 100));
 }
+
+function formatRole(role: string): string {
+  const map: Record<string, string> = {
+    admin: '管理员',
+    user: '普通用户',
+  };
+  return map[role] || role;
+}
+
+onMounted(loadUsers);
 </script>
 
 <template>
-  <div class="min-h-screen">
+  <div class="min-h-screen flex flex-col">
     <NavBar />
-    <PageShell class="space-y-6">
-      <UiPageHeader
-        title="用户管理"
-        description="管理员专用：创建/停用/删除用户、设置角色、重置密码与用量。"
-        class="mb-0!"
-      />
 
-      <div v-if="error" class="p-2.5 rounded-lg bg-rose-50 border border-rose-200/60 text-xs text-rose-600">
-        <span class="error">{{ error }}</span>
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <h1 class="text-xl font-bold text-slate-900 tracking-tight">用户与配额治理</h1>
+          <p class="text-sm text-slate-500 mt-0.5">管理多租户控制台账号、角色权限与每日 Token 限额</p>
+        </div>
+        <UiButton variant="primary" size="sm" @click="showCreate = true">
+          <Icons name="plus" size="14" />
+          <span>新增用户</span>
+        </UiButton>
       </div>
 
-      <!-- Create form -->
-      <UiCard class="p-5">
-        <h2 class="text-sm font-semibold text-slate-800 mb-3">创建用户</h2>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label for="user-username" class="block text-xs font-medium text-slate-700 mb-1.5">用户名（唯一）</label>
-            <UiInput id="user-username" v-model="username" type="text" size="lg" placeholder="例如 alice" />
-          </div>
-          <div>
-            <label for="user-password" class="block text-xs font-medium text-slate-700 mb-1.5">初始密码</label>
-            <UiInput id="user-password" v-model="password" type="password" size="lg" autocomplete="new-password" placeholder="至少 1 字符" />
-          </div>
-          <div>
-            <label for="user-display-name" class="block text-xs font-medium text-slate-700 mb-1.5">显示名（可选）</label>
-            <UiInput id="user-display-name" v-model="displayName" type="text" size="lg" placeholder="Alice" />
-          </div>
-          <div>
-            <label for="user-role" class="block text-xs font-medium text-slate-700 mb-1.5">角色</label>
-            <UiSelect id="user-role" v-model="role" size="lg">
-              <option value="user">user（普通用户）</option>
-              <option value="admin">admin（管理员）</option>
-            </UiSelect>
-          </div>
-          <div>
-            <label for="user-models" class="block text-xs font-medium text-slate-700 mb-1.5">
-              模型白名单（逗号分隔，留空=全部）
-            </label>
-            <UiInput id="user-models" v-model="allowedModels" type="text" size="lg" mono placeholder="gpt-4o-mini, deepseek/*" class="tracking-wide" />
-          </div>
-          <div>
-            <label for="user-max-tokens" class="block text-xs font-medium text-slate-700 mb-1.5">用户级用量上限（留空=不限）</label>
-            <UiInput id="user-max-tokens" v-model="maxTokens" type="number" size="lg" min="0" placeholder="1000000" />
-          </div>
+      <div class="swiss-card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="text-xs text-slate-500 border-b border-slate-200/70 bg-white/40">
+                <th class="py-3 pl-5 pr-3 font-semibold">用户</th>
+                <th class="py-3 px-3 font-semibold">角色 / 状态</th>
+                <th class="py-3 px-3 font-semibold">当日 Token 额度</th>
+                <th class="py-3 px-3 font-semibold text-right">累计调用</th>
+                <th class="py-3 pr-5 pl-3 font-semibold text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200/50 text-sm">
+              <tr v-for="u in users" :key="u.id" class="hover:bg-white/50">
+                <td class="py-3 pl-5 pr-3">
+                  <div class="font-semibold text-slate-900">{{ u.name }}</div>
+                  <div class="font-mono text-xs text-slate-500">@{{ u.username }} · {{ u.token_count }} Keys</div>
+                </td>
+                <td class="py-3 px-3 whitespace-nowrap">
+                  <div class="inline-flex items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-medium bg-slate-900/[0.06] text-slate-700">{{ formatRole(u.role) }}</span>
+                    <span
+                      class="px-2 py-0.5 rounded-md text-xs font-medium"
+                      :class="u.enabled ? 'bg-emerald-500/12 text-emerald-800' : 'bg-rose-500/12 text-rose-700'"
+                    >
+                      {{ u.enabled ? '正常' : '已停用' }}
+                    </span>
+                  </div>
+                </td>
+                <td class="py-3 px-3 min-w-[200px]">
+                  <div class="flex items-center justify-between text-xs mb-1">
+                    <span class="font-mono tabular-nums text-slate-800">{{ formatTokenHuman(u.daily_tokens_used) }}</span>
+                    <span class="text-slate-400">
+                      <span v-if="u.daily_token_limit" class="font-mono tabular-nums">/ {{ formatTokenHuman(u.daily_token_limit) }}</span>
+                      <span v-else>无限制</span>
+                    </span>
+                  </div>
+                  <div v-if="u.daily_token_limit" class="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+                    <div
+                      class="h-full rounded-full transition-all"
+                      :class="quotaPct(u) > 85 ? 'bg-rose-500' : quotaPct(u) > 60 ? 'bg-amber-500' : 'bg-teal-600'"
+                      :style="{ width: `${quotaPct(u)}%` }"
+                    />
+                  </div>
+                </td>
+                <td class="py-3 px-3 text-right text-xs tabular-nums text-slate-700">
+                  <span class="font-mono">{{ u.total_requests.toLocaleString() }}</span> 次
+                </td>
+                <td class="py-3 pr-5 pl-3 text-right whitespace-nowrap">
+                  <UiButton variant="ghost" size="sm" @click="resetUsage(u)">重置用量</UiButton>
+                  <UiButton variant="ghost" size="sm" @click="toggleEnabled(u)">
+                    {{ u.enabled ? '停用' : '启用' }}
+                  </UiButton>
+                </td>
+              </tr>
+              <tr v-if="!loading && users.length === 0">
+                <td colspan="5" class="py-10 text-center text-sm text-slate-400">暂无用户记录</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div class="mt-4 flex justify-end">
-          <UiButton :disabled="creating" @click="handleCreate">
-            <Icons v-if="creating" name="refresh" size="14" class="animate-spin" />
-            <Icons v-else name="plus" size="14" />
-            <span>{{ creating ? '创建中...' : '创建用户' }}</span>
-          </UiButton>
-        </div>
-      </UiCard>
+      </div>
 
-      <!-- Reset password inline -->
-      <UiCard v-if="resetPasswordFor" class="p-4 border-amber-200/70 bg-amber-50/50">
-        <div class="flex items-center gap-3">
-          <UiInput v-model="resetPasswordValue" type="password" size="lg" placeholder="新密码" class="flex-1" />
-          <UiButton variant="default" @click="confirmResetPassword">
-            <span>确认重置</span>
-          </UiButton>
-          <UiButton variant="ghost" @click="resetPasswordFor = null">
-            <span>取消</span>
-          </UiButton>
-        </div>
-      </UiCard>
-
-      <!-- User list -->
-      <UiCard class="p-5">
-        <h2 class="text-sm font-semibold text-slate-800 mb-3">用户列表</h2>
-        <div v-if="loading" class="space-y-2.5 py-2" role="status" aria-label="正在加载用户列表" data-testid="users-skeleton">
-          <div v-for="i in 3" :key="i" class="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-900/[0.06] bg-white/50">
-            <div class="space-y-2 flex-1">
-              <UiSkeleton width="120px" height="16px" />
-              <UiSkeleton width="200px" height="12px" />
+      <!-- Create User Modal -->
+      <div
+        v-if="showCreate"
+        class="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-xs flex items-center justify-center p-4"
+        @click="showCreate = false"
+      >
+        <form
+          class="bg-white/95 backdrop-blur-xl rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4"
+          @click.stop
+          @submit.prevent="createUser"
+        >
+          <h2 class="text-base font-bold text-slate-900">新增控制台用户</h2>
+          <div class="space-y-3">
+            <div>
+              <label for="user-username" class="block text-sm font-medium text-slate-700 mb-1">用户名</label>
+              <input
+                id="user-username"
+                v-model="form.username"
+                type="text"
+                required
+                placeholder="例如 dev-alice"
+                class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900"
+              />
             </div>
-            <div class="flex gap-2">
-              <UiSkeleton variant="rect" width="60px" height="32px" />
-              <UiSkeleton variant="rect" width="60px" height="32px" />
+            <div>
+              <label for="user-name" class="block text-sm font-medium text-slate-700 mb-1">显示名称</label>
+              <input
+                id="user-name"
+                v-model="form.name"
+                type="text"
+                placeholder="例如 Alice"
+                class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="user-role" class="block text-sm font-medium text-slate-700 mb-1">角色</label>
+                <select
+                  id="user-role"
+                  v-model="form.role"
+                  class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+                >
+                  <option value="user">普通用户</option>
+                  <option value="admin">管理员</option>
+                </select>
+              </div>
+              <div>
+                <label for="user-limit" class="block text-sm font-medium text-slate-700 mb-1">日 Token 限额</label>
+                <input
+                  id="user-limit"
+                  v-model.number="form.daily_token_limit"
+                  type="number"
+                  min="0"
+                  class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900"
+                />
+              </div>
             </div>
           </div>
-        </div>
-        <UiEmptyState
-          v-else-if="rows.length === 0"
-          icon="info"
-          title="还没有用户。"
-          compact
-        />
-        <div v-else class="space-y-2.5">
-          <div
-            v-for="user in rows"
-            :key="user.id"
-            class="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200/70 bg-slate-50/40"
-          >
-            <div class="min-w-0 space-y-1">
-              <div class="flex items-center gap-2">
-                <span class="text-sm font-medium text-slate-800 truncate">{{ user.username ?? user.id }}</span>
-                <UiBadge :variant="user.enabled ? 'success' : 'secondary'">
-                  {{ user.enabled ? '启用' : '停用' }}
-                </UiBadge>
-                <UiBadge :variant="user.role === 'admin' ? 'warning' : 'default'">
-                  {{ user.role }}
-                </UiBadge>
-              </div>
-              <div class="text-[11px] text-slate-500 font-mono truncate">{{ user.id }}</div>
-              <div class="text-[11px] text-slate-500">
-                模型：{{ fmtModels(user.allowed_models) }} · 用量 {{ user.used_tokens }} / {{ fmtTokens(user.max_tokens) }}
-              </div>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
-              <UiButton variant="secondary" size="sm" @click="handleToggle(user)">
-                {{ user.enabled ? '停用' : '启用' }}
-              </UiButton>
-              <UiButton variant="outline" size="sm" @click="handleRoleToggle(user)">
-                <span>改角色</span>
-              </UiButton>
-              <UiButton variant="outline" size="sm" @click="beginResetPassword(user)">
-                <span>重置密码</span>
-              </UiButton>
-              <UiButton variant="outline" size="sm" @click="handleResetUsage(user)">
-                <span>重置用量</span>
-              </UiButton>
-              <UiButton variant="destructive" size="sm" @click="handleDelete(user)">
-                <span>删除</span>
-              </UiButton>
-            </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <UiButton variant="secondary" size="sm" @click="showCreate = false">取消</UiButton>
+            <UiButton type="submit" variant="primary" size="sm">创建用户</UiButton>
           </div>
-        </div>
-      </UiCard>
-    </PageShell>
+        </form>
+      </div>
+    </main>
   </div>
 </template>

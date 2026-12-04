@@ -1,51 +1,25 @@
 import type { RecordedFrame } from '../types/telemetry';
 
-/**
- * Scrubs any occurrence of OpenAI/Anthropic/custom keys starting with `sk-`
- * and replaces them strictly with `sk-***`.
- * Covers raw key text, json values, error messages, and snippets.
- */
-export function scrubSecrets(text: string): string {
-  if (!text) return '';
-  // Match sk- followed by any word chars, hyphens, or masked stars (e.g. sk-***1234 or sk-proj-...)
-  return text.replace(/sk-[A-Za-z0-9_*.-]+/g, 'sk-***');
+export function scrubSecrets(input: string): string {
+  if (!input) return '';
+  return input
+    .replace(/\b(sk-[A-Za-z0-9_-]{8,})\b/g, 'sk-***REDACTED***')
+    .replace(/\b(ya29\.[A-Za-z0-9._-]{8,})\b/g, 'ya29.***REDACTED***')
+    .replace(/\b(pllm_[A-Za-z0-9_-]{8,})\b/g, 'pllm_***REDACTED***')
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]{10,}/gi, '$1***REDACTED***');
 }
 
-/**
- * Normalizes any key string (including backend partially sanitized keys like `sk-***1234`)
- * into the strict display format `sk-***` or `****`.
- */
-export function maskKey(key: string): string {
-  if (!key) return '';
-  if (key.includes('sk-')) {
-    return 'sk-***';
-  }
-  if (key.includes('*')) {
-    return key;
-  }
-  return '****';
-}
-
-/**
- * Generates a safe curl command for reproduction from a RecordedFrame.
- * - Always uses a safe placeholder / masked header: `Authorization: Bearer sk-***`.
- * - Safely escapes shell single quotes in request payload to prevent command injection.
- */
-export function generateCurlCommand(frame: RecordedFrame, baseUrl?: string): string {
-  const host = (baseUrl || '').replace(/\/$/, '');
+export function generateCurlCommand(frame: RecordedFrame, origin: string): string {
+  const baseUrl = origin || 'http://localhost:3000';
   const endpoint = frame.endpoint.startsWith('/') ? frame.endpoint : `/${frame.endpoint}`;
-  const fullUrl = `${host}${endpoint}`;
+  const body = frame.request_snippet
+    ? scrubSecrets(frame.request_snippet).replace(/'/g, "'\\''")
+    : JSON.stringify({ model: frame.model || 'auto', messages: [{ role: 'user', content: 'ping' }] });
 
-  const lines: string[] = [`curl -X POST '${fullUrl}'`];
-  lines.push("  -H 'Authorization: Bearer sk-***'");
-  lines.push("  -H 'Content-Type: application/json'");
-
-  if (frame.request_snippet) {
-    const scrubbed = scrubSecrets(frame.request_snippet);
-    // Escape single quotes: ' -> '\''
-    const escapedPayload = scrubbed.replace(/'/g, "'\\''");
-    lines.push(`  -d '${escapedPayload}'`);
-  }
-
-  return lines.join(' \\\n');
+  return [
+    `curl -X POST '${baseUrl}${endpoint}' \\`,
+    `  -H 'Content-Type: application/json' \\`,
+    `  -H 'Authorization: Bearer $PONYLLM_API_KEY' \\`,
+    `  -d '${body}'`,
+  ].join('\n');
 }
