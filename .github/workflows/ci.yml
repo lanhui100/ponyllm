@@ -24,59 +24,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # B019 左移：验收脚本引用的 API 端点 / Deployment 名必须与契约和清单一致。
       # 纯静态检查（bash -n + web/openapi.json + deploy/ponyllm-deployment.yaml），无需集群。
       - name: Verify script/contract drift (API paths & deployment names)
         shell: bash
         run: bash scripts/check-verify-contract-drift.sh
-
-  # backlog 账本门（pg-backlog v3）：独立 job，不并入服务端测试矩阵——
-  # 判据真源是 scripts/backlog.mjs（v3 = lint 批次/fold 不变量 + doctor 跨归档/租约 + verify-archive 封存），
-  # 与 Rust 构建无关，分开跑才不会互相拖累。
-  # 账本缺失 → 门自己打印"跳过"并 exit 0；布局不一致（有 log/ 缺 MODEL）/ 无 node → fail-closed。
-  backlog-ledger:
-    name: "Backlog ledger gate (v3: lint + doctor + verify-archive)"
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: backlog-gate (lint + doctor + verify-archive)
-        shell: bash
-        run: bash .meta/gates/backlog-gate.sh
-
-      - name: backlog-gate 负样本 spec（P1–P3 放行 + N1–N9 拒绝 + H）
-        shell: bash
-        run: bash .meta/gates/backlog-gate.spec.sh
-
-  test:
-    name: Test on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
 
       - name: Verify ADR notes and negative specs
         shell: bash
@@ -108,6 +62,52 @@ jobs:
         shell: bash
         run: bash tests/pre-flight/test_deploy_failclosed_rbac.sh
 
+  # backlog 账本门（pg-backlog v3）：独立 job，不并入服务端测试矩阵——
+  # 判据真源是 scripts/backlog.mjs（v3 = lint 批次/fold 不变量 + doctor 跨归档/租约 + verify-archive 封存），
+  # 与 Rust 构建无关，分开跑才不会互相拖累。
+  # 账本缺失 → 门自己打印"跳过"并 exit 0；布局不一致（有 log/ 缺 MODEL）/ 无 node → fail-closed。
+  backlog-ledger:
+    name: "Backlog ledger gate (v3: lint + doctor + verify-archive)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: backlog-gate (lint + doctor + verify-archive)
+        shell: bash
+        run: bash .meta/gates/backlog-gate.sh
+
+      - name: backlog-gate 负样本 spec（P1–P3 放行 + N1–N9 拒绝 + H）
+        shell: bash
+        run: bash .meta/gates/backlog-gate.spec.sh
+
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+
       - name: Check workspace compilation
         run: cargo check --workspace
 
@@ -121,15 +121,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 10
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -156,7 +156,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install cargo-audit (prebuilt)
         uses: taiki-e/install-action@v2
@@ -180,12 +180,12 @@ jobs:
         run: cargo audit --ignore RUSTSEC-2026-0600
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 10
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -215,7 +215,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -227,12 +227,12 @@ jobs:
         run: cargo build --release --bin ponyllm
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 10
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -244,17 +244,17 @@ jobs:
           pnpm --dir web build
 
       - name: Upload built web index.html for post-deploy SPA probe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-dist-index
           path: web/dist/index.html
           retention-days: 1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -262,7 +262,7 @@ jobs:
 
       - name: Extract metadata for Docker
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
@@ -270,7 +270,7 @@ jobs:
             type=sha,prefix=sha-,format=short
 
       - name: Build and push Docker image (GHCR)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/Dockerfile
@@ -285,7 +285,7 @@ jobs:
       # `latest` 标签自动零停机滚动。凭据为 GitHub Secrets
       # （ALIYUN_REGISTRY_USERNAME / ALIYUN_REGISTRY_PASSWORD）。
       - name: Log in to Aliyun Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: crpi-3cfwwtc3um8h6d3q.cn-hangzhou.personal.cr.aliyuncs.com
           username: ${{ secrets.ALIYUN_REGISTRY_USERNAME }}
@@ -293,7 +293,7 @@ jobs:
 
       - name: Extract metadata for Aliyun prod image
         id: meta-aliyun
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: crpi-3cfwwtc3um8h6d3q.cn-hangzhou.personal.cr.aliyuncs.com/job-copilot/api-v2
           tags: |
@@ -302,7 +302,7 @@ jobs:
 
       - name: Build and push Docker image (Aliyun prod)
         id: build-aliyun
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/Dockerfile
@@ -339,10 +339,10 @@ jobs:
       contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up kubectl
-        uses: azure/setup-kubectl@v4
+        uses: azure/setup-kubectl@v5
 
       - name: Configure kubeconfig (scoped ci-deployer)
         run: |
@@ -351,14 +351,14 @@ jobs:
           chmod 600 "$HOME/.kube/config"
 
       - name: Download built web index.html for SPA probe
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: web-dist-index
           path: web/dist
 
       - name: Log in to Aliyun registry (resolve digest fallback)
         if: needs.build-and-push-image.outputs.aliyun-digest == ''
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: crpi-3cfwwtc3um8h6d3q.cn-hangzhou.personal.cr.aliyuncs.com
           username: ${{ secrets.ALIYUN_REGISTRY_USERNAME }}
