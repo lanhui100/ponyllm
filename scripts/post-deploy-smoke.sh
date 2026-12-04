@@ -8,12 +8,12 @@
 # Usage:
 #   export PONYLLM_API_KEY=sk-...          # 网关 admin/inference key
 #   export PONYLLM_BASE_URL=https://tokens.ponyjob.top  # 默认值
-#   export PONYLLM_MODEL=deepseek-v4-flash # 默认值
+#   export PONYLLM_MODEL=deepseek-free     # 默认值（多上游冗余聚合模型，见 backlog:B1795955233625）
 #   bash scripts/post-deploy-smoke.sh
 set -euo pipefail
 
 BASE="${PONYLLM_BASE_URL:-https://tokens.ponyjob.top}"
-MODEL="${PONYLLM_MODEL:-deepseek-v4-flash}"
+MODEL="${PONYLLM_MODEL:-deepseek-free}"
 KEY="${PONYLLM_API_KEY:-}"
 command -v curl >/dev/null || { echo "FAIL: curl missing"; exit 1; }
 [ -n "$KEY" ] || { echo "FAIL: PONYLLM_API_KEY unset"; exit 1; }
