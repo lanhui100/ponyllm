@@ -94,3 +94,26 @@ GitOps Deploy (prod) | skipped
   无需额外解除动作。
 - 遗留风险：公告库仍在漂移，下一轮安装若命中新的 high，本链会再次被挡——这是门禁的预期行为，
   处置方式同上（收敛到官方修复版），不是本记录要消除的问题。
+
+## 发布结局（2026-12-04 实测）
+
+`8f84bca` 的 main run `47244975658`：
+
+- `Dependency audits (cargo + pnpm)` → **success**（两条 high 清零，`4 vulnerabilities / 4 moderate`）。
+- `Build & Push GHCR Image` → **success**（ACR digest `sha256:acac02165e46…`）。
+- `GitOps Deploy (prod)` → **failure**，但**失败点已不是门禁，而是冒烟**：digest pin 回写
+  （`dca0754`，4 行全钉）、IngressRoute apply、4 角色串行滚动（dev→preprod→proserver→tencent 逐条
+  `PASS`）、镜像 parity（4 Deployment + 7 Pod 100% 一致）全部通过；`scripts/post-deploy-smoke.sh`
+  第 3 步对默认模型 `deepseek-v4-flash` 连续 3 次 429（内层 `HTTP 402 Insufficient Balance from
+  key-5105`）判红。
+- 该冒烟失败是**既有缺陷**，已登记为 backlog `B1795955233625`（`post-deploy-smoke` 默认模型
+  `deepseek-v4-flash` 不在任何 provider 的 `models` 中 + deepseek 账户欠费），本轮不重复修复。
+- 集群实况（发布后本机复核）：4 个 Deployment 全部 `@sha256:acac0216…`、7 个 Pod Running、
+  逐角色 `rollout status` 全部 successfully rolled out；`https://tokens.ponyjob.top/health` 200。
+- 操作员补跑（本机，具集群权限）：
+  - `PONYLLM_ADMIN_TOKEN=<admin> bash scripts/phase3-verify.sh --pod-ips` → `PASS`（含 [6/7]
+    并发双写 `A=412 B=200`、还原至 `config_version=554`）；
+  - `PONYLLM_API_KEY=<admin> PONYLLM_MODEL=auto bash scripts/post-deploy-smoke.sh` → `PASS`
+    （`/health` 200 + SPA 资产 `index-B7kWF527.js` 与本地构建一致 + `auto` 补全 200）。
+- 结论：**生产已发布到目标 digest，验收通过**；CI 上那条红只反映冒烟脚本的默认模型选型问题。
+
