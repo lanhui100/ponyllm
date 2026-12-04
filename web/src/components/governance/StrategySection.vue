@@ -4,6 +4,7 @@ import Icons from '../ui/Icons.vue';
 import { toast } from '../../composables/useToast';
 import UiBadge from '../ui/UiBadge.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiModal from '../ui/UiModal.vue';
 import type { ModelView } from '../../types/admin';
 
 const props = defineProps<{
@@ -256,9 +257,9 @@ async function handleSaveAutoModels() {
             :data-target-index="index"
             class="absolute -top-1 left-0 right-0 z-10 flex items-center pointer-events-none"
           >
-            <div class="w-2 h-2 rounded-full bg-indigo-600 -ml-1 ring-2 ring-white"></div>
-            <div class="h-0.5 w-full bg-indigo-600 rounded-full shadow-xs"></div>
-            <div class="w-2 h-2 rounded-full bg-indigo-600 -mr-1 ring-2 ring-white"></div>
+            <div class="w-2 h-2 rounded-full bg-teal-600 -ml-1 ring-2 ring-white"></div>
+            <div class="h-0.5 w-full bg-teal-600 rounded-full shadow-xs"></div>
+            <div class="w-2 h-2 rounded-full bg-teal-600 -mr-1 ring-2 ring-white"></div>
           </div>
 
           <div
@@ -315,7 +316,7 @@ async function handleSaveAutoModels() {
               <UiButton
                 variant="ghost"
                 size="sm"
-                class="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+                class="h-7 w-7 p-0 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
                 :data-testid="`auto-model-remove-${index}`"
                 :disabled="!adminWriteEnabled"
                 title="移除"
@@ -335,9 +336,9 @@ async function handleSaveAutoModels() {
             :data-target-index="index"
             class="absolute -bottom-1 left-0 right-0 z-10 flex items-center pointer-events-none"
           >
-            <div class="w-2 h-2 rounded-full bg-indigo-600 -ml-1 ring-2 ring-white"></div>
-            <div class="h-0.5 w-full bg-indigo-600 rounded-full shadow-xs"></div>
-            <div class="w-2 h-2 rounded-full bg-indigo-600 -mr-1 ring-2 ring-white"></div>
+            <div class="w-2 h-2 rounded-full bg-teal-600 -ml-1 ring-2 ring-white"></div>
+            <div class="h-0.5 w-full bg-teal-600 rounded-full shadow-xs"></div>
+            <div class="w-2 h-2 rounded-full bg-teal-600 -mr-1 ring-2 ring-white"></div>
           </div>
         </div>
 
@@ -357,13 +358,13 @@ async function handleSaveAutoModels() {
     </div>
 
     <!-- 添加候选弹窗：全模型复选列表，勾选次序即加入次序 -->
-    <div
-      v-if="pickerOpen"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-md"
-      data-testid="auto-model-picker"
-      @click.self="cancelPicker"
+    <UiModal
+      :open="pickerOpen"
+      max-width="lg"
+      testid="auto-model-picker"
+      @close="cancelPicker"
     >
-      <div class="bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200/80">
+      <div class="overflow-hidden">
         <div class="p-5 border-b border-slate-100 flex items-center justify-between">
           <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Icons name="plus" size="16" class="text-emerald-600" />
@@ -420,6 +421,6 @@ async function handleSaveAutoModels() {
           </div>
         </div>
       </div>
-    </div>
+    </UiModal>
   </div>
 </template>

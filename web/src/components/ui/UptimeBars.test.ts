@@ -132,4 +132,30 @@ describe('UptimeBars Component', () => {
 
     app.unmount();
   });
+
+  it('shows instant floating tooltip on bar hover and hides on mouseleave', async () => {
+    const slots: ConnectivitySlot[] = [
+      { timestamp_ms: 1000, latency_ms: 88, tps: 52, status: 'ok' },
+    ];
+    const app = createApp({
+      render: () => h(UptimeBars, { slots, slotCount: 4 }),
+    });
+    app.mount(container);
+    await nextTick();
+
+    expect(container.querySelector('[data-testid="uptime-instant-tooltip"]')).toBeNull();
+    const bars = container.querySelectorAll('[data-testid="uptime-bar"]');
+    bars[3].dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+    await nextTick();
+
+    const tip = container.querySelector('[data-testid="uptime-instant-tooltip"]');
+    expect(tip).not.toBeNull();
+    expect(tip?.textContent).toContain('88.0 ms');
+    expect(tip?.textContent).toContain('52 t/s');
+
+    bars[3].parentElement?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+    await nextTick();
+    expect(container.querySelector('[data-testid="uptime-instant-tooltip"]')).toBeNull();
+    app.unmount();
+  });
 });

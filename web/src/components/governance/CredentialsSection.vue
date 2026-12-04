@@ -14,6 +14,9 @@ import type {
 } from '../../types/admin';
 import { useGatewayKeys } from '../../composables/useGatewayKeys';
 import UiButton from '../ui/UiButton.vue';
+import UiModal from '../ui/UiModal.vue';
+import UiInput from '../ui/UiInput.vue';
+import UiSelect from '../ui/UiSelect.vue';
 import UiBadge from '../ui/UiBadge.vue';
 import Icons from '../ui/Icons.vue';
 
@@ -271,31 +274,33 @@ function closeSecret() {
     </template>
 
     <!-- issue modal -->
-    <div
-      v-if="showIssue"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-xs p-4"
-      data-testid="credentials-issue-modal"
+    <UiModal
+      :open="showIssue"
+      max-width="md"
+      testid="credentials-issue-modal"
+      @close="showIssue = false"
     >
-      <div class="swiss-card w-full max-w-md p-5 bg-white/95">
+      <div class="p-5">
         <h4 class="text-base font-semibold text-slate-900 mb-3">签发分级凭证</h4>
         <label class="block text-[13px] text-slate-600 mb-1">Key ID</label>
-        <input
+        <UiInput
           v-model="form.id"
           type="text"
+          mono
           placeholder="e.g. agent-ci-1"
-          class="w-full swiss-input mb-3 font-mono"
+          class="mb-3"
           data-testid="credentials-issue-id"
         />
         <label class="block text-[13px] text-slate-600 mb-1">作用域</label>
-        <select
+        <UiSelect
           v-model="form.scope"
-          class="w-full swiss-input mb-3"
+          class="mb-3"
           data-testid="credentials-issue-scope"
         >
           <option value="inference">调用方（agent：推理 + 额度）</option>
           <option value="readonly">只读（只读运维）</option>
           <option value="admin">管理员（全权）</option>
-        </select>
+        </UiSelect>
         <p v-if="formError" class="text-[13px] text-rose-600 mb-2">{{ formError }}</p>
         <div class="flex justify-end gap-2 mt-2">
           <UiButton variant="secondary" @click="showIssue = false">取消</UiButton>
@@ -304,24 +309,32 @@ function closeSecret() {
           </UiButton>
         </div>
       </div>
-    </div>
+    </UiModal>
 
     <!-- one-time plaintext modal (never persisted; cleared on close) -->
-    <div
-      v-if="issuedPlaintext"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-xs p-4"
-      data-testid="credentials-secret-modal"
+    <UiModal
+      :open="Boolean(issuedPlaintext)"
+      max-width="lg"
+      testid="credentials-secret-modal"
+      :close-on-backdrop="false"
+      @close="closeSecret"
     >
-      <div class="swiss-card w-full max-w-lg p-5 bg-white/95">
+      <div v-if="issuedPlaintext" class="p-5">
         <h4 class="text-base font-semibold text-slate-900 mb-2">凭证明文（仅显示一次）</h4>
         <p class="text-[13px] text-amber-700 mb-3">
           关闭本窗口后无法再查看；服务端只保存哈希。请立即复制并妥善保存。
         </p>
-        <div class="font-mono text-[13px] break-all bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 mb-3" data-testid="credentials-secret-value">
+        <div class="font-mono text-[13px] break-all bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 mb-3 select-all" data-testid="credentials-secret-value">
           {{ issuedPlaintext.api_key }}
         </div>
         <div class="flex justify-end gap-2">
-          <UiButton variant="secondary" data-testid="credentials-secret-copy" @click="copyPlaintext">
+          <UiButton
+            variant="secondary"
+            class="min-w-[76px]"
+            :class="copied ? 'text-emerald-700! border-emerald-200! bg-emerald-50/80!' : ''"
+            data-testid="credentials-secret-copy"
+            @click="copyPlaintext"
+          >
             {{ copied ? '已复制' : '复制' }}
           </UiButton>
           <UiButton variant="default" data-testid="credentials-secret-close" @click="closeSecret">
@@ -329,15 +342,16 @@ function closeSecret() {
           </UiButton>
         </div>
       </div>
-    </div>
+    </UiModal>
 
     <!-- revoke confirm -->
-    <div
-      v-if="revokeTarget"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-xs p-4"
-      data-testid="credentials-revoke-modal"
+    <UiModal
+      :open="Boolean(revokeTarget)"
+      max-width="md"
+      testid="credentials-revoke-modal"
+      @close="revokeTarget = null"
     >
-      <div class="swiss-card w-full max-w-md p-5 bg-white/95">
+      <div v-if="revokeTarget" class="p-5">
         <h4 class="text-base font-semibold text-slate-900 mb-2">确认删除</h4>
         <p class="text-[13px] text-slate-600 mb-4">
           凭证 <span class="font-mono font-semibold">{{ revokeTarget.id }}</span>
@@ -350,15 +364,16 @@ function closeSecret() {
           </UiButton>
         </div>
       </div>
-    </div>
+    </UiModal>
 
     <!-- 412 conflict -->
-    <div
-      v-if="conflictDetected"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-xs p-4"
-      data-testid="credentials-conflict-modal"
+    <UiModal
+      :open="conflictDetected"
+      max-width="md"
+      testid="credentials-conflict-modal"
+      @close="clearConflict"
     >
-      <div class="swiss-card w-full max-w-md p-5 bg-white/95">
+      <div class="p-5">
         <h4 class="text-base font-semibold text-slate-900 mb-2">配置版本冲突</h4>
         <p class="text-[13px] text-slate-600 mb-4">
           配置已被其他操作修改（412）。请刷新后重试。
@@ -368,6 +383,6 @@ function closeSecret() {
           <UiButton variant="default" @click="clearConflict(); fetchAll()">刷新</UiButton>
         </div>
       </div>
-    </div>
+    </UiModal>
   </section>
 </template>

@@ -2,6 +2,8 @@
 import { ref, computed } from 'vue';
 import Icons from '../ui/Icons.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiModal from '../ui/UiModal.vue';
+import UiInput from '../ui/UiInput.vue';
 
 const props = defineProps<{
   providerName: string;
@@ -57,12 +59,13 @@ function handleConfirm() {
 </script>
 
 <template>
-  <div
-    class="fixed inset-0 z-40 flex items-center justify-center p-4"
-    data-testid="upstream-model-picker"
-    @click.self="emit('close')"
+  <UiModal
+    :open="true"
+    max-width="lg"
+    testid="upstream-model-picker"
+    @close="emit('close')"
   >
-    <div class="w-full max-w-lg max-h-[80vh] flex flex-col bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl overflow-hidden border border-slate-200/90 ring-1 ring-slate-900/5">
+    <div class="max-h-[80vh] flex flex-col overflow-hidden">
       <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
         <div class="min-w-0">
           <div class="font-semibold text-slate-800 text-sm">从上游添加模型</div>
@@ -79,17 +82,17 @@ function handleConfirm() {
       </div>
 
       <div class="px-4 pt-3 space-y-2.5">
-        <input
+        <UiInput
           v-model="keyword"
           type="text"
+          size="sm"
           placeholder="搜索模型 ID…"
-          class="w-full bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           data-testid="picker-search-input"
         />
         <div class="flex items-center justify-between text-xs">
           <button
             type="button"
-            class="text-indigo-600 hover:text-indigo-700 font-medium cursor-pointer"
+            class="text-teal-600 hover:text-teal-700 font-medium cursor-pointer"
             data-testid="picker-toggle-all"
             @click="toggleAll"
           >
@@ -111,7 +114,7 @@ function handleConfirm() {
             existing.has(id)
               ? 'text-slate-300 bg-transparent cursor-not-allowed'
               : selected.has(id)
-                ? 'bg-indigo-50/70 text-slate-800'
+                ? 'bg-teal-50/70 text-slate-800'
                 : 'hover:bg-slate-50 text-slate-700'
           ]"
         >
@@ -119,7 +122,7 @@ function handleConfirm() {
             type="checkbox"
             :checked="selected.has(id)"
             :disabled="existing.has(id)"
-            class="accent-indigo-600 h-3.5 w-3.5"
+            class="accent-teal-600 h-3.5 w-3.5"
             :data-testid="`picker-check-${id}`"
             @change="toggle(id)"
           />
@@ -146,5 +149,5 @@ function handleConfirm() {
         </div>
       </div>
     </div>
-  </div>
+  </UiModal>
 </template>

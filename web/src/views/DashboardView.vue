@@ -5,6 +5,8 @@ import { useTelemetry } from '../composables/useTelemetry';
 import { useAdminConfig, isQuotaResultFresh } from '../composables/useAdminConfig';
 import { isAntigravityScope } from '../utils/antigravityQuota';
 import NavBar from '../components/NavBar.vue';
+import PageShell from '../components/ui/PageShell.vue';
+import UiPageHeader from '../components/ui/UiPageHeader.vue';
 import StatusBanner from '../components/StatusBanner.vue';
 import MetricCards from '../components/MetricCards.vue';
 import DashboardSkeleton from '../components/DashboardSkeleton.vue';
@@ -186,13 +188,11 @@ const activeStreamProviders = computed(() => {
   <div class="dashboard-page">
     <NavBar />
 
-    <main class="page-content" :class="{ 'is-down': isDown }">
-      <div class="header-row">
-        <div>
-          <h1 class="page-title">系统仪表盘</h1>
-          <p class="page-desc">实时遥测流、上游节点连通性微柱与多周期指标分析</p>
-        </div>
-      </div>
+    <PageShell class="page-content" :class="{ 'is-down': isDown }">
+      <UiPageHeader
+        title="系统仪表盘"
+        description="实时遥测流、上游节点连通性微柱与多周期指标分析"
+      />
 
       <DashboardSkeleton v-if="showSkeleton" />
 
@@ -244,7 +244,7 @@ const activeStreamProviders = computed(() => {
         @update:range="setRange"
       />
       </template>
-    </main>
+    </PageShell>
   </div>
 </template>
 
@@ -255,9 +255,6 @@ const activeStreamProviders = computed(() => {
 }
 
 .page-content {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 24px;
   transition: filter 0.3s ease;
 }
 
@@ -266,21 +263,4 @@ const activeStreamProviders = computed(() => {
   pointer-events: auto;
 }
 
-.header-row {
-  margin-bottom: 24px;
-}
-
-.page-title {
-  font-size: 24px;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 0 0 6px 0;
-  letter-spacing: -0.02em;
-}
-
-.page-desc {
-  font-size: 14px;
-  color: #64748b;
-  margin: 0;
-}
 </style>

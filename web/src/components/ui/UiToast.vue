@@ -65,8 +65,8 @@ const typeConfig = computed(() => {
     default:
       return {
         icon: 'info' as const,
-        iconWrap: 'text-indigo-700',
-        ring: 'ring-indigo-500/10',
+        iconWrap: 'text-teal-700',
+        ring: 'ring-teal-500/10',
         title: '系统通知',
       };
   }
@@ -78,7 +78,7 @@ const typeConfig = computed(() => {
   <Transition name="pony-overlay">
     <div
       v-if="activeItem && isConfirm"
-      class="fixed inset-0 z-49 bg-slate-900/25 backdrop-blur-[2px] transition-opacity"
+      class="fixed inset-0 z-50 bg-slate-950/28 backdrop-blur-xs transition-opacity"
       data-testid="toast-overlay"
       @click="handleConfirmAction(false)"
     />
@@ -88,7 +88,7 @@ const typeConfig = computed(() => {
   <Transition :name="isConfirm ? 'pony-toast-center' : 'pony-toast-corner'">
     <div
       v-if="activeItem"
-      class="fixed z-50 select-none pointer-events-auto"
+      class="fixed z-60 select-none pointer-events-auto"
       :class="[
         isConfirm
           ? 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-md'
@@ -110,10 +110,7 @@ const typeConfig = computed(() => {
       </button>
 
       <div
-        class="relative overflow-hidden rounded-2xl p-5 shadow-2xl backdrop-blur-2xl transition-all"
-        :class="[
-          'bg-white/45 text-slate-900 shadow-slate-900/10',
-        ]"
+        class="glass-overlay relative overflow-hidden p-5 transition-all text-slate-900"
       >
         <!-- 内部顶层高透微渐变光感 (增强毛玻璃流光与通透度) -->
         <div class="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-gradient-to-br from-white/30 to-transparent blur-lg pointer-events-none" />

@@ -211,7 +211,7 @@ function cooldownResetTooltip(k: KeyView): string {
   return '配额已耗尽，冷却保护中';
 }
 
-function getDisabledStatusInfo(k: KeyView): { label: string; variant: 'destructive' | 'warning' | 'purple' } {
+function getDisabledStatusInfo(k: KeyView): { label: string; variant: 'destructive' | 'warning' | 'teal' } {
   const reason = k.disabled_reason?.toLowerCase() || '';
   if (reason.includes('validation_required') || reason.includes('verify your account')) {
     return { label: '需验证', variant: 'warning' };
@@ -476,7 +476,7 @@ async function handleRefreshAllQuotas() {
           size="sm"
           :disabled="!adminWriteEnabled || isAdding"
           data-testid="add-key-btn"
-          class="text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50/60 font-medium px-2.5 py-1 text-[13px]"
+          class="text-teal-600 hover:text-teal-700 hover:bg-teal-50/60 font-medium px-2.5 py-1 text-[13px]"
           @click="openAddInline"
         >
           <Icons name="plus" size="14" />
@@ -525,7 +525,7 @@ async function handleRefreshAllQuotas() {
                     type="text"
                     placeholder="例如: key-01"
                     required
-                    class="w-full bg-white border border-slate-200/80 rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    class="w-full bg-white border border-slate-200/80 rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
                     data-testid="key-id-input"
                   />
                 </div>
@@ -537,7 +537,7 @@ async function handleRefreshAllQuotas() {
                     type="password"
                     placeholder="sk-..."
                     required
-                    class="w-full bg-white border border-slate-200/80 rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    class="w-full bg-white border border-slate-200/80 rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
                     data-testid="key-secret-input"
                   />
                 </div>
@@ -547,7 +547,7 @@ async function handleRefreshAllQuotas() {
               <div class="pt-0.5">
                 <button
                   type="button"
-                  class="text-[13px] font-semibold text-slate-700 hover:text-indigo-600 inline-flex items-center gap-1 cursor-pointer py-1 select-none"
+                  class="text-[13px] font-semibold text-slate-700 hover:text-teal-600 inline-flex items-center gap-1 cursor-pointer py-1 select-none"
                   @click="showAdvanced = !showAdvanced"
                 >
                   <Icons :name="showAdvanced ? 'chevron-down' : 'chevron-right'" size="13" />
@@ -788,7 +788,7 @@ async function handleRefreshAllQuotas() {
                     :aria-label="`编辑密钥 ${k.id} 优先级与权重`"
                     :disabled="!adminWriteEnabled"
                     :data-testid="`edit-key-${k.id}`"
-                    class="text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                    class="text-slate-400 hover:text-teal-600 hover:bg-teal-50"
                     @click="startEditKey(k)"
                   >
                     <Icons name="edit" size="14" />
@@ -852,7 +852,7 @@ async function handleRefreshAllQuotas() {
                       v-model.number="editPriority"
                       type="number"
                       min="0"
-                      class="w-full bg-white border border-slate-200 rounded px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      class="w-full bg-white border border-slate-200 rounded px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500"
                       data-testid="edit-key-priority-input"
                     />
                   </div>
@@ -862,7 +862,7 @@ async function handleRefreshAllQuotas() {
                       v-model.number="editWeight"
                       type="number"
                       min="1"
-                      class="w-full bg-white border border-slate-200 rounded px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      class="w-full bg-white border border-slate-200 rounded px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500"
                       data-testid="edit-key-weight-input"
                     />
                   </div>

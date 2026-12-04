@@ -278,7 +278,7 @@ function updateCharts() {
       const topKeys = sortedKeys.slice(0, 5);
       const remainingKeys = sortedKeys.slice(5);
 
-      const palette = ['#0284c7', '#f97316', '#0d9488', '#8b5cf6', '#ca8a04', '#94a3b8'];
+      const palette = ['#0284c7', '#f97316', '#0d9488', '#f43f5e', '#ca8a04', '#94a3b8'];
 
       const barSeries = topKeys.map((key, idx) => ({
         name: key,

@@ -387,7 +387,7 @@ async function handleDeleteProvider() {
               <label class="block text-xs font-medium text-slate-700 mb-1">密钥池调度算法 (Routing Strategy)</label>
               <select
                 v-model="editStrategy"
-                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 focus:bg-white"
+                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
                 data-testid="provider-strategy-select"
               >
                 <option value="priority">主备优先级 (Priority·推荐，一个耗尽再切下一个)</option>
@@ -401,7 +401,7 @@ async function handleDeleteProvider() {
                 v-model="customUrls.chat"
                 type="url"
                 placeholder="未单独覆盖时统一走 Base URL"
-                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 focus:bg-white"
+                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
                 data-testid="chat-url-input"
               />
             </div>
@@ -411,7 +411,7 @@ async function handleDeleteProvider() {
                 v-model="customUrls.messages"
                 type="url"
                 placeholder="未单独覆盖时统一走 Base URL"
-                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 focus:bg-white"
+                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
                 data-testid="messages-url-input"
               />
             </div>
@@ -421,7 +421,7 @@ async function handleDeleteProvider() {
                 v-model="customUrls.responses"
                 type="url"
                 placeholder="未单独覆盖时统一走 Base URL"
-                class="w-full bg-white/60 border border-white/50 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 focus:bg-white/90"
+                class="w-full bg-white/60 border border-white/50 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
                 data-testid="responses-url-input"
               />
             </div>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { ConnectivitySlot } from '../../types/telemetry';
 
 const props = withDefaults(
@@ -25,6 +25,14 @@ const props = withDefaults(
     flat: false,
   }
 );
+
+const hoveredIdx = ref<number | null>(null);
+
+const activeTooltipText = computed(() => {
+  if (hoveredIdx.value === null) return '';
+  const slot = normalizedSlots.value[hoveredIdx.value];
+  return slot ? getSlotTooltip(slot) : '';
+});
 
 const normalizedSlots = computed<ConnectivitySlot[]>(() => {
   const count = props.slotCount;
@@ -121,18 +129,31 @@ function getSlotTooltip(slot: ConnectivitySlot): string {
 
 <template>
   <div class="inline-flex items-center gap-2.5 shrink-0">
-    <!-- 连续排列的微型状态柱 -->
+    <!-- 连续排列的微型状态柱 + 零延迟即时浮层提示 -->
     <div
-      class="flex items-center flex-nowrap shrink-0"
+      class="relative flex items-center flex-nowrap shrink-0"
       :class="slotCount <= 10 ? 'gap-1' : 'gap-[2px]'"
+      @mouseleave="hoveredIdx = null"
     >
+      <div
+        v-if="activeTooltipText"
+        role="tooltip"
+        data-testid="uptime-instant-tooltip"
+        class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 whitespace-nowrap rounded-lg bg-slate-900/95 px-2.5 py-1 text-[11px] font-mono text-white shadow-lg ring-1 ring-white/10"
+      >
+        {{ activeTooltipText }}
+      </div>
       <div
         v-for="(slot, idx) in normalizedSlots"
         :key="idx"
         data-testid="uptime-bar"
         :data-status="slot.status"
         :title="getSlotTooltip(slot)"
-        class="shrink-0 transition-all duration-150 cursor-pointer"
+        tabindex="0"
+        class="shrink-0 transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-orange-500"
+        @mouseenter="hoveredIdx = idx"
+        @focus="hoveredIdx = idx"
+        @blur="hoveredIdx = null"
         :class="[
           barHeight,
           'w-1 rounded-[1px]',

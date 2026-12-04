@@ -6,6 +6,7 @@ import { formatDateTime } from '../utils/format';
 import { renderFastMarkdown } from '../utils/markdown';
 import Icons from './ui/Icons.vue';
 import UiTooltip from './ui/UiTooltip.vue';
+import UiSegmentedControl from './ui/UiSegmentedControl.vue';
 
 const props = defineProps<{
   frame: RecordedFrame | null;
@@ -403,7 +404,7 @@ const JsonTree = {
 
     return () => {
       const { data, depth, name } = treeProps;
-      const keyLabel = name !== '' ? h('span', { class: 'text-indigo-900 font-semibold font-mono text-[11px] shrink-0 mr-1.5 select-none' }, `"${name}":`) : null;
+      const keyLabel = name !== '' ? h('span', { class: 'text-teal-900 font-semibold font-mono text-[11px] shrink-0 mr-1.5 select-none' }, `"${name}":`) : null;
 
       if (data === null || data === undefined) {
         return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-slate-400 italic' }, 'null')]);
@@ -505,7 +506,7 @@ const JsonTree = {
           ]),
           h(
             'div',
-            { class: 'pl-4 border-l-2 border-indigo-200/60 space-y-1 my-0.5' },
+            { class: 'pl-4 border-l-2 border-teal-200/60 space-y-1 my-0.5' },
             keys.map((k) =>
               h(JsonTree, { key: k, data: data[k], depth: depth + 1, name: k })
             )
@@ -518,12 +519,21 @@ const JsonTree = {
     };
   },
 };
+
+const reqModeOptions = [
+  { value: 'json', label: 'JSON 原始' },
+  { value: 'messages', label: '对话消息' },
+];
+const resModeOptions = [
+  { value: 'json', label: 'JSON 原始' },
+  { value: 'messages', label: '消息内容' },
+];
 </script>
 
 <template>
-  <div v-if="isOpen && frame" class="drawer-backdrop" @click="emit('close')">
+  <div v-if="isOpen && frame" class="drawer-backdrop pony-modal-backdrop" @click="emit('close')">
     <div
-      class="drawer-panel"
+      class="drawer-panel pony-drawer-panel"
       role="dialog"
       aria-modal="true"
       aria-labelledby="drawer-title"
@@ -604,7 +614,7 @@ const JsonTree = {
               <Icons name="sparkles" size="14" class="text-amber-600" />
               Token 与延迟指标
             </span>
-            <span v-if="ttftVal !== null" class="font-mono text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">
+            <span v-if="ttftVal !== null" class="font-mono text-xs font-medium text-teal-600 bg-teal-50 px-2 py-0.5 rounded">
               TTFT: {{ ttftVal }} ms
             </span>
           </div>
@@ -661,7 +671,8 @@ const JsonTree = {
               <UiTooltip :content="copiedRequest ? '已复制！' : '复制原始请求'">
                 <button
                   type="button"
-                  class="p-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                  class="p-1 rounded-md transition-colors cursor-pointer"
+                  :class="copiedRequest ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'"
                   aria-label="复制原始请求"
                   @click="copyRequestRaw"
                 >
@@ -670,24 +681,12 @@ const JsonTree = {
               </UiTooltip>
 
               <!-- Switch 模态切换按钮 -->
-              <div class="segment-track inline-flex items-center text-xs">
-                <button
-                  type="button"
-                  class="px-2.5 py-1 rounded-md transition-all cursor-pointer font-medium"
-                  :class="reqMode === 'json' ? 'bg-white shadow-2xs text-slate-900 font-semibold' : 'text-slate-500 hover:text-slate-800'"
-                  @click="reqMode = 'json'"
-                >
-                  JSON 原始
-                </button>
-                <button
-                  type="button"
-                  class="px-2.5 py-1 rounded-md transition-all cursor-pointer font-medium"
-                  :class="reqMode === 'messages' ? 'bg-white shadow-2xs text-slate-900 font-semibold' : 'text-slate-500 hover:text-slate-800'"
-                  @click="reqMode = 'messages'"
-                >
-                  对话消息
-                </button>
-              </div>
+              <UiSegmentedControl
+                v-model="reqMode"
+                :options="reqModeOptions"
+                size="sm"
+                aria-label="请求内容视图切换"
+              />
             </div>
           </div>
 
@@ -730,7 +729,8 @@ const JsonTree = {
               <UiTooltip :content="copiedResponse ? '已复制！' : '复制响应内容'">
                 <button
                   type="button"
-                  class="p-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                  class="p-1 rounded-md transition-colors cursor-pointer"
+                  :class="copiedResponse ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'"
                   aria-label="复制响应内容"
                   @click="copyResponseRaw"
                 >
@@ -739,24 +739,12 @@ const JsonTree = {
               </UiTooltip>
 
               <!-- Switch 模态切换按钮 -->
-              <div class="segment-track inline-flex items-center text-xs">
-                <button
-                  type="button"
-                  class="px-2.5 py-1 rounded-md transition-all cursor-pointer font-medium"
-                  :class="resMode === 'json' ? 'bg-white shadow-2xs text-slate-900 font-semibold' : 'text-slate-500 hover:text-slate-800'"
-                  @click="resMode = 'json'"
-                >
-                  JSON 原始
-                </button>
-                <button
-                  type="button"
-                  class="px-2.5 py-1 rounded-md transition-all cursor-pointer font-medium"
-                  :class="resMode === 'messages' ? 'bg-white shadow-2xs text-slate-900 font-semibold' : 'text-slate-500 hover:text-slate-800'"
-                  @click="resMode = 'messages'"
-                >
-                  消息内容
-                </button>
-              </div>
+              <UiSegmentedControl
+                v-model="resMode"
+                :options="resModeOptions"
+                size="sm"
+                aria-label="响应内容视图切换"
+              />
             </div>
           </div>
 
@@ -764,7 +752,7 @@ const JsonTree = {
           <div
             v-if="resMode === 'json'"
             class="bg-slate-50/70 p-4 rounded-xl max-h-[460px] overflow-y-auto custom-scrollbar font-mono text-xs select-all"
-            :class="{ '!bg-rose-50/60 text-rose-950': Boolean(fullError) }"
+            :class="{ 'bg-rose-50/60! text-rose-950': Boolean(fullError) }"
           >
             <div v-if="fullError" class="mb-3 p-3 rounded-lg bg-rose-100/60 text-rose-900 font-sans text-xs whitespace-pre-wrap break-all leading-relaxed">
               <strong>错误详情: </strong>{{ fullError }}
@@ -814,7 +802,8 @@ const JsonTree = {
             <span class="text-xs font-semibold text-slate-800">cURL 复现命令</span>
             <button
               type="button"
-              class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-200 font-medium text-slate-700 shadow-2xs cursor-pointer transition-colors"
+              class="inline-flex items-center justify-center gap-1 min-w-[88px] text-xs px-2.5 py-1 rounded-md border font-medium shadow-2xs cursor-pointer transition-colors"
+              :class="copiedCurl ? 'bg-emerald-50/80 border-emerald-200 text-emerald-700' : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'"
               @click="copyCurl"
             >
               <Icons :name="copiedCurl ? 'check' : 'copy'" size="13" />
@@ -867,8 +856,8 @@ const JsonTree = {
 }
 
 .status-err {
-  background: rgba(254, 226, 226, 0.9);
-  color: #991b1b;
-  border: 1px solid #fecaca;
+  background: rgba(255, 228, 230, 0.9);
+  color: #9f1239;
+  border: 1px solid #fecdd3;
 }
 </style>

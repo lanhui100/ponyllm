@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import NavBar from '../components/NavBar.vue';
+import UiPageHeader from '../components/ui/UiPageHeader.vue';
+import UiEmptyState from '../components/ui/UiEmptyState.vue';
 import FrameDrawer from '../components/FrameDrawer.vue';
 import RecorderSkeleton from '../components/RecorderSkeleton.vue';
 import Icons from '../components/ui/Icons.vue';
@@ -261,19 +263,23 @@ onUnmounted(() => {
   <div class="min-h-screen flex flex-col bg-transparent text-slate-900">
     <NavBar />
 
-    <main class="flex-1 min-h-0 w-full max-w-[1600px] mx-auto px-4 sm:px-6 py-6 flex flex-col">
-      <!-- 页面头部：毛玻璃标题与操作栏 -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 shrink-0">
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2.5">
-            轨迹
-          </h1>
-          <p class="text-sm text-slate-500 mt-1">
-            保留 7 天端到端请求详情（支持上下键切帧，Enter 展开详情）
-          </p>
-        </div>
-
-        <div class="flex items-center gap-2 self-start sm:self-auto">
+    <main class="flex-1 min-h-0 w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 py-7 flex flex-col">
+      <!-- 页面头部：统一使用 UiPageHeader 并展示轻量化键盘导航提示 -->
+      <UiPageHeader
+        title="轨迹"
+        description="保留 7 天端到端请求详情"
+        class="mb-5! shrink-0"
+      >
+        <template #badge>
+          <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-500 font-normal">
+            <kbd class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/90 font-mono text-[10px] text-slate-600 shadow-2xs">↑</kbd>
+            <kbd class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/90 font-mono text-[10px] text-slate-600 shadow-2xs">↓</kbd>
+            <span>切帧</span>
+            <kbd class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/90 font-mono text-[10px] text-slate-600 shadow-2xs">Enter</kbd>
+            <span>详情</span>
+          </span>
+        </template>
+        <template #actions>
           <UiTooltip content="刷新远端轨迹">
             <UiButton
               variant="outline"
@@ -286,8 +292,8 @@ onUnmounted(() => {
               {{ loading ? '拉取中...' : '刷新轨迹' }}
             </UiButton>
           </UiTooltip>
-        </div>
-      </div>
+        </template>
+      </UiPageHeader>
 
       <!-- Filter Bar: 毛玻璃过滤条 -->
       <div class="swiss-card p-3.5 sm:p-4 mb-4 flex flex-wrap items-center gap-3 sm:gap-4 text-sm shrink-0">
@@ -297,7 +303,7 @@ onUnmounted(() => {
             v-model="filterEndpoint"
             type="text"
             placeholder="搜索 /v1/..."
-            class="input-search text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 transition-all duration-150 w-36 sm:w-48"
+            class="input-search text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-all duration-150 w-36 sm:w-48"
           />
         </div>
 
@@ -305,7 +311,7 @@ onUnmounted(() => {
           <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">状态:</span>
           <select
             v-model="filterStatus"
-            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 transition-all duration-150 cursor-pointer"
+            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-all duration-150 cursor-pointer"
           >
             <option value="all">全部状态</option>
             <option value="2xx">2xx 成功</option>
@@ -318,7 +324,7 @@ onUnmounted(() => {
           <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">Provider:</span>
           <select
             v-model="filterProvider"
-            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400/20 focus:border-slate-400 transition-all duration-150 cursor-pointer"
+            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-all duration-150 cursor-pointer"
           >
             <option value="all">全部 Provider</option>
             <option v-for="prov in availableProviders" :key="prov" :value="prov">
@@ -336,7 +342,7 @@ onUnmounted(() => {
       <RecorderSkeleton v-if="!hasLoadedOnce && frames.length === 0" />
 
       <!-- 主列表容器：毛玻璃卡片包裹，撑满视口剩余高度，可纵横滚动无右侧滚动条 -->
-      <div v-else class="swiss-card flex-1 min-h-0 flex flex-col overflow-hidden border border-white/40 shadow-xs">
+      <div v-else class="swiss-card flex-1 min-h-0 flex flex-col overflow-hidden">
         <!-- 宽表格容器：支持横向宽展铺开与无滚动条纵向滚动 -->
         <div
           ref="tableContainerRef"
@@ -364,7 +370,7 @@ onUnmounted(() => {
                 :ref="(el) => { if (el) listRowsRef[idx] = el as HTMLTableRowElement; }"
                 class="table-row cursor-pointer transition-colors duration-100 select-none group"
                 :class="{
-                  '!bg-slate-900/10 font-medium border-l-4 border-l-slate-900': selectedIndex === idx,
+                  'bg-orange-50/75! font-medium border-l-2 border-l-orange-500': selectedIndex === idx,
                   'hover:bg-slate-900/5': selectedIndex !== idx,
                   'bg-rose-50/40': (frame.status_code ?? 0) >= 400 && selectedIndex !== idx,
                 }"
@@ -437,10 +443,12 @@ onUnmounted(() => {
           </table>
 
           <!-- 空态 -->
-          <div v-if="filteredFrames.length === 0" class="flex flex-col items-center justify-center h-48 text-slate-400 text-sm">
-            <Icons name="info" size="24" class="mb-2 opacity-50" />
-            <span>暂无匹配的轨迹帧</span>
-          </div>
+          <UiEmptyState
+            v-if="filteredFrames.length === 0"
+            icon="info"
+            title="暂无匹配的轨迹帧"
+            description="当前筛选条件下没有记录，可调整过滤条件或刷新重试。"
+          />
         </div>
 
         <!-- 底部毛玻璃分页组件 -->
@@ -449,7 +457,7 @@ onUnmounted(() => {
             <span>每页显示:</span>
             <select
               v-model="pageSize"
-              class="bg-white/80 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-400 cursor-pointer"
+              class="bg-white/80 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 cursor-pointer"
             >
               <option v-for="opt in pageSizeOptions" :key="opt" :value="opt">
                 {{ opt }} 条
@@ -527,8 +535,8 @@ onUnmounted(() => {
 }
 
 .status-err {
-  background: rgba(254, 226, 226, 0.9);
-  color: #991b1b;
-  border: 1px solid #fecaca;
+  background: rgba(255, 228, 230, 0.9);
+  color: #9f1239;
+  border: 1px solid #fecdd3;
 }
 </style>
