@@ -226,9 +226,13 @@ describe('ModelSubSection model form', () => {
     await nextTick();
     await nextTick();
 
-    expect(container.querySelector('[data-testid="upstream-model-picker"]')).not.toBeNull();
+    // 弹窗必须通过 Teleport 挂载到 document.body，脱离服务商卡片与局部容器
+    expect(container.querySelector('[data-testid="upstream-model-picker"]')).toBeNull();
+    const pickerModal = document.body.querySelector('[data-testid="upstream-model-picker"]');
+    expect(pickerModal).not.toBeNull();
+    expect(pickerModal?.parentElement).toBe(document.body);
     // gpt-4o 已存在 -> 标记已添加；gpt-4o-mini 可选
-    expect(container.textContent).toContain('gpt-4o-mini');
+    expect(pickerModal?.textContent).toContain('gpt-4o-mini');
     expect(notices).toEqual([]);
 
     app.unmount();
@@ -255,7 +259,7 @@ describe('ModelSubSection model form', () => {
     await nextTick();
     await nextTick();
 
-    expect(container.querySelector('[data-testid="upstream-model-picker"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="upstream-model-picker"]')).toBeNull();
     expect(notices).toEqual(['该提供商未提供模型列表接口，请手动添加']);
     // 手输表单已展开
     expect(container.querySelector('[data-testid="model-name-input"]')).not.toBeNull();

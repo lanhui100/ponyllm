@@ -59,21 +59,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    v-if="open"
-    class="pony-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/28 backdrop-blur-xs"
-    :data-testid="testid"
-    @click="onBackdropClick"
-  >
+  <Teleport to="body">
     <div
-      role="dialog"
-      aria-modal="true"
-      :aria-labelledby="ariaLabelledby"
-      class="pony-modal-panel glass-overlay w-full overflow-hidden"
-      :class="widthClass"
-      @click.stop
+      v-if="open"
+      class="pony-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/28 backdrop-blur-xs"
+      :data-testid="testid"
+      @click="onBackdropClick"
     >
-      <slot />
+      <div
+        role="dialog"
+        aria-modal="true"
+        :aria-labelledby="ariaLabelledby"
+        class="pony-modal-panel glass-overlay w-full overflow-hidden"
+        :class="widthClass"
+        @click.stop
+      >
+        <slot />
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>

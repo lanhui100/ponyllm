@@ -364,7 +364,7 @@ describe('UI Primitives & Modern Design System', () => {
     app.unmount();
   });
 
-  it('renders UiModal with L3 glass-overlay and closes on Escape key', async () => {
+  it('renders UiModal with L3 glass-overlay, teleports to body, and closes on Escape key', async () => {
     let closed = false;
     const app = createApp({
       render: () =>
@@ -383,7 +383,15 @@ describe('UI Primitives & Modern Design System', () => {
     app.mount(container);
     await nextTick();
 
-    const dialog = container.querySelector('[role="dialog"]');
+    // Teleport 到 document.body 下，不留在局部容器内部
+    expect(container.querySelector('[data-testid="sample-modal"]')).toBeNull();
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+
+    const backdrop = document.body.querySelector('[data-testid="sample-modal"]');
+    expect(backdrop).not.toBeNull();
+    expect(backdrop?.parentElement).toBe(document.body);
+
+    const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.className).toContain('glass-overlay');
 

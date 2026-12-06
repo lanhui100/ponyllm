@@ -164,13 +164,13 @@ describe('StrategySection — wave-2 Auto 智能路由', () => {
 
     // Before opening: no input, no dialog.
     expect(container.querySelectorAll('input[type="text"]')).toHaveLength(0);
-    expect(q(container, 'auto-model-picker')).toBeNull();
+    expect(q(document.body, 'auto-model-picker')).toBeNull();
     expect(text(container)).not.toContain('输入主力模型名称');
 
     click(q(container, 'auto-model-add-open'), 'auto-model-add-open');
     await flush();
 
-    const dialog = q(container, 'auto-model-picker');
+    const dialog = q(document.body, 'auto-model-picker');
     expect(dialog).not.toBeNull();
     // No text input and no search box inside the dialog.
     expect(dialog!.querySelectorAll('input')).toHaveLength(ALL_MODELS.length);
@@ -201,7 +201,7 @@ describe('StrategySection — wave-2 Auto 智能路由', () => {
     click(q(container, 'auto-model-add-open'), 'auto-model-add-open');
     await flush();
 
-    const dialog = need(q(container, 'auto-model-picker'), 'auto-model-picker');
+    const dialog = need(q(document.body, 'auto-model-picker'), 'auto-model-picker');
     const boxes = qa(dialog, '[data-testid="auto-model-option"] input');
     // Check gpt-4o-mini FIRST, then gpt-4o, then an already-present model.
     (boxes[3] as HTMLInputElement).click();
@@ -211,7 +211,7 @@ describe('StrategySection — wave-2 Auto 智能路由', () => {
     (boxes[0] as HTMLInputElement).click();
     await flush();
 
-    click(q(container, 'auto-model-picker-confirm'), 'auto-model-picker-confirm');
+    click(q(document.body, 'auto-model-picker-confirm'), 'auto-model-picker-confirm');
     await flush();
 
     const rows = qa(container, '[data-testid="auto-model-row"]');
@@ -236,20 +236,20 @@ describe('StrategySection — wave-2 Auto 智能路由', () => {
 
     click(q(container, 'auto-model-add-open'), 'auto-model-add-open');
     await flush();
-    const firstOpen = qa(need(q(container, 'auto-model-picker'), 'auto-model-picker'), '[data-testid="auto-model-option"] input');
+    const firstOpen = qa(need(q(document.body, 'auto-model-picker'), 'auto-model-picker'), '[data-testid="auto-model-option"] input');
     (firstOpen[2] as HTMLInputElement).click();
     await flush();
-    click(q(container, 'auto-model-picker-cancel'), 'auto-model-picker-cancel');
+    click(q(document.body, 'auto-model-picker-cancel'), 'auto-model-picker-cancel');
     await flush();
 
-    expect(q(container, 'auto-model-picker')).toBeNull();
+    expect(q(document.body, 'auto-model-picker')).toBeNull();
     expect(qa(container, '[data-testid="auto-model-row"]')).toHaveLength(2);
     expect(onUpdateAutoModels).not.toHaveBeenCalled();
 
     // Reopening starts from a clean slate — no stale check marks.
     click(q(container, 'auto-model-add-open'), 'auto-model-add-open');
     await flush();
-    const secondOpen = qa(need(q(container, 'auto-model-picker'), 'auto-model-picker'), '[data-testid="auto-model-option"] input');
+    const secondOpen = qa(need(q(document.body, 'auto-model-picker'), 'auto-model-picker'), '[data-testid="auto-model-option"] input');
     expect(secondOpen.every((i) => (i as HTMLInputElement).checked === false)).toBe(true);
     app.unmount();
   });

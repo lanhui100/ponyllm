@@ -114,20 +114,20 @@ describe('CredentialsSection (gateway scoped keys)', () => {
 
     (container.querySelector('[data-testid="credentials-issue"]') as HTMLElement).click();
     await nextTick();
-    const idInput = container.querySelector('[data-testid="credentials-issue-id"]') as HTMLInputElement;
+    const idInput = document.body.querySelector('[data-testid="credentials-issue-id"]') as HTMLInputElement;
     idInput.value = 'new-agent';
     idInput.dispatchEvent(new Event('input'));
-    (container.querySelector('[data-testid="credentials-issue-submit"]') as HTMLElement).click();
+    (document.body.querySelector('[data-testid="credentials-issue-submit"]') as HTMLElement).click();
     await nextTick();
     await nextTick();
 
-    const secret = container.querySelector('[data-testid="credentials-secret-value"]');
+    const secret = document.body.querySelector('[data-testid="credentials-secret-value"]');
     expect(secret).not.toBeNull();
     expect(secret!.textContent).toContain(issued.api_key);
 
-    (container.querySelector('[data-testid="credentials-secret-close"]') as HTMLElement).click();
+    (document.body.querySelector('[data-testid="credentials-secret-close"]') as HTMLElement).click();
     await nextTick();
-    expect(container.querySelector('[data-testid="credentials-secret-value"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="credentials-secret-value"]')).toBeNull();
     app.unmount();
   });
 
@@ -146,14 +146,14 @@ describe('CredentialsSection (gateway scoped keys)', () => {
     (container.querySelector('[data-testid="credentials-revoke-agent-ci-1"]') as HTMLElement).click();
     await nextTick();
     // Confirmation modal appears and nothing has been sent yet.
-    expect(container.querySelector('[data-testid="credentials-revoke-modal"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="credentials-revoke-modal"]')).not.toBeNull();
     expect(revokeSpy).not.toHaveBeenCalled();
 
     // After a real hard delete the follow-up list no longer contains the row.
     listMock.mockReturnValue({
       send: async () => rows.filter((r) => r.id !== 'agent-ci-1'),
     } as never);
-    (container.querySelector('[data-testid="credentials-revoke-confirm"]') as HTMLElement).click();
+    (document.body.querySelector('[data-testid="credentials-revoke-confirm"]') as HTMLElement).click();
     // Flush the full async chain: revoke POST -> refetch list -> local filter -> re-render.
     await new Promise((r) => setTimeout(r, 20));
     await nextTick();

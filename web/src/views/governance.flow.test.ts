@@ -185,19 +185,20 @@ describe('GovernanceView End-to-End User Flow (WEB-04)', () => {
     await nextTick();
     await new Promise((r) => setTimeout(r, 20));
 
-    // KeySecretModal must appear with plaintext key
-    const plaintextInput = container.querySelector('[data-testid="plaintext-key-input"]') as HTMLInputElement;
+    // KeySecretModal must appear with plaintext key (teleported to document.body)
+    const plaintextInput = document.body.querySelector('[data-testid="plaintext-key-input"]') as HTMLInputElement;
     expect(plaintextInput).not.toBeNull();
     expect(plaintextInput.value).toBe('sk-plaintext-secret-test-value');
 
     // Close modal
-    const closeModalBtn = container.querySelector('[data-testid="close-key-modal-btn"]') as HTMLButtonElement;
+    const closeModalBtn = document.body.querySelector('[data-testid="close-key-modal-btn"]') as HTMLButtonElement;
     expect(closeModalBtn).not.toBeNull();
     closeModalBtn.click();
 
     await nextTick();
     // Modal is gone, plaintext input no longer in DOM
-    expect(container.querySelector('[data-testid="plaintext-key-input"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="plaintext-key-input"]')).toBeNull();
+    app.unmount();
   });
 
   it('Flow 3: 412 Conflict modal pops up on precondition failure and reloads on refresh', async () => {
@@ -239,8 +240,8 @@ describe('GovernanceView End-to-End User Flow (WEB-04)', () => {
     await nextTick();
     await new Promise((r) => setTimeout(r, 20));
 
-    // ConflictModal must be visible
-    const refreshBtn = container.querySelector('[data-testid="refresh-config-btn"]') as HTMLButtonElement;
+    // ConflictModal must be visible (teleported to document.body)
+    const refreshBtn = document.body.querySelector('[data-testid="refresh-config-btn"]') as HTMLButtonElement;
     expect(refreshBtn).not.toBeNull();
 
     // Click refresh
@@ -249,7 +250,8 @@ describe('GovernanceView End-to-End User Flow (WEB-04)', () => {
     await new Promise((r) => setTimeout(r, 10));
 
     // Conflict modal is dismissed
-    expect(container.querySelector('[data-testid="refresh-config-btn"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="refresh-config-btn"]')).toBeNull();
+    app.unmount();
   });
 
   it('Flow 4: Antigravity provider creation via OAuth flow', async () => {

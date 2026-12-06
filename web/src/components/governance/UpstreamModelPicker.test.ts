@@ -25,13 +25,13 @@ describe('UpstreamModelPicker', () => {
     await nextTick();
 
     // 已存在项禁用
-    const existing = container.querySelector('[data-testid="picker-check-gpt-4o"]') as HTMLInputElement;
+    const existing = document.body.querySelector('[data-testid="picker-check-gpt-4o"]') as HTMLInputElement;
     expect(existing.disabled).toBe(true);
 
     // 全选仅选中未存在的两项
-    (container.querySelector('[data-testid="picker-toggle-all"]') as HTMLButtonElement).click();
+    (document.body.querySelector('[data-testid="picker-toggle-all"]') as HTMLButtonElement).click();
     await nextTick();
-    (container.querySelector('[data-testid="picker-confirm-btn"]') as HTMLButtonElement).click();
+    (document.body.querySelector('[data-testid="picker-confirm-btn"]') as HTMLButtonElement).click();
     await nextTick();
     expect(confirmed).toEqual([['gpt-4o-mini', 'o3']]);
 
@@ -43,12 +43,12 @@ describe('UpstreamModelPicker', () => {
     const { container, app } = mountPicker();
     await nextTick();
 
-    const search = container.querySelector('[data-testid="picker-search-input"]') as HTMLInputElement;
+    const search = document.body.querySelector('[data-testid="picker-search-input"]') as HTMLInputElement;
     search.value = 'mini';
     search.dispatchEvent(new Event('input'));
     await nextTick();
 
-    const list = container.querySelector('[data-testid="picker-model-list"]')!;
+    const list = document.body.querySelector('[data-testid="picker-model-list"]')!;
     expect(list.textContent).toContain('gpt-4o-mini');
     expect(list.textContent).not.toContain('o3');
 

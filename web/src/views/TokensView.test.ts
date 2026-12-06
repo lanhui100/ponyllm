@@ -113,14 +113,14 @@ describe('TokensView.vue', () => {
 
   // --- wave-6「允许模型」多选下拉 helper（契约 §2.3 冻结 testid） ---
   function modelTrigger(): HTMLButtonElement | null {
-    return container.querySelector(
+    return document.body.querySelector(
       '[data-testid="token-models-select"]',
     ) as HTMLButtonElement | null;
   }
 
   function modelOptions(): HTMLElement[] {
     return Array.from(
-      container.querySelectorAll('[data-testid="token-models-option"]'),
+      document.body.querySelectorAll('[data-testid="token-models-option"]'),
     ) as HTMLElement[];
   }
 
@@ -151,7 +151,7 @@ describe('TokensView.vue', () => {
 
   function modelChips(): HTMLElement[] {
     return Array.from(
-      container.querySelectorAll('[data-testid="token-models-chip"]'),
+      document.body.querySelectorAll('[data-testid="token-models-chip"]'),
     ) as HTMLElement[];
   }
 
@@ -171,7 +171,7 @@ describe('TokensView.vue', () => {
     expect(container.textContent).toContain('ci-token');
 
     // 页面默认不展示新增编辑弹窗
-    expect(container.querySelector('[data-testid="create-token-modal"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="create-token-modal"]')).toBeNull();
 
     // 列表下方存在“新增 Token”按钮
     const openBtn = container.querySelector('[data-testid="open-create-token-btn"]') as HTMLButtonElement | null;
@@ -196,17 +196,18 @@ describe('TokensView.vue', () => {
     openBtn.click();
     await nextTick();
 
-    expect(container.querySelector('[data-testid="create-token-modal"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="token-name-input"]')).not.toBeNull();
+    const createModal = document.body.querySelector('[data-testid="create-token-modal"]');
+    expect(createModal).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="token-name-input"]')).not.toBeNull();
 
     // 点击取消
-    const buttons = Array.from(container.querySelectorAll('button'));
+    const buttons = Array.from(createModal!.querySelectorAll('button'));
     const cancelBtn = buttons.find((b) => b.textContent?.includes('取消'));
     expect(cancelBtn).toBeDefined();
     cancelBtn!.click();
     await nextTick();
 
-    expect(container.querySelector('[data-testid="create-token-modal"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="create-token-modal"]')).toBeNull();
   });
 
   // -------------------------------------------------------------------------
@@ -222,13 +223,13 @@ describe('TokensView.vue', () => {
     expect(trigger).not.toBeNull();
     expect(trigger!.textContent).toContain('留空为全部模型');
     // 旧自由文本输入必须已被替换
-    expect(container.querySelector('[data-testid="token-models-input"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="token-models-input"]')).toBeNull();
 
     // 展开后：搜索框 + 选项
     openModelPicker();
     await nextTick();
     expect(
-      container.querySelector('[data-testid="token-models-search"]'),
+      document.body.querySelector('[data-testid="token-models-search"]'),
       '契约 §2.3：展开后必须有 data-testid="token-models-search" 搜索框',
     ).not.toBeNull();
     expect(modelOptions().length).toBe(dummyModels.length);
@@ -239,7 +240,7 @@ describe('TokensView.vue', () => {
     expect(modelChips().length).toBe(1);
 
     // 搜索过滤：输入 'b' 后仅剩 id 含 'b' 的选项
-    const search = container.querySelector(
+    const search = document.body.querySelector(
       '[data-testid="token-models-search"]',
     ) as HTMLInputElement;
     search.value = 'b';
@@ -260,8 +261,8 @@ describe('TokensView.vue', () => {
     await nextTick();
 
     // 填写表单
-    const nameInput = container.querySelector('[data-testid="token-name-input"]') as HTMLInputElement;
-    const quotaInput = container.querySelector('[data-testid="token-quota-input"]') as HTMLInputElement;
+    const nameInput = document.body.querySelector('[data-testid="token-name-input"]') as HTMLInputElement;
+    const quotaInput = document.body.querySelector('[data-testid="token-quota-input"]') as HTMLInputElement;
 
     nameInput.value = 'test-agent-token';
     nameInput.dispatchEvent(new Event('input'));
@@ -276,7 +277,7 @@ describe('TokensView.vue', () => {
     await nextTick();
 
     // 保存
-    const submitBtn = container.querySelector('[data-testid="submit-create-token-btn"]') as HTMLButtonElement;
+    const submitBtn = document.body.querySelector('[data-testid="submit-create-token-btn"]') as HTMLButtonElement;
     submitBtn.click();
     await nextTick();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -288,21 +289,21 @@ describe('TokensView.vue', () => {
     });
 
     // 编辑弹窗已关闭
-    expect(container.querySelector('[data-testid="create-token-modal"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="create-token-modal"]')).toBeNull();
 
     // 弹出精简后的结果展示弹窗
-    const resultModal = container.querySelector('[data-testid="token-result-modal"]');
+    const resultModal = document.body.querySelector('[data-testid="token-result-modal"]');
     expect(resultModal).not.toBeNull();
     expect(resultModal?.textContent).toContain('Token 创建成功');
     expect(resultModal?.textContent).toContain('明文仅展示一次');
     expect(resultModal?.textContent).not.toContain('安全提醒');
 
     // 检查明文输入框与复制按钮
-    const input = container.querySelector('[data-testid="plaintext-token-input"]') as HTMLInputElement;
+    const input = document.body.querySelector('[data-testid="plaintext-token-input"]') as HTMLInputElement;
     expect(input).not.toBeNull();
     expect(input.value).toBe('sk-pony-new-created-secret-1234');
 
-    const copyBtn = container.querySelector('[data-testid="copy-token-btn"]') as HTMLButtonElement;
+    const copyBtn = document.body.querySelector('[data-testid="copy-token-btn"]') as HTMLButtonElement;
     expect(copyBtn).not.toBeNull();
     expect(copyBtn.textContent).toContain('复制');
 
@@ -314,10 +315,10 @@ describe('TokensView.vue', () => {
     expect(copyBtn.textContent).toContain('已复制');
 
     // 关闭展示弹窗
-    const closeResultBtn = container.querySelector('[data-testid="close-result-modal-btn"]') as HTMLButtonElement;
+    const closeResultBtn = document.body.querySelector('[data-testid="close-result-modal-btn"]') as HTMLButtonElement;
     closeResultBtn.click();
     await nextTick();
-    expect(container.querySelector('[data-testid="token-result-modal"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="token-result-modal"]')).toBeNull();
 
     expect(vueErrors).toEqual([]);
   });
@@ -327,7 +328,7 @@ describe('TokensView.vue', () => {
     openCreateModal();
     await nextTick();
 
-    const nameInput = container.querySelector('[data-testid="token-name-input"]') as HTMLInputElement;
+    const nameInput = document.body.querySelector('[data-testid="token-name-input"]') as HTMLInputElement;
     nameInput.value = 'no-limit-token';
     nameInput.dispatchEvent(new Event('input'));
 
@@ -339,7 +340,7 @@ describe('TokensView.vue', () => {
     await nextTick();
     expect(modelChips().length).toBe(0);
 
-    const submitBtn = container.querySelector('[data-testid="submit-create-token-btn"]') as HTMLButtonElement;
+    const submitBtn = document.body.querySelector('[data-testid="submit-create-token-btn"]') as HTMLButtonElement;
     submitBtn.click();
     await nextTick();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -370,12 +371,12 @@ describe('TokensView.vue', () => {
     expect(modelTrigger()).not.toBeNull();
 
     // 名称可填、提交按钮未被禁用
-    const nameInput = container.querySelector('[data-testid="token-name-input"]') as HTMLInputElement;
+    const nameInput = document.body.querySelector('[data-testid="token-name-input"]') as HTMLInputElement;
     nameInput.value = 'degraded-token';
     nameInput.dispatchEvent(new Event('input'));
     await nextTick();
 
-    const submitBtn = container.querySelector('[data-testid="submit-create-token-btn"]') as HTMLButtonElement;
+    const submitBtn = document.body.querySelector('[data-testid="submit-create-token-btn"]') as HTMLButtonElement;
     expect(submitBtn.disabled, '契约 §2.5：模型列表失败不得禁用提交按钮').toBe(false);
 
     // Act：降级路径下未选择任何模型 → 照常提交
@@ -388,8 +389,8 @@ describe('TokensView.vue', () => {
     const arg = vi.mocked(userApi.createMyToken).mock.calls[0][0];
     expect(arg.name).toBe('degraded-token');
     expect(arg.model_limits).toBeUndefined();
-    expect(container.querySelector('[data-testid="create-token-modal"]')).toBeNull();
-    expect(container.querySelector('[data-testid="token-result-modal"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="create-token-modal"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="token-result-modal"]')).not.toBeNull();
     expect(vueErrors, `降级路径不得抛未捕获异常：${JSON.stringify(vueErrors)}`).toEqual([]);
   });
 
@@ -404,16 +405,16 @@ describe('TokensView.vue', () => {
     expect(userApi.rotateMyToken).toHaveBeenCalledWith('tk-1');
 
     // 弹出结果展示弹窗
-    const resultModal = container.querySelector('[data-testid="token-result-modal"]');
+    const resultModal = document.body.querySelector('[data-testid="token-result-modal"]');
     expect(resultModal).not.toBeNull();
     expect(resultModal?.textContent).toContain('Token 轮换成功');
     expect(resultModal?.textContent).not.toContain('安全提醒');
     expect(resultModal?.textContent).not.toContain('旧凭证已即刻作废失效');
 
-    const input = container.querySelector('[data-testid="plaintext-token-input"]') as HTMLInputElement;
+    const input = document.body.querySelector('[data-testid="plaintext-token-input"]') as HTMLInputElement;
     expect(input.value).toBe('sk-pony-rotated-secret-5678');
 
-    const copyBtn = container.querySelector('[data-testid="copy-token-btn"]') as HTMLButtonElement;
+    const copyBtn = document.body.querySelector('[data-testid="copy-token-btn"]') as HTMLButtonElement;
     copyBtn.click();
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('sk-pony-rotated-secret-5678');
   });

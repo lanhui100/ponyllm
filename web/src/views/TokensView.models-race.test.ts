@@ -123,7 +123,8 @@ describe('TokensView loadModels 单飞 + 代次守卫（wave-6 缺陷回归红�
   }
 
   function closeCreateModal(): void {
-    const cancel = Array.from(container.querySelectorAll('button')).find((b) =>
+    const modal = document.body.querySelector('[data-testid="create-token-modal"]');
+    const cancel = Array.from((modal ?? container).querySelectorAll('button')).find((b) =>
       b.textContent?.includes('取消'),
     );
     expect(cancel, '取消按钮必须存在').toBeDefined();
@@ -131,7 +132,7 @@ describe('TokensView loadModels 单飞 + 代次守卫（wave-6 缺陷回归红�
   }
 
   function openModelPicker(): void {
-    const trigger = container.querySelector(
+    const trigger = document.body.querySelector(
       '[data-testid="token-models-select"]',
     ) as HTMLButtonElement | null;
     expect(trigger, '模型下拉触发器必须存在').not.toBeNull();
@@ -140,14 +141,18 @@ describe('TokensView loadModels 单飞 + 代次守卫（wave-6 缺陷回归红�
 
   function optionEls(): HTMLElement[] {
     return Array.from(
-      container.querySelectorAll('[data-testid="token-models-option"]'),
+      document.body.querySelectorAll('[data-testid="token-models-option"]'),
     ) as HTMLElement[];
   }
 
   function submitBtn(): HTMLButtonElement {
-    return container.querySelector(
+    return document.body.querySelector(
       '[data-testid="submit-create-token-btn"]',
     ) as HTMLButtonElement;
+  }
+
+  function createModalText(): string {
+    return document.body.querySelector('[data-testid="create-token-modal"]')?.textContent ?? '';
   }
 
   // -------------------------------------------------------------------------
@@ -176,12 +181,12 @@ describe('TokensView loadModels 单飞 + 代次守卫（wave-6 缺陷回归红�
     openModelPicker();
     await flush();
     expect(optionEls().length, '单飞复用的在途结果必须被渲染').toBe(2);
-    expect(container.textContent).not.toContain(FAILURE_TEXT);
+    expect(createModalText()).not.toContain(FAILURE_TEXT);
 
     // Assert 3：选择/chips 仍可用
     optionEls()[0].click();
     await flush();
-    expect(container.querySelectorAll('[data-testid="token-models-chip"]').length).toBe(1);
+    expect(document.body.querySelectorAll('[data-testid="token-models-chip"]').length).toBe(1);
   });
 
   // -------------------------------------------------------------------------
@@ -203,7 +208,7 @@ describe('TokensView loadModels 单飞 + 代次守卫（wave-6 缺陷回归红�
     await flush();
     expect(optionEls().length).toBe(2);
     expect(
-      container.textContent,
+      createModalText(),
       '成功一代不得渲染「模型列表加载失败」',
     ).not.toContain(FAILURE_TEXT);
 
@@ -217,11 +222,11 @@ describe('TokensView loadModels 单飞 + 代次守卫（wave-6 缺陷回归红�
     await flush();
 
     // Assert 2：最新一代失败 → 错误提示出现 + models 清空
-    expect(container.textContent, '最新一代失败必须提示').toContain(FAILURE_TEXT);
+    expect(createModalText(), '最新一代失败必须提示').toContain(FAILURE_TEXT);
     openModelPicker();
     await flush();
     expect(optionEls().length, '最新一代失败必须清空 models').toBe(0);
-    expect(container.textContent).toContain('没有匹配的模型');
+    expect(createModalText()).toContain('没有匹配的模型');
   });
 
   // -------------------------------------------------------------------------
@@ -239,7 +244,7 @@ describe('TokensView loadModels 单飞 + 代次守卫（wave-6 缺陷回归红�
     closeCreateModal();
     await flush();
     expect(
-      container.querySelector('[data-testid="create-token-modal"]'),
+      document.body.querySelector('[data-testid="create-token-modal"]'),
       '弹窗必须已关闭',
     ).toBeNull();
     pending[0].resolve([MODEL_A, MODEL_B]);
@@ -255,7 +260,7 @@ describe('TokensView loadModels 单飞 + 代次守卫（wave-6 缺陷回归红�
       optionEls().length,
       'C3：面板关闭不得丢弃在途响应，结果必须已回写（页面级缓存）',
     ).toBe(2);
-    expect(container.textContent).not.toContain(FAILURE_TEXT);
+    expect(createModalText()).not.toContain(FAILURE_TEXT);
   });
 
   // -------------------------------------------------------------------------
@@ -273,8 +278,8 @@ describe('TokensView loadModels 单飞 + 代次守卫（wave-6 缺陷回归红�
     await flush();
 
     // Assert 1：降级提示 + 重试入口 + 提交按钮未禁用（契约 §2.5 / C4）
-    expect(container.textContent).toContain(FAILURE_TEXT);
-    const retry = container.querySelector(
+    expect(createModalText()).toContain(FAILURE_TEXT);
+    const retry = document.body.querySelector(
       '[data-testid="token-models-retry"]',
     ) as HTMLButtonElement | null;
     expect(retry, 'C4：失败必须提供重试入口').not.toBeNull();
@@ -288,9 +293,9 @@ describe('TokensView loadModels 单飞 + 代次守卫（wave-6 缺陷回归红�
     await flush();
 
     // Assert 2：恢复为成功态
-    expect(container.textContent).not.toContain(FAILURE_TEXT);
+    expect(createModalText()).not.toContain(FAILURE_TEXT);
     expect(
-      container.querySelector('[data-testid="token-models-retry"]'),
+      document.body.querySelector('[data-testid="token-models-retry"]'),
       '成功后重试入口必须消失',
     ).toBeNull();
     openModelPicker();

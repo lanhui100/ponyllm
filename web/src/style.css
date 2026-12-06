@@ -363,5 +363,5 @@
   animation: pony-drawer-in var(--dur-smooth) var(--ease-out-expo) both;
 }
 .pony-route-enter {
-  animation: pony-route-in var(--dur-instant) ease-out both;
+  animation: pony-route-in var(--dur-instant) ease-out backwards;
 }
