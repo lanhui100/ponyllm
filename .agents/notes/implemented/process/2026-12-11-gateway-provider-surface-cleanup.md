@@ -58,24 +58,30 @@ Status: implemented
   客户端别名，不是独立模型。
 - **先清 C 类再评估 A 类**：A 类是安全验收残留，留着等于把 SSRF 靶点长期挂在生产网关上，
   风险高于 C 类，必须同批处理。否决分批。
+- **删掉最后两个探针模型（第三批，用户追加指令）**：`magpie/probe-exfil-mg1` 与
+  `workbuddy/probe-exfil-wb1` 是安全验收遗留的 exfil 探针模型。二者都不是所在 provider 的
+  `default_model`（`magpie` 是 `kimi/k3.1-pro`、`workbuddy` 是 `deepseek-v4.1-flash`），
+  删掉不触发默认模型重指派；配置文件与仓库脚本均无其他引用。至此 `/v1/models` 里不再有
+  任何 `probe-exfil` 条目。
 
 ## Consequences
 
-- 网关 provider 数 549 → 7；`/v1/models` 1087 → 30 条（第二批 `vercel` 剪枝后），
+- 网关 provider 数 549 → 7；`/v1/models` 1087 → 28 条（第三批探针模型删除后），
   远低于客户端 1000 条截断线，「整族被截断」的触发条件消失（客户端侧的家族轮转修复仍保留，
   作为纵深防御）。
-- `config_version` 由 6011 推进到 6593（542 次 provider 删除 + 40 次模型删除 + 少量其他写入）。
-  配置文件体积 390772 → 17059 字节。
-- 实测保留上游可用性：`workbuddy/deepseek-v4.1-flash`、`deepseek-free`、
-  `magpie/kimi/k3.1-pro`、`sense/deepseek-flash` 均 200；
+- `config_version` 由 6011 推进到 6595（542 次 provider 删除 + 40 次 vercel 模型删除
+  + 2 次探针模型删除 + 少量其他写入）。配置文件体积 390772 → 约 17KB。
+- 实测保留上游可用性：`workbuddy/deepseek-v4.1-flash`、`workbuddy/minimax-m4`、
+  `deepseek-free`、`magpie/kimi/k3.1-pro`、`sense/deepseek-flash` 均 200；
   `sense/kimi-k3`、`sense/deepseek-v4.1-flash`、`gemini/gemini-3.8-flash` 返回上游失败
   ——**与本次清理无关**：遥测记录显示 `sense/*` 的 429 从 14:14（清理前 20 分钟）就已持续，
   `gemini` 是 key 网络超时。这些属于上游配额/网络问题。
 - `vercel/convaiinnovations/laya` 走 `chat/completions` 会返回
   `Systemone protocol cannot be served by chat endpoint`：该模型声明 `protocol = "systemone"`，
   只能经 `/v1/systemone` 调用。这是既有协议约束，非清理引入。
-- 回滚路径：`.tmp/gwbackup/live-config-secret.yaml`（provider 清理前）与
-  `.tmp/gwbackup/live-config-secret-before-vercel-prune.yaml`（vercel 剪枝前）是完整 secret 快照，
-  可用 `kubectl apply -f` 恢复；但恢复会连同测试条目一起回来，仅在确有遗漏时使用。
-- 未覆盖：`magpie/probe-exfil-mg1` 与 `workbuddy/probe-exfil-wb1` 两个探针模型仍在
-  （用户本轮只点名 `vercel`），`/v1/models` 里仍可见。
+- 回滚路径：`.tmp/gwbackup/` 下三份完整 secret 快照——`live-config-secret.yaml`（provider
+  清理前）、`live-config-secret-before-vercel-prune.yaml`（vercel 剪枝前）、
+  `live-config-secret-before-probe-prune.yaml`（探针模型删除前），均可用
+  `kubectl apply -f` 恢复；但恢复会连同测试条目一起回来，仅在确有遗漏时使用。
+- 全部清理完成后 `/v1/models` 不再包含任何 `probe-exfil`、`p83*`、`i57*`、`t4000_*`、
+  `t80_*`、`u0..u5` 条目。
