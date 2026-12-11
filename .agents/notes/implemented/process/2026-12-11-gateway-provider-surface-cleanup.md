@@ -45,23 +45,37 @@ Status: implemented
   只删 A 类仍会超过客户端 1000 条截断线，用户侧症状不消失。否决。
 - **保留 C 类但调高客户端上限**：把截断线往后推只是延迟复发，且注册表体积与面板渲染都会
   继续被拖着走（`providers.json` 已到 825KB）。否决。
-- **顺手删掉 provider 内部测试模型（`probe-exfil-*` / `p83*` 等 41 条）**：它们不撑爆目录
-  （删完只剩 70 条），且属于各上游的模型级配置，牵动 `model_configs` / `default_model`
-  重指派语义，与本轮「清 provider 面」是两件事。本轮不动，留作后续单独议题。
+- **顺手删掉全部 provider 内部测试模型（`probe-exfil-*` 等 41 条）**：本轮只按用户明确指令
+  处理了 `vercel` 一家（见下一条），其余上游的同类残留未动。
+- **`vercel` 只留 `convaiinnovations/laya`（第二批，用户追加指令）**：原 `vercel` 有 41 个模型，
+  除 `convaiinnovations/laya` 外的 40 个全是 SSRF/egress 验证残留——它们的 `model_configs`
+  逐条指向 `httpbin.org`、`example.com`、`rbndr.us`、`1.1.1.1:4000`、`nip.io`、`pproxy-host`
+  等靶点，正是这批条目让 `vercel` 成为 SSRF 面。按用户指令删掉 40 个（含
+  `convaiinnovations/laya-free` 及其 `systemone` 声明），`vercel` 现只剩
+  `convaiinnovations/laya`，`model_configs` 清空。
+  `/v1/models` 里仍能看到 `vercel/laya` 与 `vercel/laya-free`，那是
+  `crates/ponyllm-core/src/endpoints.rs::model_aliases` 为 `convaiinnovations/laya` 生成的
+  客户端别名，不是独立模型。
 - **先清 C 类再评估 A 类**：A 类是安全验收残留，留着等于把 SSRF 靶点长期挂在生产网关上，
   风险高于 C 类，必须同批处理。否决分批。
 
 ## Consequences
 
-- 网关 provider 数 549 → 7；`/v1/models` 1087 → 70 条，远低于客户端 1000 条截断线，
-  「整族被截断」的触发条件消失（客户端侧的家族轮转修复仍保留，作为纵深防御）。
-- `config_version` 由 6011 推进到 6553（542 次写入 + 少量其他写入）。
+- 网关 provider 数 549 → 7；`/v1/models` 1087 → 30 条（第二批 `vercel` 剪枝后），
+  远低于客户端 1000 条截断线，「整族被截断」的触发条件消失（客户端侧的家族轮转修复仍保留，
+  作为纵深防御）。
+- `config_version` 由 6011 推进到 6593（542 次 provider 删除 + 40 次模型删除 + 少量其他写入）。
+  配置文件体积 390772 → 17059 字节。
 - 实测保留上游可用性：`workbuddy/deepseek-v4.1-flash`、`deepseek-free`、
   `magpie/kimi/k3.1-pro`、`sense/deepseek-flash` 均 200；
-  `sense/kimi-k3`、`sense/deepseek-v4.1-flash`、`vercel/laya*`、`gemini/gemini-3.8-flash`
-  返回上游失败——**与本次清理无关**：遥测记录显示 `sense/*` 的 429 从 14:14（清理前 20 分钟）
-  就已持续，`gemini` 是 key 网络超时，`vercel` 上游 5xx。这些属于上游配额/网络问题。
-- 回滚路径：`.tmp/gwbackup/live-config-secret.yaml` 是删除前的完整 secret，可用
-  `kubectl apply -f` 恢复；但恢复会连同 542 个测试条目一起回来，仅在确有遗漏时使用。
-- 未覆盖：41 个 provider 内部测试模型仍在（见 Alternatives），`/v1/models` 里仍可见
-  `vercel/p83*`、`workbuddy/probe-exfil-wb1` 这类条目。
+  `sense/kimi-k3`、`sense/deepseek-v4.1-flash`、`gemini/gemini-3.8-flash` 返回上游失败
+  ——**与本次清理无关**：遥测记录显示 `sense/*` 的 429 从 14:14（清理前 20 分钟）就已持续，
+  `gemini` 是 key 网络超时。这些属于上游配额/网络问题。
+- `vercel/convaiinnovations/laya` 走 `chat/completions` 会返回
+  `Systemone protocol cannot be served by chat endpoint`：该模型声明 `protocol = "systemone"`，
+  只能经 `/v1/systemone` 调用。这是既有协议约束，非清理引入。
+- 回滚路径：`.tmp/gwbackup/live-config-secret.yaml`（provider 清理前）与
+  `.tmp/gwbackup/live-config-secret-before-vercel-prune.yaml`（vercel 剪枝前）是完整 secret 快照，
+  可用 `kubectl apply -f` 恢复；但恢复会连同测试条目一起回来，仅在确有遗漏时使用。
+- 未覆盖：`magpie/probe-exfil-mg1` 与 `workbuddy/probe-exfil-wb1` 两个探针模型仍在
+  （用户本轮只点名 `vercel`），`/v1/models` 里仍可见。
