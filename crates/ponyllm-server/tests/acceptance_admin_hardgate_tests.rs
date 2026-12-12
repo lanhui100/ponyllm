@@ -1390,20 +1390,27 @@ async fn g4_aggregate_put_writes_audit_record() {
         "configVersionAfter 必须大于 before（{version_after} 应 > {version_before}）"
     );
 
-    // detail 的条数变化：契约只冻结语义（before/after 条数），键名允许 camelCase 或
-    // snake_case（审计整体结构是 camelCase，但 detail 是自由 Value）。两种拼写认其一，
-    // 且值必须严格正确 —— 这不是放宽断言，是不锁死契约未冻结的键名拼写。
-    let detail_before = detail_count(&rec["detail"], "beforeCount", "before_count")
-        .unwrap_or_else(|| panic!("detail 必须记录 before 条数（实得 detail={}）", rec["detail"]));
-    let detail_after = detail_count(&rec["detail"], "afterCount", "after_count")
-        .unwrap_or_else(|| panic!("detail 必须记录 after 条数（实得 detail={}）", rec["detail"]));
+    // detail 的条数变化：契约 v4 冻结内层键名为 snake_case（before_count / after_count），
+    // 只认这一种拼写 —— 实现若写 camelCase 即刻红。
+    let detail_before = detail_count(&rec["detail"], "before_count").unwrap_or_else(|| {
+        panic!(
+            "detail 必须记录 before_count 条数（实得 detail={}）",
+            rec["detail"]
+        )
+    });
+    let detail_after = detail_count(&rec["detail"], "after_count").unwrap_or_else(|| {
+        panic!(
+            "detail 必须记录 after_count 条数（实得 detail={}）",
+            rec["detail"]
+        )
+    });
     assert_eq!(
         detail_before, count_before as u64,
-        "detail.beforeCount 必须等于写入前条数 {count_before}"
+        "detail.before_count 必须等于写入前条数 {count_before}"
     );
     assert_eq!(
         detail_after, 1,
-        "detail.afterCount 必须等于本次提交的条数 1"
+        "detail.after_count 必须等于本次提交的条数 1"
     );
 
     // 落盘真值复核：聚合配置确实被替换，且版本已推进。
@@ -1473,10 +1480,10 @@ async fn g4_aggregate_put_rejected_by_precondition_writes_no_audit() {
     );
 }
 
-/// 从 `detail` 里按两种拼写取计数字段（camelCase 优先，退到 snake_case）。
-fn detail_count(detail: &serde_json::Value, camel: &str, snake: &str) -> Option<u64> {
-    detail
-        .get(camel)
-        .or_else(|| detail.get(snake))
-        .and_then(|v| v.as_u64())
+/// 从 `detail` 里取计数字段。
+///
+/// 契约 v4 已冻结 `detail` 内层键名为 snake_case（`before_count` / `after_count` / `names`），
+/// 因此只认这一种拼写：实现若写出 camelCase，测试立刻红，不留"两种都算对"的模糊地带。
+fn detail_count(detail: &serde_json::Value, key: &str) -> Option<u64> {
+    detail.get(key).and_then(|v| v.as_u64())
 }
