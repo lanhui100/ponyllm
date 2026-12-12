@@ -219,6 +219,80 @@ fn probe_allowlisted(host: &str) -> bool {
     false
 }
 
+/// G2: SSRF probe-target denylist roots (contract v2
+/// `.dev-team/contracts/admin-write-hardgate.md` §G2).
+///
+/// Two risk classes only:
+/// - **公网回显** (`httpbin.org` / `httpbin.com`): an operator-controlled URL
+///   that echoes the request can be used as an exfiltration landing point.
+/// - **DNS 重绑定** (`rbndr.us` / `nip.io` / `sslip.io` / `lvh.me` /
+///   `localtest.me` / `traefik.me`): a public domain that resolves to a private
+///   address, turning a config write into an internal-network dial.
+///
+/// `example.com/org/net` were removed in v2: RFC 2606 reserved names never
+/// resolve to a real host, so they are not an SSRF surface — and they are this
+/// repo's generic test placeholder (13 occurrences), so blocking them would
+/// manufacture meaningless regressions.
+const SSRF_PROBE_TARGET_ROOTS: &[&str] = &[
+    "httpbin.org",
+    "httpbin.com",
+    "rbndr.us",
+    "nip.io",
+    "sslip.io",
+    "lvh.me",
+    "localtest.me",
+    "traefik.me",
+];
+
+/// Reduce a caller-supplied target to the bare comparison host.
+///
+/// `parse_host` already lowercases and strips the port, but this is also called
+/// with raw operator input, so defensively undo every wrapper an attacker uses
+/// to disguise the real host: full URL (`https://host/x`), embedded credentials
+/// (`user:pw@host`), explicit port (`host:443`) and the trailing-dot FQDN form
+/// (`host.`).
+fn normalize_target_host(host: &str) -> String {
+    let mut h = host.trim().to_ascii_lowercase();
+    if let Some(idx) = h.find("://") {
+        h = h[idx + 3..].to_string();
+    }
+    if let Some(idx) = h.find(['/', '?', '#']) {
+        h.truncate(idx);
+    }
+    if let Some(idx) = h.rfind('@') {
+        h = h[idx + 1..].to_string();
+    }
+    // Bracket literals keep their form; a bare `host:port` loses the port.
+    if !h.starts_with('[') {
+        if let Some(idx) = h.rfind(':') {
+            let port = &h[idx + 1..];
+            if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) {
+                h.truncate(idx);
+            }
+        }
+    }
+    while h.ends_with('.') {
+        h.pop();
+    }
+    h
+}
+
+/// G2: SSRF probe-target denylist (suffix match, subdomains, case-insensitive).
+/// Returns the matched target root domain; `None` when the host is clean.
+///
+/// Callers MUST consult this **before** [`probe_allowlisted`]: a probe target is
+/// never exempted by `PONYLLM_PROBE_ALLOWLIST` (contract §G2 优先级).
+pub fn probe_target_blacklisted(host: &str) -> Option<&'static str> {
+    let h = normalize_target_host(host);
+    if h.is_empty() {
+        return None;
+    }
+    SSRF_PROBE_TARGET_ROOTS
+        .iter()
+        .copied()
+        .find(|root| h == *root || h.ends_with(&format!(".{}", root)))
+}
+
 fn is_blocked_name(host: &str) -> Option<&'static str> {
     // Operator-managed allowlist for admin probes (e.g. an on-prem Ollama or
     // LAN model server): PONYLLM_PROBE_ALLOWLIST="ollama.lan,models.corp".

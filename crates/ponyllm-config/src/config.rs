@@ -90,6 +90,15 @@ pub struct GatewaySection {
     /// Defaults to `false` for security; must be explicitly enabled.
     #[serde(default = "default_admin_write_enabled")]
     pub admin_write_enabled: bool,
+    /// G1: hard cap on the number of providers. `None` = unlimited (backward
+    /// compatible). Enforced only on provider creation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admin_max_providers: Option<usize>,
+    /// G3: whether `If-Match: *` (wildcard preconditions) is accepted on admin
+    /// writes. Defaults to `true` for backward compatibility; `false` forces
+    /// callers to send the numeric `config_version`.
+    #[serde(default = "default_admin_allow_wildcard_if_match")]
+    pub admin_allow_wildcard_if_match: bool,
     /// Telemetry snapshot file for dashboard persistence. Empty = derive
     /// `<config-dir>/telemetry-snapshot.json` in serve; set explicit path to override.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -512,6 +521,11 @@ fn default_admin_write_enabled() -> bool {
     false
 }
 
+/// G3 default: wildcard `If-Match: *` stays accepted unless explicitly disabled.
+fn default_admin_allow_wildcard_if_match() -> bool {
+    true
+}
+
 fn default_antigravity_auto_refresh() -> bool {
     true
 }
@@ -622,6 +636,8 @@ impl Default for GatewaySection {
             web_enabled: true,
             web_dist_dir: default_web_dist_dir(),
             admin_write_enabled: false,
+            admin_max_providers: None,
+            admin_allow_wildcard_if_match: default_admin_allow_wildcard_if_match(),
             telemetry_snapshot_path: None,
             auth_compat: default_auth_compat(),
             gateway_keys: Vec::new(),

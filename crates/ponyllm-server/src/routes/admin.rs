@@ -1496,6 +1496,132 @@ pub(crate) fn check_if_match(
     }
 }
 
+/// G3: `If-Match: *` wildcard policy from `gateway.admin_allow_wildcard_if_match`.
+///
+/// Defaults to `true` (84 pre-existing tests and the web console's optimistic
+/// `*` writes rely on it). When the operator sets it to `false`, a wildcard
+/// precondition is refused with 412 so callers must send the real
+/// `config_version` — the whole point of the gate is that a wildcard write can
+/// no longer silently clobber a configuration somebody else just changed.
+///
+/// Note the wildcard is matched *after* stripping quotes and surrounding
+/// whitespace: `" * "` reaches the wire verbatim from some HTTP clients and
+/// must not become a bypass.
+pub(crate) fn check_if_match_with_policy(
+    headers: &HeaderMap,
+    current_version: u64,
+    allow_wildcard: bool,
+) -> Result<(), axum::response::Response> {
+    if if_match_uses_wildcard(headers) {
+        if allow_wildcard {
+            return Ok(());
+        }
+        tracing::warn!(
+            current_version,
+            "precondition failed: wildcard If-Match is disabled by gateway.admin_allow_wildcard_if_match"
+        );
+        return Err((
+            StatusCode::PRECONDITION_FAILED,
+            Json(json!({
+                "error": {
+                    "message": "wildcard If-Match is disabled; send the numeric config_version",
+                    "code": "precondition_failed"
+                }
+            })),
+        )
+            .into_response());
+    }
+    check_if_match(headers, current_version)
+}
+
+/// True when the request's `If-Match` is the `*` wildcard, tolerating the
+/// quoting/whitespace shapes clients send (`*`, `"*"`, `" * "`).
+pub(crate) fn if_match_uses_wildcard(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::IF_MATCH)
+        .and_then(|h| h.to_str().ok())
+        .map(|raw| raw.trim().trim_matches('"').trim() == "*")
+        .unwrap_or(false)
+}
+
+/// G4: `detail.wildcard_if_match` marker — an allowed `*` write is still worth
+/// recording, because it is the shape the contract asks operators to stop using.
+fn wildcard_marker(headers: &HeaderMap) -> bool {
+    if_match_uses_wildcard(headers)
+}
+
+/// G2: reject an admin-write target URL whose host is a known SSRF probe target.
+///
+/// Returns the ready-made 400 response body so every call site (provider
+/// base_url/chat_url/responses_url/messages_url, model base_url) reports the
+/// identical contract shape. This MUST run before [`crate::egress::check_probe_url_fast`]:
+/// an egress-target domain is never exempted by `PONYLLM_PROBE_ALLOWLIST`.
+fn probe_target_blocked(label: &str, url: &str) -> Option<axum::response::Response> {
+    // Malformed URLs are left to the existing validators: they produce a more
+    // precise error than "not a probe target".
+    let host = crate::egress::parse_host(url).ok()?;
+    let root = crate::egress::probe_target_blacklisted(&host)?;
+    tracing::warn!(
+        target = %host,
+        root,
+        label,
+        "admin write rejected: SSRF probe target domain"
+    );
+    Some(
+        (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "error": {
+                    "message": format!(
+                        "{label} blocked by egress policy: '{host}' is a known SSRF probe target domain ({root})"
+                    ),
+                    "code": "egress_blocked"
+                }
+            })),
+        )
+            .into_response(),
+    )
+}
+
+/// G4: append one audit line for a business write that has already succeeded.
+///
+/// Failures only warn — see [`crate::admin_audit::append_admin_audit`] — because
+/// the write it describes is committed by the time this runs.
+fn write_admin_audit(
+    state: &AppState,
+    headers: &HeaderMap,
+    action: &str,
+    target: &str,
+    config_version_before: u64,
+    config_version_after: u64,
+    detail: serde_json::Value,
+) {
+    let Some(dir) = admin_audit_dir(state) else {
+        return;
+    };
+    let record = crate::admin_audit::AdminAuditRecord {
+        ts_ms: crate::admin_audit::now_ms(),
+        action: action.to_string(),
+        actor: crate::admin_audit::actor_from_headers(headers),
+        source_ip: crate::admin_audit::source_ip_from_headers(headers),
+        target: target.to_string(),
+        config_version_before,
+        config_version_after,
+        detail,
+    };
+    crate::admin_audit::append_admin_audit(&dir, &record);
+}
+
+/// G4: the directory that holds the config truth source.
+///
+/// File backend: the config file's parent. Cluster backends (Kubernetes Secret)
+/// have no local config file, so there is nowhere to append and the record is
+/// skipped — a Secret has no `admin-audit` sibling, and inventing one on a pod
+/// filesystem would be lost on reschedule.
+fn admin_audit_dir(state: &AppState) -> Option<std::path::PathBuf> {
+    state.config_store.as_ref()?.config_dir()
+}
+
 fn key_state_name(state: ponyllm_core::pool::KeyState) -> &'static str {
     use ponyllm_core::pool::KeyState::*;
     match state {
@@ -1691,9 +1817,15 @@ pub async fn handle_admin_create_provider(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
+
+    let version_before = file.config_version;
 
     let name = payload.name.trim().to_string();
     if name.is_empty() {
@@ -1756,6 +1888,12 @@ pub async fn handle_admin_create_provider(
         ("messages_url", payload.messages_url.as_deref()),
     ] {
         if let Some(u) = url {
+            // G2 first: an SSRF probe-target domain is never exempted by
+            // PONYLLM_PROBE_ALLOWLIST, so it must be judged before the
+            // allowlist-aware egress check below can say "ok".
+            if let Some(resp) = probe_target_blocked(label, u) {
+                return resp;
+            }
             if let Err(reason) = crate::egress::check_probe_url_fast(u) {
                 return (
                     StatusCode::BAD_REQUEST,
@@ -1765,6 +1903,37 @@ pub async fn handle_admin_create_provider(
             }
         }
     }
+    // G1: provider count cap (`gateway.admin_max_providers`). Judged AFTER the
+    // egress gates but still before any disk write or in-memory mutation, so a
+    // rejected create leaves the config file untouched and `config_version`
+    // unadvanced — callers can retry the exact same request once an operator
+    // raises the limit.
+    //
+    // Ordering is contract-locked: G2 must answer first. A probe-target write
+    // that is also over the cap has to report `egress_blocked` (the security
+    // finding), not `provider_limit_exceeded` (a capacity complaint) — otherwise
+    // an attacker at the cap could never learn the target was the problem, and
+    // the frozen acceptance test asserts exactly this precedence.
+    if let Some(limit) = file.gateway.admin_max_providers {
+        if file.providers.len() >= limit {
+            tracing::warn!(
+                limit,
+                current = file.providers.len(),
+                "admin create provider rejected: provider limit reached"
+            );
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "error": {
+                        "message": format!("provider limit reached (limit={limit})"),
+                        "code": "provider_limit_exceeded"
+                    }
+                })),
+            )
+                .into_response();
+        }
+    }
+
     if let Some(ref proxy) = payload.proxy {
         if !proxy.trim().is_empty() {
             if let Err(reason) = crate::egress::check_proxy_url_fast(proxy) {
@@ -1875,6 +2044,20 @@ pub async fn handle_admin_create_provider(
     // Live egress pool (contract C7): built from the just-written config.
     state.rebuild_egress_pool_for(&name);
 
+    // G4: one line per successful write (audit failures never fail the write).
+    write_admin_audit(
+        &state,
+        &headers,
+        "provider.create",
+        &name,
+        version_before,
+        file.config_version,
+        json!({
+            "base_url": payload.base_url.clone(),
+            "wildcard_if_match": wildcard_marker(&headers),
+        }),
+    );
+
     tracing::info!(provider = %name, "admin created provider");
 
     (
@@ -1926,7 +2109,11 @@ pub async fn handle_admin_update_provider(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -2044,6 +2231,12 @@ pub async fn handle_admin_update_provider(
         ("messages_url", p.messages_url.as_deref()),
     ] {
         if let Some(u) = url {
+            // G2 first: an SSRF probe-target domain is never exempted by
+            // PONYLLM_PROBE_ALLOWLIST, so it must be judged before the
+            // allowlist-aware egress check below can say "ok".
+            if let Some(resp) = probe_target_blocked(label, u) {
+                return resp;
+            }
             if let Err(reason) = crate::egress::check_probe_url_fast(u) {
                 return (
                     StatusCode::BAD_REQUEST,
@@ -2093,6 +2286,7 @@ pub async fn handle_admin_update_provider(
 
     let updated_p = p.clone();
 
+    let version_before = file.config_version;
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
         Err(resp) => return resp,
@@ -2130,6 +2324,19 @@ pub async fn handle_admin_update_provider(
     // Live egress pool (contract C7): rebuild from the patched config,
     // preserving live per-exit cooldowns when the pool shape did not change.
     state.rebuild_egress_pool_for(&name);
+
+    write_admin_audit(
+        &state,
+        &headers,
+        "provider.update",
+        &name,
+        version_before,
+        new_ver,
+        json!({
+            "base_url": updated_p.base_url.clone(),
+            "wildcard_if_match": wildcard_marker(&headers),
+        }),
+    );
 
     tracing::info!(provider = %name, "admin updated provider");
 
@@ -2187,17 +2394,25 @@ pub async fn handle_admin_delete_provider(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
-    if file.providers.remove(&name).is_none() {
-        return (
-            StatusCode::NOT_FOUND,
-            Json(json!({"error": {"message": format!("provider '{name}' not found"), "code": "provider_not_found"}})),
-        )
-            .into_response();
-    }
+    let version_before = file.config_version;
+    let removed = match file.providers.remove(&name) {
+        Some(p) => p,
+        None => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({"error": {"message": format!("provider '{name}' not found"), "code": "provider_not_found"}})),
+            )
+                .into_response();
+        }
+    };
 
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
@@ -2209,6 +2424,23 @@ pub async fn handle_admin_delete_provider(
     state.egress_pools.write().remove(&name);
     state.stream_proj.remove_node(&name);
     state.connectivity_sampler.remove_provider(&name);
+
+    // The deleted provider's upstream is the single most useful fact for a
+    // post-incident review, so it goes into `detail` before the value is gone.
+    write_admin_audit(
+        &state,
+        &headers,
+        "provider.delete",
+        &name,
+        version_before,
+        new_ver,
+        json!({
+            "base_url": removed.base_url,
+            "default_model": removed.default_model,
+            "model_count": removed.models.len(),
+            "wildcard_if_match": wildcard_marker(&headers),
+        }),
+    );
 
     tracing::info!(provider = %name, "admin deleted provider");
 
@@ -2332,9 +2564,15 @@ pub async fn handle_admin_create_model(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
+
+    let version_before = file.config_version;
 
     let Some(p_sec) = file.providers.get_mut(&payload.provider) else {
         return (
@@ -2428,6 +2666,12 @@ pub async fn handle_admin_create_model(
     // H2: model-level base_url/proxy ride the same outbound path as the
     // provider ones — gate them before persisting.
     if let Some(ref bu) = base_url {
+        // G2: model-level base_url rides the same outbound path as provider
+        // URLs, so the probe-target denylist applies before the allowlist-aware
+        // egress check.
+        if let Some(resp) = probe_target_blocked("base_url", bu) {
+            return resp;
+        }
         if let Err(reason) = crate::egress::check_probe_url_fast(bu) {
             return (
                 StatusCode::BAD_REQUEST,
@@ -2560,6 +2804,20 @@ pub async fn handle_admin_create_model(
         p_cfg.model_specs.push(m_spec);
     }
 
+    write_admin_audit(
+        &state,
+        &headers,
+        "model.create",
+        &format!("{}/{}", payload.provider, model_name),
+        version_before,
+        file.config_version,
+        json!({
+            "provider": payload.provider.clone(),
+            "base_url": base_url.clone(),
+            "wildcard_if_match": wildcard_marker(&headers),
+        }),
+    );
+
     tracing::info!(provider = %payload.provider, model = %model_name, "admin created model");
 
     (
@@ -2615,7 +2873,11 @@ pub async fn handle_admin_update_model(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -2821,6 +3083,10 @@ pub async fn handle_admin_update_model(
 
     // H2: same URL/proxy gate as model create, on the effective values.
     if let Some(ref bu) = existing_config.base_url {
+        // G2: same probe-target denylist as model create.
+        if let Some(resp) = probe_target_blocked("base_url", bu) {
+            return resp;
+        }
         if let Err(reason) = crate::egress::check_probe_url_fast(bu) {
             return (
                 StatusCode::BAD_REQUEST,
@@ -2845,6 +3111,7 @@ pub async fn handle_admin_update_model(
         p_sec.models.push(name.clone());
     }
 
+    let version_before = file.config_version;
     if let Err(resp) = save_store_config(&state, &mut file, &store_version).await {
         return resp;
     }
@@ -2892,6 +3159,20 @@ pub async fn handle_admin_update_model(
         p_cfg.model_specs.retain(|m| m.name != name);
         p_cfg.model_specs.push(m_spec);
     }
+
+    write_admin_audit(
+        &state,
+        &headers,
+        "model.update",
+        &format!("{}/{}", target_provider_name, name),
+        version_before,
+        file.config_version,
+        json!({
+            "provider": target_provider_name.clone(),
+            "base_url": existing_config.base_url.clone(),
+            "wildcard_if_match": wildcard_marker(&headers),
+        }),
+    );
 
     tracing::info!(provider = %target_provider_name, model = %name, "admin updated model");
 
@@ -2949,7 +3230,11 @@ pub async fn handle_admin_delete_model(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -2996,6 +3281,7 @@ pub async fn handle_admin_delete_model(
         updated_default_model = Some(p_sec.default_model.clone());
     }
 
+    let version_before = file.config_version;
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
         Err(resp) => return resp,
@@ -3013,6 +3299,20 @@ pub async fn handle_admin_delete_model(
             p_cfg.default_model = new_def.clone();
         }
     }
+
+    write_admin_audit(
+        &state,
+        &headers,
+        "model.delete",
+        &format!("{}/{}", target_provider_name, name),
+        version_before,
+        new_ver,
+        json!({
+            "provider": target_provider_name.clone(),
+            "new_default_model": updated_default_model.clone(),
+            "wildcard_if_match": wildcard_marker(&headers),
+        }),
+    );
 
     tracing::info!(provider = %target_provider_name, model = %name, "admin deleted model");
 
@@ -3525,7 +3825,11 @@ pub async fn handle_admin_create_key(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -3628,7 +3932,11 @@ pub async fn handle_admin_update_key(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -3771,7 +4079,11 @@ pub async fn handle_admin_delete_key(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -4584,7 +4896,11 @@ pub async fn handle_admin_put_auto_models(
         Err(resp) => return resp,
     };
 
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -4754,7 +5070,11 @@ pub async fn handle_admin_put_aggregate_models(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -4772,12 +5092,33 @@ pub async fn handle_admin_put_aggregate_models(
         }
     };
 
+    // G4 (contract v3): this is the third independent admin write path, so a
+    // wholesale aggregate-chain replacement must not be silent. Capture the
+    // pre-write state before the in-memory file is mutated below.
+    let version_before = file.config_version;
+    let aggregate_count_before = file.gateway.aggregate_models.len();
+
     file.gateway.aggregate_models = validated.clone();
     let new_version = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
         Err(resp) => return resp,
     };
     state.config.write().aggregate_models = validated.clone();
+
+    write_admin_audit(
+        &state,
+        &headers,
+        "aggregate.update",
+        "aggregate-models",
+        version_before,
+        new_version,
+        json!({
+            "before_count": aggregate_count_before,
+            "after_count": validated.len(),
+            "names": validated.iter().map(|m| m.name.clone()).collect::<Vec<_>>(),
+            "wildcard_if_match": wildcard_marker(&headers),
+        }),
+    );
 
     Json(AggregateModelsView {
         aggregate_models: validated.iter().map(AggregateModelView::from).collect(),
@@ -4896,7 +5237,11 @@ pub async fn handle_gateway_keys_issue(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -5012,7 +5357,11 @@ pub async fn handle_gateway_keys_revoke(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -5093,7 +5442,11 @@ pub async fn handle_users_create(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -5201,7 +5554,11 @@ pub async fn handle_users_update(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 
@@ -5259,7 +5616,11 @@ pub async fn handle_users_delete(
         Ok((f, ver)) => (f, ver),
         Err(resp) => return resp,
     };
-    if let Err(resp) = check_if_match(&headers, file.config_version) {
+    if let Err(resp) = check_if_match_with_policy(
+        &headers,
+        file.config_version,
+        file.gateway.admin_allow_wildcard_if_match,
+    ) {
         return resp;
     }
 

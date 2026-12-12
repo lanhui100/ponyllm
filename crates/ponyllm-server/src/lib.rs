@@ -1,5 +1,6 @@
 //! ponyllm-server: Axum HTTP and SSE gateway service for ponyllm.
 
+pub mod admin_audit;
 pub mod admin_store;
 pub mod alerts;
 pub mod app;

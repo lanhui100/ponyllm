@@ -119,6 +119,15 @@ pub trait ConfigStore: Send + Sync {
     async fn patch_rotated_at(&self, _epoch_secs: u64) -> StoreResult<()> {
         Ok(())
     }
+
+    /// Directory that holds the config file, when the backend is filesystem
+    /// backed. Used by the admin audit trail to place `admin-audit-*.jsonl`
+    /// next to the config it describes. Non-file backends (Kubernetes Secret,
+    /// in-memory) return `None`, which disables on-disk audit persistence
+    /// without changing any other behaviour.
+    fn config_dir(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 /// Filesystem-backed store: resolves the config path once at construction.
@@ -148,6 +157,13 @@ impl ConfigStore for FileConfigStore {
     async fn save(&self, config: &ConfigFile, _version: &ConfigVersion) -> StoreResult<()> {
         config.save_to_path(&self.path)?;
         Ok(())
+    }
+
+    fn config_dir(&self) -> Option<std::path::PathBuf> {
+        std::path::Path::new(&self.path)
+            .parent()
+            .map(|p| p.to_path_buf())
+            .filter(|p| !p.as_os_str().is_empty())
     }
 }
 
