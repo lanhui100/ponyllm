@@ -41,6 +41,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use ponyllm_config::{ConfigFile, KeySection, ModelConfig, ProviderSection};
 use ponyllm_core::pool::{ApiKeyEntry, BillingMode, KeyPool, ModelTier, RoutingStrategy};
 use ponyllm_server::admin_store::FileConfigStore;
+use ponyllm_server::routes::admin::resolve_audit_dir;
 use ponyllm_server::{create_app, AppState, GatewayConfig, ModelSpec, ProviderConfig};
 use reqwest::StatusCode;
 use tempfile::TempDir;
@@ -1486,4 +1487,101 @@ async fn g4_aggregate_put_rejected_by_precondition_writes_no_audit() {
 /// 因此只认这一种拼写：实现若写出 camelCase，测试立刻红，不留"两种都算对"的模糊地带。
 fn detail_count(detail: &serde_json::Value, key: &str) -> Option<u64> {
     detail.get(key).and_then(|v| v.as_u64())
+}
+
+// -----------------------------------------------------------------------------
+// 验收 13-15：`PONYLLM_ADMIN_AUDIT_DIR` 覆盖（集群部署的审计落盘通道）
+//
+// 集群里配置真值是 Kubernetes Secret，没有本地配置文件，`config_dir()` 返回 None。
+// 若不提供覆盖通道，Layer 2 审计在生产上会**静默落空**——门禁代码在跑，但一行都不落盘。
+// 这三条锁住覆盖语义：优先级、空值回退、端到端真能写出文件。
+// -----------------------------------------------------------------------------
+
+/// 验收 13：显式覆盖优先于 store 自带目录。
+#[test]
+fn audit_dir_env_override_wins_over_store_dir() {
+    let override_dir = PathBuf::from("/var/lib/ponyllm/audit");
+    let store_dir = PathBuf::from("/etc/ponyllm");
+
+    assert_eq!(
+        resolve_audit_dir(
+            Some(override_dir.clone().into_os_string()),
+            Some(store_dir)
+        ),
+        Some(override_dir),
+        "设置 PONYLLM_ADMIN_AUDIT_DIR 时必须压过 store 的 config_dir()"
+    );
+}
+
+/// 验收 14：未设置（或设为空）时回退到 store 目录，保持文件后端原行为。
+#[test]
+fn audit_dir_falls_back_to_store_dir_without_override() {
+    let store_dir = PathBuf::from("/etc/ponyllm");
+
+    assert_eq!(
+        resolve_audit_dir(None, Some(store_dir.clone())),
+        Some(store_dir),
+        "未设环境变量时必须回退到 store 目录（文件后端原行为不变）"
+    );
+    assert_eq!(
+        resolve_audit_dir(Some(std::ffi::OsString::from("")), Some(PathBuf::from("/etc/ponyllm"))),
+        Some(PathBuf::from("/etc/ponyllm")),
+        "空字符串视同未设置，不得把审计写到当前工作目录"
+    );
+    assert_eq!(
+        resolve_audit_dir(None, None),
+        None,
+        "两边都没有时必须返回 None（禁用落盘），而不是编一个目录出来"
+    );
+}
+
+/// 验收 15：端到端——设置了覆盖目录后，成功写操作真的落在该目录，而非 config 目录。
+#[tokio::test]
+async fn g4_audit_lands_in_env_override_dir_not_config_dir() {
+    let harness = HardgateHarness::new(HarnessOptions::default()).await;
+    let client = reqwest::Client::new();
+
+    // 覆盖目录放在 config 目录之外，才能区分"写对了"和"碰巧写到默认位置"。
+    let override_dir = harness.temp_dir.path().join("audit-override");
+    let _guard = EnvGuard::set(
+        "PONYLLM_ADMIN_AUDIT_DIR",
+        override_dir.to_str().expect("临时路径必须是合法 UTF-8"),
+    );
+
+    let resp = harness
+        .post_provider(
+            &client,
+            provider_payload("env-audited", "https://api.deepseek.com/v1"),
+            Some("\"0\""),
+            &[("X-Admin-Actor", "env-tester")],
+        )
+        .await;
+    assert_eq!(resp.status(), StatusCode::CREATED, "前置：create 必须成功");
+
+    let mut written: Vec<PathBuf> = std::fs::read_dir(&override_dir)
+        .unwrap_or_else(|e| panic!("覆盖目录必须被创建（{}）：{e}", override_dir.display()))
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            name.starts_with("admin-audit-") && name.ends_with(".jsonl")
+        })
+        .collect();
+    written.sort();
+
+    assert_eq!(
+        written.len(),
+        1,
+        "覆盖目录里必须恰好落一个 admin-audit-*.jsonl（实得 {written:?}）"
+    );
+    assert!(
+        harness.audit_files().is_empty(),
+        "config 目录不得再出现审计文件——覆盖生效后默认位置必须为空"
+    );
+
+    let content = std::fs::read_to_string(&written[0]).unwrap();
+    let rec: serde_json::Value = serde_json::from_str(content.lines().next().unwrap()).unwrap();
+    assert_eq!(rec["action"], "provider.create");
+    assert_eq!(rec["target"], "env-audited");
+    assert_eq!(rec["actor"], "env-tester");
 }

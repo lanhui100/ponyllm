@@ -206,6 +206,13 @@ spec:
               value: "require"
             - name: PONYLLM_TELEMETRY_SNAPSHOT_PATH
               value: "/var/lib/ponyllm/telemetry-snapshot.json"
+            # G4 admin 审计落盘目录。集群配置真值是 Secret，没有本地配置文件，
+            # store 的 config_dir() 返回 None；不给这个覆盖通道，审计会静默落空。
+            # /var/lib/ponyllm 在 dev 是 PVC ponyllm-data（持久，跨发版不丢），
+            # 其余副本是 emptyDir——admin 面路由钉死 dev（见 ingress-routes），
+            # 实际写入只发生在 dev；其余写上是为了路由若变更仍有落点而非无处可写。
+            - name: PONYLLM_ADMIN_AUDIT_DIR
+              value: "/var/lib/ponyllm/audit"
             - name: PONYLLM_PROBE_ALLOWLIST
               value: "pproxy-host,pproxy-host.ponyllm,pproxy-host.ponyllm.svc,pproxy-host.ponyllm.svc.cluster.local,egress-home-direct,egress-home-direct.ponyllm,egress-home-direct.ponyllm.svc,egress-home-direct.ponyllm.svc.cluster.local,egress-home-dev,egress-home-dev.ponyllm,egress-home-dev.ponyllm.svc,egress-home-dev.ponyllm.svc.cluster.local,egress-home-pre,egress-home-pre.ponyllm,egress-home-pre.ponyllm.svc,egress-home-pre.ponyllm.svc.cluster.local,egress-home-tencent,egress-home-tencent.ponyllm,egress-home-tencent.ponyllm.svc,egress-home-tencent.ponyllm.svc.cluster.local,workbuddy-host,workbuddy-host.ponyllm,workbuddy-host.ponyllm.svc,workbuddy-host.ponyllm.svc.cluster.local,100.95.193.103,100.97.143.121,100.105.241.39,192.168.101.161"
             - name: PONYLLM_USER_TOKENS_ENABLED
@@ -375,6 +382,13 @@ spec:
               value: "require"
             - name: PONYLLM_TELEMETRY_SNAPSHOT_PATH
               value: "/var/lib/ponyllm/telemetry-snapshot.json"
+            # G4 admin 审计落盘目录。集群配置真值是 Secret，没有本地配置文件，
+            # store 的 config_dir() 返回 None；不给这个覆盖通道，审计会静默落空。
+            # /var/lib/ponyllm 在 dev 是 PVC ponyllm-data（持久，跨发版不丢），
+            # 其余副本是 emptyDir——admin 面路由钉死 dev（见 ingress-routes），
+            # 实际写入只发生在 dev；其余写上是为了路由若变更仍有落点而非无处可写。
+            - name: PONYLLM_ADMIN_AUDIT_DIR
+              value: "/var/lib/ponyllm/audit"
             - name: PONYLLM_PROBE_ALLOWLIST
               value: "pproxy-host,pproxy-host.ponyllm,pproxy-host.ponyllm.svc,pproxy-host.ponyllm.svc.cluster.local,egress-home-direct,egress-home-direct.ponyllm,egress-home-direct.ponyllm.svc,egress-home-direct.ponyllm.svc.cluster.local,egress-home-dev,egress-home-dev.ponyllm,egress-home-dev.ponyllm.svc,egress-home-dev.ponyllm.svc.cluster.local,egress-home-pre,egress-home-pre.ponyllm,egress-home-pre.ponyllm.svc,egress-home-pre.ponyllm.svc.cluster.local,egress-home-tencent,egress-home-tencent.ponyllm,egress-home-tencent.ponyllm.svc,egress-home-tencent.ponyllm.svc.cluster.local,workbuddy-host,workbuddy-host.ponyllm,workbuddy-host.ponyllm.svc,workbuddy-host.ponyllm.svc.cluster.local,100.95.193.103,100.97.143.121,100.105.241.39,192.168.101.161"
             - name: PONYLLM_USER_TOKENS_ENABLED
@@ -528,6 +542,13 @@ spec:
               value: "require"
             - name: PONYLLM_TELEMETRY_SNAPSHOT_PATH
               value: "/var/lib/ponyllm/telemetry-snapshot.json"
+            # G4 admin 审计落盘目录。集群配置真值是 Secret，没有本地配置文件，
+            # store 的 config_dir() 返回 None；不给这个覆盖通道，审计会静默落空。
+            # /var/lib/ponyllm 在 dev 是 PVC ponyllm-data（持久，跨发版不丢），
+            # 其余副本是 emptyDir——admin 面路由钉死 dev（见 ingress-routes），
+            # 实际写入只发生在 dev；其余写上是为了路由若变更仍有落点而非无处可写。
+            - name: PONYLLM_ADMIN_AUDIT_DIR
+              value: "/var/lib/ponyllm/audit"
             - name: PONYLLM_PROBE_ALLOWLIST
               value: "pproxy-host,pproxy-host.ponyllm,pproxy-host.ponyllm.svc,pproxy-host.ponyllm.svc.cluster.local,egress-home-direct,egress-home-direct.ponyllm,egress-home-direct.ponyllm.svc,egress-home-direct.ponyllm.svc.cluster.local,egress-home-dev,egress-home-dev.ponyllm,egress-home-dev.ponyllm.svc,egress-home-dev.ponyllm.svc.cluster.local,egress-home-pre,egress-home-pre.ponyllm,egress-home-pre.ponyllm.svc,egress-home-pre.ponyllm.svc.cluster.local,egress-home-tencent,egress-home-tencent.ponyllm,egress-home-tencent.ponyllm.svc,egress-home-tencent.ponyllm.svc.cluster.local,workbuddy-host,workbuddy-host.ponyllm,workbuddy-host.ponyllm.svc,workbuddy-host.ponyllm.svc.cluster.local,100.95.193.103,100.97.143.121,100.105.241.39,192.168.101.161"
             - name: PONYLLM_USER_TOKENS_ENABLED
@@ -682,6 +703,13 @@ spec:
               value: "require"
             - name: PONYLLM_TELEMETRY_SNAPSHOT_PATH
               value: "/var/lib/ponyllm/telemetry-snapshot.json"
+            # G4 admin 审计落盘目录。集群配置真值是 Secret，没有本地配置文件，
+            # store 的 config_dir() 返回 None；不给这个覆盖通道，审计会静默落空。
+            # /var/lib/ponyllm 在 dev 是 PVC ponyllm-data（持久，跨发版不丢），
+            # 其余副本是 emptyDir——admin 面路由钉死 dev（见 ingress-routes），
+            # 实际写入只发生在 dev；其余写上是为了路由若变更仍有落点而非无处可写。
+            - name: PONYLLM_ADMIN_AUDIT_DIR
+              value: "/var/lib/ponyllm/audit"
             - name: PONYLLM_PROBE_ALLOWLIST
               value: "pproxy-host,pproxy-host.ponyllm,pproxy-host.ponyllm.svc,pproxy-host.ponyllm.svc.cluster.local,egress-home-direct,egress-home-direct.ponyllm,egress-home-direct.ponyllm.svc,egress-home-direct.ponyllm.svc.cluster.local,egress-home-dev,egress-home-dev.ponyllm,egress-home-dev.ponyllm.svc,egress-home-dev.ponyllm.svc.cluster.local,egress-home-pre,egress-home-pre.ponyllm,egress-home-pre.ponyllm.svc,egress-home-pre.ponyllm.svc.cluster.local,egress-home-tencent,egress-home-tencent.ponyllm,egress-home-tencent.ponyllm.svc,egress-home-tencent.ponyllm.svc.cluster.local,workbuddy-host,workbuddy-host.ponyllm,workbuddy-host.ponyllm.svc,workbuddy-host.ponyllm.svc.cluster.local,100.95.193.103,100.97.143.121,100.105.241.39,192.168.101.161"
             - name: PONYLLM_USER_TOKENS_ENABLED

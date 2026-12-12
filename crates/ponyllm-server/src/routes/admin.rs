@@ -1612,14 +1612,35 @@ fn write_admin_audit(
     crate::admin_audit::append_admin_audit(&dir, &record);
 }
 
-/// G4: the directory that holds the config truth source.
+/// G4: the directory the audit trail is appended to.
 ///
-/// File backend: the config file's parent. Cluster backends (Kubernetes Secret)
-/// have no local config file, so there is nowhere to append and the record is
-/// skipped — a Secret has no `admin-audit` sibling, and inventing one on a pod
-/// filesystem would be lost on reschedule.
+/// Resolution order:
+/// 1. `PONYLLM_ADMIN_AUDIT_DIR` — explicit override. Cluster deployments use
+///    this because the Kubernetes Secret backend has no local config file: the
+///    Secret has no `admin-audit` sibling, so without an override there is
+///    nowhere to append and the record would be silently dropped. The
+///    deployment mounts a durable volume here.
+/// 2. The store's own `config_dir()` — the file backend answers with the config
+///    file's parent; in-memory backends answer `None`.
+/// 3. `None` — audit persistence disabled; business writes are unaffected.
+pub fn resolve_audit_dir(
+    env_override: Option<std::ffi::OsString>,
+    store_dir: Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    if let Some(raw) = env_override {
+        let path = std::path::PathBuf::from(raw);
+        if !path.as_os_str().is_empty() {
+            return Some(path);
+        }
+    }
+    store_dir
+}
+
 fn admin_audit_dir(state: &AppState) -> Option<std::path::PathBuf> {
-    state.config_store.as_ref()?.config_dir()
+    resolve_audit_dir(
+        std::env::var_os("PONYLLM_ADMIN_AUDIT_DIR"),
+        state.config_store.as_ref().and_then(|s| s.config_dir()),
+    )
 }
 
 fn key_state_name(state: ponyllm_core::pool::KeyState) -> &'static str {

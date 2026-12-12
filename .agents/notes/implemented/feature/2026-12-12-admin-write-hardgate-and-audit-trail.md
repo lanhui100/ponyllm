@@ -58,6 +58,15 @@ Status: implemented
 `FileConfigStore` 返回配置文件的 parent，Kubernetes/内存后端走默认 `None`（Secret 没有
 本地兄弟目录，在 pod 文件系统上造一个会在重调度时丢失）。语义变化仅限"能问出目录"，不影响任何既有行为。
 
+**集群部署的落盘通道（生产上线时补齐）**：`config_dir()` 在 Kubernetes 后端返回 `None` 意味着
+审计在生产上会**静默落空**——门禁代码在跑，但一行都不落盘。上线前补了
+`PONYLLM_ADMIN_AUDIT_DIR` 环境变量覆盖，解析顺序为
+`环境变量 > store.config_dir() > None`（`routes/admin.rs::resolve_audit_dir`，空字符串视同未设置）。
+`deploy/ponyllm-deployment.yaml` 为 4 个 Deployment 统一注入 `/var/lib/ponyllm/audit`：
+admin 面路由钉死 dev 单副本（`deploy/ponyllm-ingress-routes.yaml:206`，2026-10-01 单写者 ADR），
+而 dev 的 `/var/lib/ponyllm` 挂的是持久 PVC `ponyllm-data`，审计因此跨发版不丢；
+其余三个副本该目录是 emptyDir，写上只是为了路由若变更仍有落点，不是持久保证。
+
 ## Alternatives considered
 
 - **只做运维侧告警（Layer 3），不改代码**：provider 数量突变确实能被监控抓到，但告警是事后补救——
@@ -86,10 +95,19 @@ Status: implemented
   很大，硬编码要么太松要么太紧。做成 `Option<usize>` 配置项，缺省不限制，让部署方按自己的
   拓扑定值。
 
+- **让 KubernetesConfigStore 自己算出一个审计目录（如 `/var/lib/ponyllm` 常量）**：把路径决策
+  焊进 store 实现，部署方就失去了换位置的能力，而"审计写在哪"本就是部署拓扑问题（哪块卷持久、
+  哪个副本写）。改为环境变量覆盖，store 只负责"文件后端能说出自己目录"，两者职责不混。
+
+- **审计走日志采集（fluentd 已在采集 /var/log）而不是写文件**：能让审计进日志系统、无需挂卷，
+  但审计需要能被精确检索（按 `action`/`actor`/`configVersion`）与长期留存，混进容器日志流后
+  检索成本高、按天切分也失效。JSONL 分日文件 + 显式目录更可控。否决。
+
 ## Consequences
 
-- 新增 22 条验收测试（`crates/ponyllm-server/tests/acceptance_admin_hardgate_tests.rs`）：
-  功能契约 13 条 + 对抗破坏注入 7 条 + aggregate 审计 2 条（正负样本各一），全部走黑盒 HTTP、
+- 新增 25 条验收测试（`crates/ponyllm-server/tests/acceptance_admin_hardgate_tests.rs`）：
+  功能契约 13 条 + 对抗破坏注入 7 条 + aggregate 审计 2 条 + 审计目录解析 3 条
+  （覆盖优先级 / 空值回退 / 端到端落到覆盖目录），全部走黑盒 HTTP 或纯函数，
   三重断言（状态码 + `error.code` + 副作用如 provider 数/`config_version`/审计行数）。
 - 反证已做：把 `probe_target_blacklisted` 临时改回 `None`，8 条用例立即变红（12 passed / 8 failed），
   证明断言不是空转。
@@ -103,6 +121,6 @@ Status: implemented
 - Layer 3（provider 数量突变告警）未做，见 Alternatives。
 - 审计文件的轮转与保留策略未做：当前按自然日分文件，永久增长。数据量极小（每次写操作一行），
   但在高写入频率部署上需要补保留策略。
-- Kubernetes Secret 后端的审计是**关闭**的（`config_dir()` 返回 `None`）：集群部署下
-  审计记录当前不落盘。这是已知缺口，补齐需要给 Secret 后端单独设计审计通道（如写到 PVC 或
-  上报到事件总线），不是加一行代码能解决的。
+- 集群部署的审计依赖 `PONYLLM_ADMIN_AUDIT_DIR` 指向持久卷才有跨发版保证。当前只有 dev
+  （admin 面唯一写入副本）挂的是 PVC；preprod/proserver/tencent 的同名目录是 emptyDir，
+  写入会在重调度时丢失。真要让所有副本都持久，需要各节点建 PVC，属独立事项。
