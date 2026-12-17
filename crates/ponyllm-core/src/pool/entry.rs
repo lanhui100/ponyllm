@@ -103,6 +103,41 @@ impl CooldownReason {
             CooldownReason::Eligibility => "eligibility",
         }
     }
+
+    /// Parse stable wire name back into [`CooldownReason`].
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        match s.trim() {
+            "quota" => Some(CooldownReason::Quota),
+            "rate_limit" => Some(CooldownReason::RateLimit),
+            "server" => Some(CooldownReason::Server),
+            "eligibility" => Some(CooldownReason::Eligibility),
+            _ => None,
+        }
+    }
+}
+
+/// Serializable snapshot of a key's runtime fault/cooldown/isolation state
+/// for cross-restart persistence (P0-1).
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct KeyRuntimeStateSnapshot {
+    /// Absolute UTC epoch milliseconds when cooldown expires (only persisted if future).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cooldown_reset_at_ms: Option<u64>,
+    /// Cooldown reason wire string (`"quota"`, `"rate_limit"`, `"server"`, `"eligibility"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cooldown_reason: Option<String>,
+    /// Permanent disable / isolate reason (ToS / AuthInvalid / ValidationRequired).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled_reason: Option<String>,
+    /// Bounded upstream error detail (e.g. 403 eligibility message).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_reason: Option<String>,
+    /// Consecutive failure count (preserves escalation ladder across restarts).
+    #[serde(default)]
+    pub consecutive_failures: u32,
+    /// Future quota-group exhaustion deadlines (group name -> UTC epoch seconds).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub quota_group_exhaustions: HashMap<String, i64>,
 }
 
 /// Model family a request belongs to, for Antigravity quota-group aware
@@ -630,8 +665,9 @@ impl ApiKeyEntry {
             PoolErrorType::AuthInvalid { reason } => {
                 let msg =
                     reason.unwrap_or_else(|| "Authentication failed (invalid key)".to_string());
+                let sanitized = truncate_reason(&crate::telemetry::scrub_secrets(&msg));
                 if !frozen_eligibility {
-                    *self.stats.disabled_reason.write() = Some(msg);
+                    *self.stats.disabled_reason.write() = Some(sanitized);
                 }
             }
             PoolErrorType::AccountEligibility { reason } => {
@@ -647,7 +683,7 @@ impl ApiKeyEntry {
                 });
                 // Bound the stored reason: upstream bodies can be huge / hostile
                 // (mirrors the request-path MAX_UPSTREAM_ERROR_BYTES backstop).
-                let bounded = truncate_reason(&msg);
+                let bounded = truncate_reason(&crate::telemetry::scrub_secrets(&msg));
                 self.set_cooldown(ELIGIBILITY_FREEZE);
                 *self.stats.cooldown_reason.write() = Some(CooldownReason::Eligibility);
                 *self.stats.error_reason.write() = Some(bounded);
@@ -670,6 +706,124 @@ impl ApiKeyEntry {
                         *self.stats.cooldown_reason.write() = Some(CooldownReason::Server);
                     }
                 }
+            }
+        }
+    }
+}
+
+impl ApiKeyEntry {
+    /// Export non-default runtime cooldown/disable/quota-group state for persistence.
+    /// Returns `None` when the key is completely clean/Active so snapshots stay compact.
+    pub fn export_runtime_state(&self) -> Option<KeyRuntimeStateSnapshot> {
+        let now_sys = SystemTime::now();
+        let cooldown_reset_at_ms = self.cooldown_reset_at().and_then(|t| {
+            if t > now_sys {
+                t.duration_since(std::time::UNIX_EPOCH)
+                    .ok()
+                    .map(|d| d.as_millis() as u64)
+            } else {
+                None
+            }
+        });
+        let cooldown_reason = if cooldown_reset_at_ms.is_some() {
+            self.cooldown_reason().map(|r| r.as_str().to_string())
+        } else {
+            None
+        };
+        let disabled_reason = self
+            .disabled_reason()
+            .map(|r| truncate_reason(&crate::telemetry::scrub_secrets(&r)));
+        let error_reason = if cooldown_reset_at_ms.is_some() || disabled_reason.is_some() {
+            self.raw_error_reason()
+                .map(|r| truncate_reason(&crate::telemetry::scrub_secrets(&r)))
+        } else {
+            None
+        };
+        let consecutive_failures = if cooldown_reset_at_ms.is_some() || disabled_reason.is_some() {
+            u32::try_from(self.stats.consecutive_failures.load(Ordering::SeqCst)).unwrap_or(u32::MAX)
+        } else {
+            0
+        };
+        let now_utc = Utc::now();
+        let quota_group_exhaustions: HashMap<String, i64> = self
+            .quota_group_exhaustions()
+            .into_iter()
+            .filter(|(_, reset_at)| *reset_at > now_utc)
+            .map(|(k, reset_at)| (k, reset_at.timestamp()))
+            .collect();
+
+        if cooldown_reset_at_ms.is_none()
+            && disabled_reason.is_none()
+            && quota_group_exhaustions.is_empty()
+        {
+            return None;
+        }
+
+        Some(KeyRuntimeStateSnapshot {
+            cooldown_reset_at_ms,
+            cooldown_reason,
+            disabled_reason,
+            error_reason,
+            consecutive_failures,
+            quota_group_exhaustions,
+        })
+    }
+
+    /// Restore persisted runtime cooldown/disable/quota-group state on startup.
+    /// Expired cooldowns and expired quota-group windows are skipped automatically.
+    pub fn import_runtime_state(&self, snap: &KeyRuntimeStateSnapshot) {
+        let mut active_fault = false;
+
+        if let Some(ref reason) = snap.disabled_reason {
+            if !reason.trim().is_empty() {
+                *self.stats.disabled_reason.write() = Some(truncate_reason(&crate::telemetry::scrub_secrets(reason)));
+                active_fault = true;
+            }
+        }
+
+        if let Some(reset_ms) = snap.cooldown_reset_at_ms {
+            if let Ok(now_dur) = SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+                let now_ms = now_dur.as_millis() as u64;
+                if reset_ms > now_ms {
+                let remaining = Duration::from_millis(reset_ms - now_ms).min(MAX_COOLDOWN);
+                self.set_cooldown(remaining);
+                if let Some(ref reason_str) = snap.cooldown_reason {
+                    if let Some(parsed) = CooldownReason::from_str_opt(reason_str) {
+                        *self.stats.cooldown_reason.write() = Some(parsed);
+                    }
+                }
+                    active_fault = true;
+                }
+            }
+        }
+
+        if active_fault {
+            if let Some(ref err_msg) = snap.error_reason {
+                if !err_msg.trim().is_empty() {
+                    *self.stats.error_reason.write() = Some(truncate_reason(&crate::telemetry::scrub_secrets(err_msg)));
+                }
+            }
+            if snap.consecutive_failures > 0 {
+                self.stats
+                    .consecutive_failures
+                    .store(snap.consecutive_failures as usize, Ordering::SeqCst);
+            }
+        }
+
+        if !snap.quota_group_exhaustions.is_empty() {
+            let now_utc = Utc::now();
+            let max_utc = now_utc + chrono::Duration::seconds(MAX_COOLDOWN.as_secs() as i64);
+            let restored: HashMap<String, DateTime<Utc>> = snap
+                .quota_group_exhaustions
+                .iter()
+                .filter_map(|(k, ts)| {
+                    DateTime::<Utc>::from_timestamp(*ts, 0)
+                        .filter(|dt| *dt > now_utc)
+                        .map(|dt| (k.clone(), dt.min(max_utc)))
+                })
+                .collect();
+            if !restored.is_empty() {
+                self.restore_quota_group_exhaustions(restored);
             }
         }
     }

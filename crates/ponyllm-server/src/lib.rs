@@ -19,6 +19,7 @@ pub mod segments;
 pub mod serve;
 pub mod session;
 pub mod state;
+mod state_snapshot;
 pub mod streaming;
 pub mod telemetry_snapshot;
 pub mod user_admin;

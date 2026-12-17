@@ -64,79 +64,7 @@ fn resolve_snapshot_path(config: &GatewayConfig) -> Option<std::path::PathBuf> {
     None
 }
 
-/// 收集 live per-key 周期用量归档（5h/周/月 四要素，来源为既有
-/// `KeyUsageTracker::query_windows` → `CycleStats`，见 2026-09-25 四要素 ADR）。
-/// 归档写入方：周期保存点（`spawn_snapshot_saver`）与 `save_telemetry_snapshot`。
-fn collect_live_key_cycles(
-    pools: &RwLock<HashMap<String, Arc<ponyllm_core::pool::KeyPool>>>,
-    now_ms: u64,
-) -> HashMap<String, crate::telemetry_snapshot::KeyUsageCycleArchive> {
-    let mut cycles = HashMap::new();
-    let pool_map = pools.read();
-    for pool in pool_map.values() {
-        for key in pool.snapshot_keys() {
-            let (window_5h, weekly, monthly) = key.usage_tracker.query_windows(now_ms);
-            cycles.insert(
-                key.id.clone(),
-                crate::telemetry_snapshot::KeyUsageCycleArchive {
-                    window_5h: crate::telemetry_snapshot::window_usage_to_cycle_stats(&window_5h),
-                    weekly: crate::telemetry_snapshot::window_usage_to_cycle_stats(&weekly),
-                    monthly: crate::telemetry_snapshot::window_usage_to_cycle_stats(&monthly),
-                },
-            );
-        }
-    }
-    cycles
-}
 
-fn spawn_snapshot_saver(
-    path: std::path::PathBuf,
-    timeseries: Arc<TimeseriesProjection>,
-    metrics: Arc<MetricsCollector>,
-    connectivity: Arc<ConnectivitySampler>,
-    streams: Arc<StreamProjection>,
-    pools: Arc<RwLock<HashMap<String, Arc<ponyllm_core::pool::KeyPool>>>>,
-) {
-    std::thread::Builder::new()
-        .name("ponyllm-telemetry-snapshot".to_string())
-        .spawn(move || loop {
-            std::thread::sleep(std::time::Duration::from_secs(10));
-            let now_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            let (key_usages, live_cycles) = {
-                let mut usages = HashMap::new();
-                let pool_map = pools.read();
-                for pool in pool_map.values() {
-                    for key in pool.snapshot_keys() {
-                        usages.insert(key.id.clone(), key.usage_tracker.export_snapshot());
-                    }
-                }
-                drop(pool_map);
-                // Live per-key CycleStats (5h/周/月) feed the persisted
-                // `key_usage_cycles` archive (read-modify-write inside the
-                // save keeps prior archives and merges live).
-                (usages, collect_live_key_cycles(&pools, now_ms))
-            };
-            let snap = crate::telemetry_snapshot::TelemetrySnapshot {
-                version: crate::telemetry_snapshot::SNAPSHOT_VERSION,
-                saved_at_ms: 0,
-                timeseries: timeseries.snapshot_buckets(),
-                metrics: metrics.snapshot_counters(),
-                connectivity: connectivity.snapshot_state(),
-                streams: streams.snapshot_nodes(),
-                key_usages,
-                pool_cycle_benchmark: Default::default(),
-            };
-            if let Err(e) =
-                crate::telemetry_snapshot::save_snapshot_with_live_cycles(&path, &snap, live_cycles)
-            {
-                tracing::warn!("telemetry snapshot save failed: {}", e);
-            }
-        })
-        .ok();
-}
 
 #[derive(Debug, Clone)]
 pub struct RoutedTarget {
@@ -372,6 +300,8 @@ pub struct AppState {
     /// Pending usage state snapshots waiting for pools to be registered
     pub pending_restored_usages:
         Arc<RwLock<HashMap<String, ponyllm_core::pool::usage::KeyUsageStateSnapshot>>>,
+    pub pending_restored_runtime_states:
+        Arc<RwLock<HashMap<String, ponyllm_core::pool::KeyRuntimeStateSnapshot>>>,
     /// Config backend polling interval surfaced as overview `hot_reload_ms`.
     /// file=500 (legacy mtime watcher), kubernetes=2000 (Secret poll).
     pub config_poll_ms: u64,
@@ -653,7 +583,9 @@ impl AppState {
             Arc::new(RwLock::new(HashMap::new()));
         let egress_pools: Arc<RwLock<HashMap<String, Arc<EgressPool>>>> =
             Arc::new(RwLock::new(Self::build_egress_pools(&config)));
+        let hot_cache = Arc::new(HotCacheTracker::new());
         let mut restored_usages = HashMap::new();
+        let mut restored_runtime_states = HashMap::new();
         if let Some(ref path) = telemetry_snapshot_path {
             if path.is_file() {
                 match crate::telemetry_snapshot::load_snapshot(path) {
@@ -662,7 +594,9 @@ impl AppState {
                         metrics.restore_counters(&snap.metrics);
                         connectivity_sampler.restore_state(snap.connectivity);
                         stream_proj.restore_nodes(snap.streams);
+                        hot_cache.import_snapshot(&snap.hot_cache_entries);
                         restored_usages = snap.key_usages;
+                        restored_runtime_states = snap.key_runtime_states;
                         tracing::info!("telemetry snapshot restored from {:?}", path);
                     }
                     None => {
@@ -675,6 +609,7 @@ impl AppState {
             }
         }
         let pending_restored_usages = Arc::new(RwLock::new(restored_usages));
+        let pending_restored_runtime_states = Arc::new(RwLock::new(restored_runtime_states));
         let cluster_telemetry_store =
             crate::cluster_telemetry::ClusterTelemetryStore::from_env().map(Arc::new);
         let cluster_telemetry_tracker =
@@ -701,13 +636,15 @@ impl AppState {
         }
 
         if let Some(ref path) = telemetry_snapshot_path {
-            spawn_snapshot_saver(
+            crate::state_snapshot::spawn_snapshot_saver(
                 path.clone(),
                 timeseries_proj.clone(),
                 metrics.clone(),
                 connectivity_sampler.clone(),
                 stream_proj.clone(),
                 pools.clone(),
+                pending_restored_runtime_states.clone(),
+                hot_cache.clone(),
             );
         }
         // Phase-2 auth hardening (F1/F2/F4/F3): compute before `config` is
@@ -776,7 +713,7 @@ impl AppState {
             egress_pools,
             flight_recorder,
             metrics,
-            hot_cache: Arc::new(HotCacheTracker::new()),
+            hot_cache,
             event_bus: bus,
             metrics_proj,
             stream_proj,
@@ -793,6 +730,7 @@ impl AppState {
             admin_write_lock: Arc::new(tokio::sync::Mutex::new(())),
             telemetry_snapshot_path,
             pending_restored_usages,
+            pending_restored_runtime_states,
             config_poll_ms: FILE_CONFIG_POLL_MS,
             shutdown_rx: Arc::new(tokio::sync::watch::channel(false).1),
             refresh_gate: Arc::new(RwLock::new(None)),
@@ -927,30 +865,20 @@ impl AppState {
                 ))
             }
         };
-        let snap = crate::telemetry_snapshot::TelemetrySnapshot {
-            version: crate::telemetry_snapshot::SNAPSHOT_VERSION,
-            saved_at_ms: 0,
-            timeseries: self.timeseries_proj.snapshot_buckets(),
-            metrics: self.metrics.snapshot_counters(),
-            connectivity: self.connectivity_sampler.snapshot_state(),
-            streams: self.stream_proj.snapshot_nodes(),
-            key_usages: {
-                let mut usages = HashMap::new();
-                let pools = self.pools.read();
-                for pool in pools.values() {
-                    for key in pool.snapshot_keys() {
-                        usages.insert(key.id.clone(), key.usage_tracker.export_snapshot());
-                    }
-                }
-                usages
-            },
-            pool_cycle_benchmark: Default::default(),
-        };
+        let snap = crate::state_snapshot::build_telemetry_snapshot(
+            &self.timeseries_proj,
+            &self.metrics,
+            &self.connectivity_sampler,
+            &self.stream_proj,
+            &self.pools,
+            &self.pending_restored_runtime_states,
+            &self.hot_cache,
+        );
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        let live_cycles = collect_live_key_cycles(&self.pools, now_ms);
+        let live_cycles = crate::state_snapshot::collect_live_key_cycles(&self.pools, now_ms);
         crate::telemetry_snapshot::save_snapshot_with_live_cycles(&path, &snap, live_cycles)
     }
 
@@ -2295,12 +2223,16 @@ impl AppState {
     pub fn register_pool(&self, provider: &str, pool: Arc<KeyPool>) {
         {
             let mut pending = self.pending_restored_usages.write();
-            if !pending.is_empty() {
-                for key in pool.snapshot_keys() {
-                    if let Some(saved) = pending.remove(&key.id) {
-                        key.usage_tracker.import_snapshot(saved);
-                        tracing::info!(provider = %provider, key_id = %key.id, "Restored usage tracker state from snapshot");
-                    }
+            let mut pending_rt = self.pending_restored_runtime_states.write();
+            for key in pool.snapshot_keys() {
+                if let Some(saved) = pending.remove(&key.id) {
+                    key.usage_tracker.import_snapshot(saved);
+                    tracing::info!(provider = %provider, key_id = %key.id, "Restored usage tracker state from snapshot");
+                }
+                let scoped = crate::state_snapshot::runtime_state_key(provider, &key.id);
+                if let Some(saved_rt) = pending_rt.remove(&scoped) {
+                    key.import_runtime_state(&saved_rt);
+                    tracing::info!(provider = %provider, key_id = %key.id, "Restored key runtime fault/cooldown state from snapshot");
                 }
             }
         }
