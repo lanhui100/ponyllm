@@ -14,7 +14,9 @@ use axum::response::IntoResponse;
 use axum::Json;
 use parking_lot::Mutex;
 use ponyllm_core::error::CoreError;
-use ponyllm_core::executor::{is_opencode_zen_target, EventSinkCtx, UpstreamExecutor};
+use ponyllm_core::executor::{
+    is_gemini_app2api_target, is_opencode_zen_target, EventSinkCtx, UpstreamExecutor,
+};
 use ponyllm_core::pool::GatewayRoutingStrategy;
 use ponyllm_core::telemetry::{EventCtx, GatewayEvent, StageTimings};
 use ponyllm_protocol::openai::responses::CreateResponseRequest;
@@ -600,6 +602,7 @@ pub async fn handle_responses(
         let executor = UpstreamExecutor::with_client(pool.clone(), http_client, max_retries)
             .with_downstream_headers(&headers)
             .with_opencode_zen(is_opencode_zen_target(&provider_name, &target_url))
+            .with_gemini_app2api(is_gemini_app2api_target(&provider_name, &target_url))
             .with_gemini(
                 target.upstream_protocol == ponyllm_core::pool::UpstreamProtocol::Gemini,
             )
@@ -822,6 +825,7 @@ pub async fn handle_responses(
                 )
                 .with_downstream_headers(&headers)
                 .with_opencode_zen(is_opencode_zen_target(&provider_name, &target_url))
+                .with_gemini_app2api(is_gemini_app2api_target(&provider_name, &target_url))
                 .with_gemini(
                     target.upstream_protocol == ponyllm_core::pool::UpstreamProtocol::Gemini,
                 )
