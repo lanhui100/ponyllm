@@ -87,6 +87,10 @@ jobs:
         shell: bash
         run: bash .meta/gates/backlog-gate.spec.sh
 
+      - name: Architecture ratchet gate (unwrap + giant-file LOC)
+        shell: bash
+        run: node scripts/check-arch-ratchet.mjs --self-test && node scripts/check-arch-ratchet.mjs
+
   test:
     name: Test on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

@@ -1,2 +1,0 @@
-# Keep migration SQL byte-stable across platforms (tests assert exact \n markers).
-migrations/commercial/*.sql text eol=lf

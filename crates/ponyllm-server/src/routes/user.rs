@@ -388,7 +388,7 @@ pub async fn handle_user_change_password(
             .map(|u| u.token_version)
             .unwrap_or(updated.token_version);
         updated.token_version = tv;
-        state.user_tracker.upsert_user(updated);
+        crate::user_admin::mirror_user_upsert(&state, updated);
     }
     tracing::info!(user_id = %uid, config_version = new_ver, "user changed password (token_version bumped)");
     (
@@ -896,7 +896,7 @@ pub async fn handle_admin_users_create(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    state.user_tracker.upsert_user(user.clone());
+    crate::user_admin::mirror_user_upsert(&state, user.clone());
     tracing::info!(user_id = %id, by = %admin_uid, config_version = new_ver, "admin created user");
     (
         axum::http::StatusCode::CREATED,
@@ -974,7 +974,7 @@ pub async fn handle_admin_users_update(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    state.user_tracker.upsert_user(updated.clone());
+    crate::user_admin::mirror_user_upsert(&state, updated.clone());
     tracing::info!(user_id = %user_id, config_version = new_ver, "admin updated user");
     (
         axum::http::StatusCode::OK,
@@ -1003,36 +1003,17 @@ pub async fn handle_admin_users_delete(
     if let Err(resp) = check_if_match_optional(&headers, file.config_version) {
         return resp;
     }
-    let before = file.gateway.users.len();
-    file.gateway.users.retain(|u| u.id != user_id);
-    if file.gateway.users.len() == before {
+    let Some((_removed, cascade_key_ids)) =
+        crate::user_admin::cascade_delete_user_from_config(&mut file, &user_id)
+    else {
         return not_found("user not found", "user_not_found");
-    }
-    // Cascade delete any gateway keys associated with this user
-    let cascade_key_ids: Vec<String> = file
-        .gateway
-        .gateway_keys
-        .iter()
-        .filter(|k| k.user_id.as_deref() == Some(&user_id))
-        .map(|k| k.id.clone())
-        .collect();
-    file.gateway
-        .gateway_keys
-        .retain(|k| k.user_id.as_deref() != Some(&user_id));
+    };
 
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    state.user_tracker.remove_user(&user_id);
-    for kid in &cascade_key_ids {
-        state.token_tracker.remove(kid);
-    }
-    {
-        let mut cfg = state.config.write();
-        cfg.users.retain(|u| u.id != user_id);
-        cfg.gateway_keys.retain(|k| k.user_id.as_deref() != Some(&user_id));
-    }
+    crate::user_admin::mirror_user_delete(&state, &user_id, &cascade_key_ids);
     tracing::info!(user_id = %user_id, cascade_keys = ?cascade_key_ids, config_version = new_ver, "admin deleted user and cascaded keys");
     (
         axum::http::StatusCode::OK,
@@ -1078,7 +1059,7 @@ pub async fn handle_admin_users_reset_password(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    state.user_tracker.upsert_user(updated);
+    crate::user_admin::mirror_user_upsert(&state, updated);
     tracing::info!(user_id = %user_id, config_version = new_ver, "admin reset user password");
     (
         axum::http::StatusCode::OK,
@@ -1111,7 +1092,7 @@ pub async fn handle_admin_users_reset_usage(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let ok = state.user_tracker.reset_usage(&user_id);
+    let ok = crate::user_admin::reset_user_usage(&state, &user_id);
     tracing::info!(user_id = %user_id, reset = ok, config_version = new_ver, "admin reset user usage");
     (
         axum::http::StatusCode::OK,

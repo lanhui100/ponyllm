@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use inquire::{Confirm, Password, PasswordDisplayMode, Select, Text};
-use crate::config::{
+use ponyllm_config::{
     default_request_body_limit, default_upstream_timeout_secs, generate_secure_api_key, ConfigFile,
     GatewaySection, KeySection, ProviderSection,
 };
@@ -193,7 +193,7 @@ pub fn run_interactive_init(output_path: &str) -> Result<(), Box<dyn std::error:
             }
         }
 
-        if let Err(e) = crate::config::validate_provider_fields(
+        if let Err(e) = ponyllm_config::validate_provider_fields(
             &base_url,
             &model,
             strat,

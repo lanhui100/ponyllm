@@ -1,4 +1,4 @@
-use ponyllm_cli::config::{ConfigFile, ModelConfig};
+use ponyllm_config::{ConfigFile, ModelConfig};
 use tempfile::NamedTempFile;
 
 #[test]

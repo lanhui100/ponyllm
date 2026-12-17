@@ -167,7 +167,7 @@ const MANUAL_STOP_HINT: &str = "未找到 ponyllm 的 pidfile（可能用其他�
 
 /// 停止与该配置文件关联的网关进程。成功返回人话说明。
 pub async fn stop_serve(config_path: Option<&str>) -> Result<String, String> {
-    let resolved = crate::config::ConfigFile::resolve_path(config_path);
+    let resolved = ponyllm_config::ConfigFile::resolve_path(config_path);
     let pidfile = pidfile_for_config(&resolved);
     let Some(pid) = read_pidfile(&pidfile) else {
         return Err(MANUAL_STOP_HINT.to_string());
@@ -341,8 +341,8 @@ pub async fn restart_serve(
     no_web: bool,
     web_dist_dir: Option<String>,
 ) -> Result<String, String> {
-    let resolved = crate::config::ConfigFile::resolve_path(config);
-    let cfg = crate::config::ConfigFile::load_or_default(resolved.to_str()).ok();
+    let resolved = ponyllm_config::ConfigFile::resolve_path(config);
+    let cfg = ponyllm_config::ConfigFile::load_or_default(resolved.to_str()).ok();
     let target_bind = bind
         .clone()
         .or_else(|| {

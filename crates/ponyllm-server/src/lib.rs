@@ -12,6 +12,7 @@ pub mod config_poller;
 pub mod egress;
 pub mod extractors;
 pub mod frames;
+pub mod pg_conn;
 pub mod refresh_lock;
 pub mod routes;
 pub mod segments;
@@ -20,6 +21,7 @@ pub mod session;
 pub mod state;
 pub mod streaming;
 pub mod telemetry_snapshot;
+pub mod user_admin;
 
 pub use app::create_app;
 pub use config::{EffectiveProxy, GatewayConfig, ModelSpec, ProviderConfig};

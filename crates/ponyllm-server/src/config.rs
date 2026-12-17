@@ -87,15 +87,7 @@ impl ModelSpec {
     }
 }
 
-pub fn default_context_window() -> String {
-    "1M".to_string()
-}
-pub fn default_max_output() -> String {
-    "32K".to_string()
-}
-pub fn default_modalities() -> Vec<String> {
-    vec!["text".to_string()]
-}
+pub use ponyllm_config::{default_context_window, default_max_output, default_modalities};
 
 impl Default for ModelSpec {
     fn default() -> Self {
@@ -436,14 +428,7 @@ pub enum EffectiveProxy<'a> {
     Custom(&'a str),
 }
 
-pub fn default_request_body_limit() -> usize {
-    128 * 1024 * 1024 // 128MB default for 1M context / multimodal payloads
-}
-
-/// Default total upstream budget: 20 minutes (see [`GatewayConfig::upstream_timeout_secs`]).
-pub fn default_upstream_timeout_secs() -> u64 {
-    1200
-}
+pub use ponyllm_config::{default_request_body_limit, default_upstream_timeout_secs};
 
 fn default_event_log_retention_days() -> u64 {
     7

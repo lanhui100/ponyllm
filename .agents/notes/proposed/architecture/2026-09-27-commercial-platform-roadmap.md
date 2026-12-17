@@ -6,7 +6,11 @@ Status: proposed
 
 ponyllm is currently a single-deployment, operator-managed gateway. Existing scoped gateway keys grant machine privileges, while model pricing is an upstream cost estimate; neither is a tenant identity, a customer tariff nor a financial ledger. Serving unrelated paying customers requires strict isolation, durable settlement and operational evidence without breaking the self-hosted CLI/SDK.
 
-## 落地状态（2026-11-24 代码复核）
+## 落地状态（2026-12-17 架构审计更新）
+
+- Stage 0 RFC（`docs/commercial-stage0-rfc.md`）与未接线 Stage 1 底座（`crates/ponyllm-billing`、`migrations/commercial/`、`scripts/commercial/`）已按 `.agents/notes/implemented/simplification/2026-12-17-ponyllm-billing-crate-disposition.md` 彻底移除；仅保留 `ponyllm-config` 中的 `[commercial]` opt-in 配置 schema 兼容存量 TOML。
+
+### 历史复核（2026-11-24）
 
 - Stage 0：契约冻结稿在 `docs/commercial-stage0-rfc.md`（自身仍是 proposed 态）。
 - Stage 1：基础已落地——`crates/ponyllm-billing` 含 tenant/ledger/reservation schema 与 migrations，

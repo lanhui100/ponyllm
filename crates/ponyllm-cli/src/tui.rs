@@ -18,7 +18,7 @@ use ratatui::{
 };
 use serde_json::Value;
 use tokio::sync::mpsc;
-use crate::config::{ConfigFile, KeySection, ModelConfig};
+use ponyllm_config::{ConfigFile, KeySection, ModelConfig};
 use ponyllm_core::pool::{BillingMode, UpstreamProtocol};
 
 pub struct TerminalGuard {
@@ -3518,7 +3518,7 @@ fn render_protocol_selector(protocol_idx: usize, is_active: bool, is_model_level
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::ConfigFile;
+    use ponyllm_config::ConfigFile;
 
     fn default_app() -> (TuiApp, tempfile::TempDir, String) {
         let tmp = tempfile::tempdir().unwrap();

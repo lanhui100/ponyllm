@@ -1,9 +1,8 @@
 //! Opt-in commercial profile (`[commercial]`), Stage 1 scaffolding.
 //!
-//! Normative contracts: `docs/commercial-stage0-rfc.md` (`CONFIG_STAGE_CONTRACT`,
-//! `MONEY_CONTRACT`, `LEASE_FENCING_CONTRACT`) and the Stage 1 boundary in
-//! `.agents/notes/proposed/architecture/2026-09-27-commercial-platform-roadmap.md`
-//! §0.5/§1.1. This module adds configuration, schema and validation scaffolding
+//! Normative config schema & validation scaffolding (kept for backward-compatible
+//! TOML deserialization; the unreferenced Stage 1 billing crate and Stage 0 RFC
+//! were removed in `.agents/notes/implemented/simplification/2026-12-17-ponyllm-billing-crate-disposition.md`). This module adds configuration, schema and validation scaffolding
 //! only: **paid inference stays hard-disabled** — `enabled` defaults to `false`
 //! and no runtime in this workspace consumes the section yet.
 //!
