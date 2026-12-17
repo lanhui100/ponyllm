@@ -72,27 +72,22 @@ fn build_gateway_config_and_pools(
     gw_config.pre_commit_total_timeout_secs = config_file.gateway.pre_commit_total_timeout_secs;
     gw_config.admin_write_enabled = config_file.gateway.admin_write_enabled;
     gw_config.telemetry_snapshot_path = config_file.gateway.telemetry_snapshot_path.clone();
-    // P0 auth_compat passthrough (disk format -> runtime config).
     gw_config.auth_compat = config_file.gateway.auth_compat;
-    // P1 scoped gateway keys passthrough (disk format -> runtime config).
     gw_config.gateway_keys = config_file.gateway.gateway_keys.clone();
     gw_config.users = config_file.gateway.users.clone();
     gw_config.antigravity_auto_refresh = config_file.gateway.antigravity_auto_refresh;
     gw_config.antigravity_refresh_interval_secs =
         config_file.gateway.antigravity_refresh_interval_secs;
     gw_config.cross_provider_quota_failover = config_file.gateway.cross_provider_quota_failover;
-    // Aggregate models (virtual name + ordered `provider/model` chain): disk
-    // format -> runtime config. Empty stays empty (feature dormant).
     gw_config.aggregate_models = config_file.gateway.aggregate_models.clone();
-    // Phase-2 auth hardening passthrough (F1/F2/F4/F3): auth mode, failure
-    // budget, admin IP fence and trusted proxies (disk format -> runtime).
+    gw_config.retry_codes = config_file.gateway.retry_codes.clone();
+    gw_config.pass_codes = config_file.gateway.pass_codes.clone();
     gw_config.auth_mode = config_file.gateway.auth_mode;
     gw_config.auth_fail_window_secs = config_file.gateway.auth_fail_window_secs;
     gw_config.auth_fail_limit = config_file.gateway.auth_fail_limit;
     gw_config.auth_lockout_secs = config_file.gateway.auth_lockout_secs;
     gw_config.admin_ip_allowlist = config_file.gateway.admin_ip_allowlist.clone();
     gw_config.trusted_proxies = config_file.gateway.trusted_proxies.clone();
-    // Phase-3 (VULN-05): HttpOnly cookie admin sessions (disk format -> runtime).
     gw_config.admin_session_enabled = config_file.gateway.admin_session_enabled;
     gw_config.admin_session_ttl_secs = config_file.gateway.admin_session_ttl_secs;
 
@@ -184,6 +179,9 @@ fn build_gateway_config_and_pools(
                 egress_strategy: p_sec.egress_strategy.clone(),
             },
         );
+        if !p_sec.retry_policy.is_empty() {
+            gw_config.provider_retry_policies.insert(p_name.clone(), p_sec.retry_policy.clone());
+        }
 
         let strat = parse_pool_strategy(&p_sec.strategy, p_name);
         let pool = Arc::new(KeyPool::new(p_name, strat));

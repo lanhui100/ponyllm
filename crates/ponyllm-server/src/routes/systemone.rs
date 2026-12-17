@@ -127,15 +127,15 @@ pub async fn handle_systemone(
             request_snippet: request_snippet.clone(),
         };
         let client = state.http_client_for_target(&provider, &target.physical_model);
-        let (max_retries, ttfb_timeout) = {
+        let (max_retries, ttfb_timeout, retry_policy) = {
             let cfg = state.config.read();
-            (cfg.max_retries, cfg.effective_ttfb_timeout(&provider))
+            (cfg.max_retries, cfg.effective_ttfb_timeout(&provider), cfg.effective_retry_policy(&provider))
         };
         let executor = UpstreamExecutor::with_client(pool.clone(), client, max_retries)
             .with_opencode_zen(is_opencode_zen_target(&provider, &target_url))
             .with_gemini_app2api(is_gemini_app2api_target(&provider, &target_url))
             .with_systemone(true)
-            .with_ttfb_timeout(ttfb_timeout)
+            .with_ttfb_timeout(ttfb_timeout).with_retry_policy(retry_policy.clone())
             .with_event_sink(sink_ctx.clone(), state.event_sink(sink_ctx));
 
         match executor
@@ -187,7 +187,7 @@ pub async fn handle_systemone(
                     body: upstream_body,
                 } = &err
                 {
-                    if status.is_client_error() && *status != StatusCode::TOO_MANY_REQUESTS {
+                    if (status.is_client_error() && *status != StatusCode::TOO_MANY_REQUESTS) || retry_policy.evaluate(status.as_u16()) == ponyllm_core::executor::RetryCodeDecision::ForcePass {
                         return systemone_upstream_error_response(*status, upstream_body);
                     }
                 }

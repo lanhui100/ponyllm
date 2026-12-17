@@ -590,14 +590,13 @@ pub async fn handle_responses(
         // Resolve the budget under the CLEAN model name (matching pricing and
         // routing): a suffixed request (`deepseek-v4-flash[1m]:economy`) must
         // hit the same model-level rate_limits as the plain name.
-        let (rate_limits, ttfb_timeout) = {
+        let (rate_limits, ttfb_timeout, retry_policy) = {
             let cfg = state.config.read();
             let rl = cfg
                 .providers
                 .get(&provider_name)
                 .and_then(|p| p.effective_rate_limits(&parsed.clean_model_name));
-            let ttfb = cfg.effective_ttfb_timeout(&provider_name);
-            (rl, ttfb)
+            (rl, cfg.effective_ttfb_timeout(&provider_name), cfg.effective_retry_policy(&provider_name))
         };
         let executor = UpstreamExecutor::with_client(pool.clone(), http_client, max_retries)
             .with_downstream_headers(&headers)
@@ -607,7 +606,7 @@ pub async fn handle_responses(
                 target.upstream_protocol == ponyllm_core::pool::UpstreamProtocol::Gemini,
             )
             .with_rate_limits(rate_limits)
-            .with_ttfb_timeout(ttfb_timeout)
+            .with_ttfb_timeout(ttfb_timeout).with_retry_policy(retry_policy.clone())
             .with_egress(egress_pool.clone(), egress_clients.clone())
             .with_event_sink(sink_ctx.clone(), state.event_sink(sink_ctx.clone()));
 
@@ -829,7 +828,7 @@ pub async fn handle_responses(
                 .with_gemini(
                     target.upstream_protocol == ponyllm_core::pool::UpstreamProtocol::Gemini,
                 )
-                .with_rate_limits(rate_limits)
+                .with_rate_limits(rate_limits).with_retry_policy(retry_policy.clone())
                 .with_ttfb_timeout(if collect_attempt == 1 {
                     // FIX-1: first attempt keeps the configured TTFB verbatim.
                     ttfb_timeout

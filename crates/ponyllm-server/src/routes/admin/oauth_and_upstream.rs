@@ -740,6 +740,7 @@ pub async fn handle_admin_authorize_antigravity(
                 model_configs: vec![],
                 egress_pool: vec![],
                 egress_strategy: ponyllm_config::default_egress_strategy(),
+                retry_policy: Default::default(),
             });
 
         // Ensure provider proxy is set to effective proxy if not configured,

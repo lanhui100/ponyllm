@@ -107,6 +107,7 @@ impl WriteTestHarness {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            retry_policy: Default::default(),
         };
 
         let mut providers = HashMap::new();
@@ -1396,6 +1397,7 @@ async fn test_provider_upstream_models() {
                 proxy: None,
                 timeout_secs: None,
                 ttfb_timeout_secs: None,
+                retry_policy: Default::default(),
             },
         );
     }
@@ -1615,6 +1617,7 @@ async fn test_dial_test_blocked_target_refused() {
         proxy: None,
         timeout_secs: None,
         ttfb_timeout_secs: None,
+        retry_policy: Default::default(),
     };
     let mut providers = HashMap::new();
     providers.insert("meta".to_string(), provider_sec);

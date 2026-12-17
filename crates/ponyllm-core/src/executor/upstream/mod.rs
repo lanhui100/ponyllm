@@ -1,5 +1,5 @@
 use crate::error::{CoreError, GatewayErrorKind, Result};
-use crate::pool::{ApiKeyEntry, EgressEntry, EgressPool, KeyPool, KeyState, PoolErrorType};
+use crate::pool::{ApiKeyEntry, EgressEntry, EgressPool, KeyPool, PoolErrorType};
 use crate::telemetry::{GatewayEvent, StageTimings};
 use parking_lot::Mutex;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 
 
 mod classify;
+pub mod retry_rules;
+pub use retry_rules::{RetryCodeDecision, RetryPolicyConfig};
+use retry_rules::{pool_failover_backoff, transient_retry_delay};
 mod client;
 mod session_zen;
 #[cfg(test)]
@@ -184,6 +187,7 @@ pub struct UpstreamExecutor {
     /// (built by the server with the same timeouts as the base client).
     /// `Some` only when `egress_pool` is `Some`.
     egress_clients: Option<HashMap<String, reqwest::Client>>,
+    retry_policy: RetryPolicyConfig,
 }
 
 impl std::fmt::Debug for UpstreamExecutor {
@@ -360,35 +364,6 @@ pub fn is_valid_zen_session_format(s: &str) -> bool {
         && suffix.iter().all(|b| b.is_ascii_alphanumeric())
 }
 
-/// Transient-retry backoff for **singleton** pools only: when the sole key
-/// survives `record_error` still `Active` (singleton 429 via
-/// `record_transient_failure`, or sub-threshold 5xx/network), allow the same
-/// key to be retried within this request instead of failing with
-/// `NoAvailableKey` after one attempt.
-///
-/// Multi-key pools always fail over to the next key (see
-/// `test_executor_fails_over_on_server_error_without_immediate_cooldown`);
-/// retrying the same Active key there would starve healthy candidates.
-fn transient_retry_delay(
-    pool: &KeyPool,
-    key_id: &str,
-    attempt: usize,
-    max_attempts: usize,
-    retry_after: Option<Duration>,
-) -> Option<Duration> {
-    if attempt + 1 >= max_attempts {
-        return None;
-    }
-    if pool.total_key_count() != 1 {
-        return None;
-    }
-    if pool.get_key_status(key_id) != Some(KeyState::Active) {
-        return None;
-    }
-    let base = retry_after.map(|d| d.min(Duration::from_secs(5)));
-    Some(base.unwrap_or(Duration::from_millis(1200)))
-}
-
 /// Upper bound for the transparent pool-wait on full window exhaustion.
 ///
 /// Far smaller than the downstream DSH stream idle timeout (~300s), so a
@@ -396,26 +371,6 @@ fn transient_retry_delay(
 /// never trips the client's stream timeout. Beyond this bound the gateway
 /// gives up and answers 429 + honest Retry-After instead.
 pub const DEFAULT_POOL_WAIT_MAX: Duration = Duration::from_secs(90);
-
-/// Pool-level failover backoff for **multi-key** pools: after a 429 records
-/// an error on one key, pause briefly before switching to the next key so a
-/// per-minute window shared across the account's keys is not swept in
-/// milliseconds (the observed 17-30× amplification on sense/deepseek-v4-flash).
-///
-/// Bounded to `min(earliest_unlock, 2s)` — a healthy candidate is still
-/// reached in ~2s while the window breathes, and a key that unlocks sooner is
-/// only paused until it does. Singleton pools keep their own
-/// [`transient_retry_delay`] semantics and return `None` here.
-fn pool_failover_backoff(pool: &KeyPool) -> Option<Duration> {
-    if pool.total_key_count() <= 1 {
-        return None;
-    }
-    Some(
-        pool.earliest_unlock()
-            .map(|d| d.min(Duration::from_secs(2)))
-            .unwrap_or(Duration::from_millis(1200)),
-    )
-}
 
 /// Per-attempt short-window meter guard: admits the attempt into the key's
 /// window AND in-flight/concurrency slot at construction, then releases the
@@ -517,7 +472,13 @@ impl UpstreamExecutor {
             pinned_key: None,
             egress_pool: None,
             egress_clients: None,
+            retry_policy: RetryPolicyConfig::default(),
         }
+    }
+
+    pub fn with_retry_policy(mut self, policy: RetryPolicyConfig) -> Self {
+        self.retry_policy = policy;
+        self
     }
 
     /// Adopt an egress pool for per-attempt exit-IP rotation. `clients` maps
@@ -1278,7 +1239,7 @@ impl UpstreamExecutor {
         // endlessly across all keys in the pool is futile and poisons healthy keys.
         let mut consecutive_network_failures = 0;
 
-        let max_attempts = self.max_retries.max(self.pool.total_key_count()).max(1);
+        let max_attempts = self.retry_policy.effective_max_attempts(self.max_retries, self.pool.total_key_count());
 
         for attempt in 0..max_attempts {
             let attempt_start = Instant::now();
@@ -1666,6 +1627,11 @@ impl UpstreamExecutor {
                 .to_string();
                 last_error = format!("HTTP {} from {}: {}", status_code, key.id, err_body);
 
+                let policy_decision = self.retry_policy.evaluate(status_code);
+                if policy_decision == RetryCodeDecision::ForcePass {
+                    self.emit_both(&key.id, attempt_idx, Some(status_code), GatewayErrorKind::ClientBadRequest, last_error.clone(), Some(err_body.clone()), attempt_start.elapsed());
+                    return Err(CoreError::UpstreamStatusError { status, body: err_body });
+                }
                 if status_code == 429 {
                     // Balance-wording 429 (billing, not window): sets the
                     // fail-fast flag; the classification below is kept.
@@ -1927,6 +1893,19 @@ impl UpstreamExecutor {
                         tokio::time::sleep(delay).await;
                         continue;
                     }
+                } else if policy_decision == RetryCodeDecision::ForceRetry {
+                    last_kind = GatewayErrorKind::UpstreamUnavailable;
+                    attempt_kinds.push(last_kind.clone());
+                    self.pool.record_error(&key.id, PoolErrorType::ServerError);
+                    if let (Some(eg_pool), Some(eg_entry)) = (&self.egress_pool, &egress_entry) {
+                        eg_pool.record_transient_failure(&eg_entry.id);
+                    }
+                    if let Some(delay) = transient_retry_delay(&self.pool, &key.id, attempt, max_attempts, None) {
+                        attempted_keys.retain(|id| id != &key.id);
+                        self.emit_both(&key.id, attempt_idx, Some(status_code), last_kind.clone(), last_error.clone(), Some(err_body), attempt_start.elapsed());
+                        tokio::time::sleep(delay).await;
+                        continue;
+                    }
                 } else {
                     // Client error that is not retryable (e.g. 400 Bad Request)
                     if is_transient_geo_gate(status_code, &err_body) {
@@ -2028,7 +2007,7 @@ impl UpstreamExecutor {
         // endlessly across all keys in the pool is futile and poisons healthy keys.
         let mut consecutive_network_failures = 0;
 
-        let max_attempts = self.max_retries.max(self.pool.total_key_count()).max(1);
+        let max_attempts = self.retry_policy.effective_max_attempts(self.max_retries, self.pool.total_key_count());
 
         for attempt in 0..max_attempts {
             let attempt_start = Instant::now();
@@ -2420,6 +2399,11 @@ impl UpstreamExecutor {
                 .to_string();
                 last_error = format!("HTTP {} from {}: {}", status_code, key.id, err_body);
 
+                let policy_decision = self.retry_policy.evaluate(status_code);
+                if policy_decision == RetryCodeDecision::ForcePass {
+                    self.emit_both(&key.id, attempt_idx, Some(status_code), GatewayErrorKind::ClientBadRequest, last_error.clone(), Some(err_body.clone()), attempt_start.elapsed());
+                    return Err(CoreError::UpstreamStatusError { status, body: err_body });
+                }
                 if status_code == 429 {
                     // Balance-wording 429 (billing, not window): sets the
                     // fail-fast flag; the classification below is kept.
@@ -2678,6 +2662,19 @@ impl UpstreamExecutor {
                             Some(err_body),
                             attempt_start.elapsed(),
                         );
+                        tokio::time::sleep(delay).await;
+                        continue;
+                    }
+                } else if policy_decision == RetryCodeDecision::ForceRetry {
+                    last_kind = GatewayErrorKind::UpstreamUnavailable;
+                    attempt_kinds.push(last_kind.clone());
+                    self.pool.record_error(&key.id, PoolErrorType::ServerError);
+                    if let (Some(eg_pool), Some(eg_entry)) = (&self.egress_pool, &egress_entry) {
+                        eg_pool.record_transient_failure(&eg_entry.id);
+                    }
+                    if let Some(delay) = transient_retry_delay(&self.pool, &key.id, attempt, max_attempts, None) {
+                        attempted_keys.retain(|id| id != &key.id);
+                        self.emit_both(&key.id, attempt_idx, Some(status_code), last_kind.clone(), last_error.clone(), Some(err_body), attempt_start.elapsed());
                         tokio::time::sleep(delay).await;
                         continue;
                     }

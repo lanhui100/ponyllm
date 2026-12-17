@@ -590,6 +590,12 @@ pub struct GatewayConfig {
     /// Empty = dormant; legacy configs deserialize unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aggregate_models: Vec<ponyllm_config::AggregateModelSpec>,
+    #[serde(default)]
+    pub retry_codes: Vec<u16>,
+    #[serde(default)]
+    pub pass_codes: Vec<u16>,
+    #[serde(default)]
+    pub provider_retry_policies: HashMap<String, ponyllm_core::executor::RetryPolicyConfig>,
 }
 
 fn default_admin_session_enabled() -> bool {
@@ -672,11 +678,27 @@ impl Default for GatewayConfig {
             jwt_secret: None,
             auto_models: ponyllm_config::default_auto_models(),
             aggregate_models: Vec::new(),
+            retry_codes: Vec::new(),
+            pass_codes: Vec::new(),
+            provider_retry_policies: HashMap::new(),
         }
     }
 }
 
 impl GatewayConfig {
+    /// Resolves the effective retry/passthrough policy for a given provider
+    /// by merging per-provider overrides over global `[gateway]` defaults.
+    pub fn effective_retry_policy(
+        &self,
+        provider_name: &str,
+    ) -> ponyllm_core::executor::RetryPolicyConfig {
+        ponyllm_core::executor::RetryPolicyConfig::merged_with_global(
+            self.provider_retry_policies.get(provider_name),
+            &self.retry_codes,
+            &self.pass_codes,
+        )
+    }
+
     /// Resolves the effective TTFB timeout for a given provider.
     /// Priority:
     /// 1. Provider-level `ttfb_timeout_secs`: Some(0) => None (disabled), Some(s) => Some(s)

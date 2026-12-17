@@ -325,6 +325,7 @@ pub async fn handle_admin_create_provider(
         ttfb_timeout_secs: payload.ttfb_timeout_secs,
         egress_pool: egress_pool.clone(),
         egress_strategy: egress_strategy.clone(),
+        retry_policy: Default::default(),
     };
     file.providers.insert(name.clone(), p_sec);
 
@@ -353,7 +354,7 @@ pub async fn handle_admin_create_provider(
         egress_pool: egress_pool.clone(),
         egress_strategy: egress_strategy.clone(),
     };
-    state.config.write().providers.insert(name.clone(), p_cfg);
+    { let mut cfg = state.config.write(); cfg.providers.insert(name.clone(), p_cfg); cfg.provider_retry_policies.remove(&name); }
 
     let core_strat = parse_pool_strategy(&strategy);
     state
@@ -738,7 +739,7 @@ pub async fn handle_admin_delete_provider(
         Err(resp) => return resp,
     };
 
-    state.config.write().providers.remove(&name);
+    { let mut cfg = state.config.write(); cfg.providers.remove(&name); cfg.provider_retry_policies.remove(&name); }
     state.pools.write().remove(&name);
     state.egress_pools.write().remove(&name);
     state.stream_proj.remove_node(&name);

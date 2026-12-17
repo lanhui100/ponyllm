@@ -80,6 +80,7 @@ fn seed_provider_section() -> ProviderSection {
         rate_limits: None,
         egress_pool: vec![],
         egress_strategy: "round_robin".into(),
+        retry_policy: Default::default(),
     }
 }
 
