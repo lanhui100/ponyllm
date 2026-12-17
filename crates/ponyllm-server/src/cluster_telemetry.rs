@@ -13,7 +13,6 @@ use ponyllm_core::telemetry::{
     HourlyBucket, MetricBucket, MetricsSummary, StreamFlowSummary, TimeseriesHistoryResponse,
 };
 use std::collections::{BTreeMap, HashMap};
-use tokio_postgres::NoTls;
 
 const HOUR_MS: u64 = 3_600_000;
 
@@ -238,48 +237,23 @@ pub struct ClusterTelemetryStore {
 
 impl ClusterTelemetryStore {
     pub fn from_env() -> Option<Self> {
-        let dsn = std::env::var("PONYLLM_LOCK_DATABASE_URL").ok()?;
-        if dsn.trim().is_empty() {
-            return None;
-        }
-        let sslmode = std::env::var("PONYLLM_LOCK_SSLMODE")
-            .unwrap_or_else(|_| "require".to_string())
-            .to_ascii_lowercase();
+        let (dsn, sslmode) = crate::pg_conn::lock_db_env()?;
         Some(Self { dsn, sslmode })
     }
 
     async fn connect(&self) -> Result<tokio_postgres::Client, String> {
-        let client = match self.sslmode.as_str() {
-            "disable" => {
-                let (client, connection) = tokio_postgres::connect(&self.dsn, NoTls)
-                    .await
-                    .map_err(|e| format!("PG connect failed: {}", e))?;
-                tokio::spawn(async move {
-                    if let Err(e) = connection.await {
-                        tracing::warn!(error = %describe_db_error(&e), "telemetry cluster store connection error");
-                    }
-                });
-                client
-            }
-            _ => {
-                let config = rustls::ClientConfig::builder()
-                    .with_root_certificates(crate::refresh_lock::load_lock_roots())
-                    .with_no_client_auth();
-                let tls = postgres_rustls::MakeTlsConnector::new(tokio_rustls::TlsConnector::from(
-                    std::sync::Arc::new(config),
-                ));
-                let (client, connection) = tokio_postgres::connect(&self.dsn, tls)
-                    .await
-                    .map_err(|e| format!("PG TLS connect failed: {}", e))?;
-                tokio::spawn(async move {
-                    if let Err(e) = connection.await {
-                        tracing::warn!(error = %describe_db_error(&e), "telemetry cluster store TLS connection error");
-                    }
-                });
-                client
-            }
+        let label = if self.sslmode == "disable" {
+            "telemetry cluster store"
+        } else {
+            "telemetry cluster store TLS"
         };
-        Ok(client)
+        crate::pg_conn::connect_lock_db(&self.dsn, &self.sslmode, label).await.map_err(|e| {
+            if self.sslmode == "disable" {
+                format!("PG connect failed: {}", e)
+            } else {
+                format!("PG TLS connect failed: {}", e)
+            }
+        })
     }
 
     /// 批量增量原子入库

@@ -25,7 +25,6 @@ use async_trait::async_trait;
 use ponyllm_core::pool::refresh_gate::{RefreshGate, RefreshGateError, RefreshGateGuard};
 use ponyllm_core::telemetry::MetricsCollector;
 use tokio::sync::Mutex;
-use tokio_postgres::NoTls;
 
 /// Advisory lock key text: `hashtext('ponyllm-antigravity-refresh')` is
 /// evaluated server-side so every replica derives the same advisory lock id.
@@ -95,51 +94,23 @@ impl PostgresRefreshLock {
     }
 
     async fn connect(&self) -> Result<tokio_postgres::Client, String> {
-        let dsn = std::env::var("PONYLLM_LOCK_DATABASE_URL").unwrap_or_default();
-        if dsn.trim().is_empty() {
+        let Some((dsn, sslmode)) = crate::pg_conn::lock_db_env() else {
             return Err("PONYLLM_LOCK_DATABASE_URL is not set".to_string());
-        }
-        let sslmode = std::env::var("PONYLLM_LOCK_SSLMODE")
-            .unwrap_or_else(|_| "require".to_string())
-            .to_ascii_lowercase();
-        // Each arm connects, spawns the driver connection task, and returns
-        // just the Client so the arms share one result type.
-        let client = match sslmode.as_str() {
-            "disable" => {
-                tracing::warn!(
-                    "PONYLLM_LOCK_SSLMODE=disable: advisory-lock PG credentials travel without TLS (dev only; production requires 'require')"
-                );
-                tokio_postgres::connect(&dsn, NoTls)
-                    .await
-                    .map(|(client, connection)| spawn_pg_connection(client, connection))
-                    .map_err(|e| {
-                        // Diagnostic detail is safe: tokio-postgres CONNECT errors carry
-                        // io/TLS text, never the DSN (which is parsed into Config before
-                        // the attempt). The returned error stays fully sanitized.
-                        tracing::warn!(error = %e, "refresh lock PG connect failed (detail)");
-                        sanitize_connect_error(&e)
-                    })?
-            }
-            _ => {
-                let config = rustls::ClientConfig::builder()
-                    .with_root_certificates(self::load_lock_roots())
-                    .with_no_client_auth();
-                let tls = postgres_rustls::MakeTlsConnector::new(tokio_rustls::TlsConnector::from(
-                    std::sync::Arc::new(config),
-                ));
-                tokio_postgres::connect(&dsn, tls)
-                    .await
-                    .map(|(client, connection)| spawn_pg_connection(client, connection))
-                    .map_err(|e| {
-                        // Diagnostic detail is safe: tokio-postgres CONNECT errors carry
-                        // io/TLS text, never the DSN (which is parsed into Config before
-                        // the attempt). The returned error stays fully sanitized.
-                        tracing::warn!(error = %e, "refresh lock PG connect failed (detail)");
-                        sanitize_connect_error(&e)
-                    })?
-            }
         };
-        Ok(client)
+        if sslmode == "disable" {
+            tracing::warn!(
+                "PONYLLM_LOCK_SSLMODE=disable: advisory-lock PG credentials travel without TLS (dev only; production requires 'require')"
+            );
+        }
+        crate::pg_conn::connect_lock_db(&dsn, &sslmode, "refresh lock")
+            .await
+            .map_err(|e| {
+                // Diagnostic detail is safe: tokio-postgres CONNECT errors carry
+                // io/TLS text, never the DSN (which is parsed into Config before
+                // the attempt). The returned error stays fully sanitized.
+                tracing::warn!(error = %e, "refresh lock PG connect failed (detail)");
+                sanitize_connect_error(&e)
+            })
     }
 
     /// Unlock on `client`, then recycle it as the shared idle connection (only
@@ -166,71 +137,7 @@ impl PostgresRefreshLock {
     }
 }
 
-/// Spawn the tokio-postgres driver task that pumps the connection. Generic
-/// over the TLS stream type so plain (NoTls) and rustls connections share one
-/// helper.
-fn spawn_pg_connection<S>(
-    client: tokio_postgres::Client,
-    connection: tokio_postgres::Connection<tokio_postgres::Socket, S>,
-) -> tokio_postgres::Client
-where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
-{
-    tokio::spawn(async move {
-        if let Err(e) = connection.await {
-            tracing::warn!("refresh lock PG connection error: {}", e);
-        }
-    });
-    client
-}
-
-/// Trust roots for the lock DB TLS channel (best-effort, additive):
-/// 1. `PONYLLM_LOCK_CA_FILE` — a PEM bundle with the lock DB's CA (self-signed
-///    or internal), when the operator provides one;
-/// 2. the OS native trust store (rustls-native-certs).
-/// An empty-but-present store is fine only when `PONYLLM_LOCK_CA_FILE` is set;
-/// otherwise the handshake fails closed against the PG server cert — the
-/// correct posture for a lock DB (P11-sec S2-1: `require` is verify-full
-/// semantics, NOT libpq's encrypt-only).
-pub fn load_lock_roots() -> rustls::RootCertStore {
-    let mut store = rustls::RootCertStore::empty();
-    if let Some(ca_path) = std::env::var("PONYLLM_LOCK_CA_FILE")
-        .ok()
-        .filter(|v| !v.trim().is_empty())
-    {
-        match std::fs::File::open(&ca_path) {
-            Ok(mut file) => {
-                let mut reader = std::io::BufReader::new(&mut file);
-                let certs: Vec<_> = rustls_pemfile::certs(&mut reader)
-                    .filter_map(Result::ok)
-                    .collect();
-                if certs.is_empty() {
-                    tracing::warn!(ca_file = %ca_path, "PONYLLM_LOCK_CA_FILE contained no PEM certs — lock DB handshake will fail closed");
-                } else {
-                    for cert in certs.clone() {
-                        let _ = store.add(cert);
-                    }
-                    tracing::info!(
-                        ca_file = %ca_path,
-                        certs = certs.len(),
-                        "lock DB TLS: loaded custom CA bundle"
-                    );
-                }
-            }
-            Err(e) => {
-                tracing::warn!(ca_file = %ca_path, error = %e, "PONYLLM_LOCK_CA_FILE not readable — lock DB handshake will fail closed");
-            }
-        }
-    }
-    let result = rustls_native_certs::load_native_certs();
-    for cert in result.certs {
-        let _ = store.add(cert);
-    }
-    for err in result.errors {
-        tracing::warn!("rustls native cert load error: {}", err);
-    }
-    store
-}
+pub use crate::pg_conn::load_lock_roots;
 
 /// PG connect errors are logged but must never leak the DSN (user/password).
 /// The message is fully generic — no error Display, no host, no credentials.
@@ -249,40 +156,12 @@ fn sanitized_connect_message() -> &'static str {
 /// is absent.
 fn spawn_idle_warmup(state: Arc<Mutex<PgConnectionState>>) {
     tokio::spawn(async move {
-        let dsn = std::env::var("PONYLLM_LOCK_DATABASE_URL").unwrap_or_default();
-        if dsn.trim().is_empty() {
+        let Some((dsn, sslmode)) = crate::pg_conn::lock_db_env() else {
             return;
-        }
-        let sslmode = std::env::var("PONYLLM_LOCK_SSLMODE")
-            .unwrap_or_else(|_| "require".to_string())
-            .to_ascii_lowercase();
-        let client = if sslmode == "disable" {
-            tokio_postgres::connect(&dsn, NoTls)
-                .await
-                .ok()
-                .map(|(c, conn)| {
-                    tokio::spawn(async move {
-                        let _ = conn.await;
-                    });
-                    c
-                })
-        } else {
-            let config = rustls::ClientConfig::builder()
-                .with_root_certificates(load_lock_roots())
-                .with_no_client_auth();
-            let tls = postgres_rustls::MakeTlsConnector::new(tokio_rustls::TlsConnector::from(
-                std::sync::Arc::new(config),
-            ));
-            tokio_postgres::connect(&dsn, tls)
-                .await
-                .ok()
-                .map(|(c, conn)| {
-                    tokio::spawn(async move {
-                        let _ = conn.await;
-                    });
-                    c
-                })
         };
+        let client = crate::pg_conn::connect_lock_db(&dsn, &sslmode, "refresh lock warmup")
+            .await
+            .ok();
         if client.is_none() {
             // Loud-but-sanitized: a silent warmup failure would hide why the
             // gate is always Unavailable (P11-sec S3-5). Never the DSN.

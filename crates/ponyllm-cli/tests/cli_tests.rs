@@ -1,5 +1,5 @@
 use clap::Parser;
-use ponyllm_cli::config::ConfigFile;
+use ponyllm_config::ConfigFile;
 use ponyllm_cli::cli::{Cli, Commands, KeyCommands, KeysCommands, ModelCommands, ProviderCommands};
 
 #[test]
@@ -274,7 +274,7 @@ fn test_config_crud_and_mask_methods() {
 
 #[test]
 fn test_model_config_crud_and_params() {
-    use ponyllm_cli::config::ModelConfig;
+    use ponyllm_config::ModelConfig;
 
     let mut cfg = ConfigFile::default();
     cfg.add_provider("ai-hub", "https://api.aihub.com", "default-chat", "priority");
@@ -511,7 +511,7 @@ fn test_upgrade_progress_line_format() {
 
 #[test]
 fn test_secure_api_key_generation_and_cli_auth_commands() {
-    use ponyllm_cli::config::generate_secure_api_key;
+    use ponyllm_config::generate_secure_api_key;
 
     // 1. Verify high-entropy key algorithm
     let key1 = generate_secure_api_key();
@@ -600,7 +600,7 @@ fn test_secure_api_key_generation_and_cli_auth_commands() {
 
 #[test]
 fn test_gateway_auth_action_safety_rules() {
-    use ponyllm_cli::config::{parse_gateway_auth_action, GatewayAuthAction};
+    use ponyllm_config::{parse_gateway_auth_action, GatewayAuthAction};
 
     // 1. Default (no args, no rotate) must be read-only Show
     assert_eq!(
@@ -665,7 +665,7 @@ fn test_gateway_auth_action_safety_rules() {
 
 #[test]
 fn test_model_thinking_spec_toml_and_cli() {
-    use ponyllm_cli::config::ModelConfig;
+    use ponyllm_config::ModelConfig;
     use ponyllm_protocol::common::ReasoningEffort;
 
 
@@ -1134,7 +1134,7 @@ fn test_gateway_keys_commands_parse() {
 #[test]
 fn test_scoped_key_gen_and_hash_roundtrip() {
     // P1: plaintext verifies against the stored hash; scope prefixes frozen.
-    use ponyllm_cli::config::{generate_scoped_gateway_key, hash_gateway_key, KeyScope};
+    use ponyllm_config::{generate_scoped_gateway_key, hash_gateway_key, KeyScope};
     assert_eq!(KeyScope::Admin.prefix(), "sk-pony-admin-");
     assert_eq!(KeyScope::Inference.prefix(), "sk-pony-infer-");
     assert_eq!(KeyScope::Readonly.prefix(), "sk-pony-read-");

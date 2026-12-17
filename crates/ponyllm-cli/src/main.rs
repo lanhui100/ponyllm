@@ -6,7 +6,7 @@ use ponyllm_cli::cli::{
     format_web_status_url, Cli, Commands, KeyCommands, KeysCommands, ModelCommands,
     ProviderCommands, UserCommands,
 };
-use ponyllm_cli::config::{
+use ponyllm_config::{
     generate_sample_config, generate_secure_api_key, parse_gateway_auth_action, ConfigFile,
     GatewayAuthAction,
 };
@@ -1033,7 +1033,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )
                     .into());
                 }
-                ponyllm_cli::config::validate_provider_fields(
+                ponyllm_config::validate_provider_fields(
                     &base_url,
                     &model,
                     &strategy,
@@ -1431,7 +1431,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ponyllm_core::pool::ModelThinkingSpec::match_4tier_effort(Some(s))
                     });
 
-                    let model_cfg = ponyllm_cli::config::ModelConfig {
+                    let model_cfg = ponyllm_config::ModelConfig {
                         name: model.clone(),
                         tier: tier_val,
                         priority: None,
@@ -1875,7 +1875,7 @@ fn handle_manage_gateway_auth(
 /// List scoped gateway keys (P1): id/scope/prefix only, never plaintext.
 /// The legacy single `api_key` is shown as an implicit `admin` entry.
 fn handle_gateway_keys_list(config_path: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
-    use ponyllm_cli::config::KeyScope;
+    use ponyllm_config::KeyScope;
     let resolved = resolve_path(config_path);
     let path = resolved.to_str().unwrap_or("ponyllm.toml");
     let cfg =
@@ -1940,7 +1940,7 @@ fn handle_gateway_keys_issue(
     id_opt: Option<&str>,
     user_opt: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use ponyllm_cli::config::{generate_scoped_gateway_key, KeyScope};
+    use ponyllm_config::{generate_scoped_gateway_key, KeyScope};
     let resolved = resolve_path(config_path);
     let path = resolved.to_str().unwrap_or("ponyllm.toml");
     let mut cfg =

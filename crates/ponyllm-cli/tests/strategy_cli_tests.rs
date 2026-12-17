@@ -1,5 +1,5 @@
 use ponyllm_core::pool::{BillingMode, ModelTier};
-use ponyllm_cli::config::{validate_provider_fields, ConfigFile, ModelConfig};
+use ponyllm_config::{validate_provider_fields, ConfigFile, ModelConfig};
 
 #[test]
 fn test_model_config_tier_and_pricing_serialization() {
