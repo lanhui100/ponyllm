@@ -3306,6 +3306,39 @@ impl AppState {
                 keyed.sort_by_key(|b| std::cmp::Reverse(b.0));
                 keyed.into_iter().map(|(_, c)| c).collect()
             }
+            GatewayRoutingStrategy::Smart | GatewayRoutingStrategy::Pace => {
+                let now_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64;
+                let use_pace = matches!(strategy, GatewayRoutingStrategy::Pace);
+                let mut keyed: Vec<(f64, RoutedTarget)> = candidates
+                    .into_iter()
+                    .map(|c| {
+                        let metrics = self.get_or_create_node_metrics(&c.provider_name);
+                        let lat = SpeedScorer::estimate_total_latency_ms(&metrics, 512);
+                        let sig = self
+                            .get_pool(&c.provider_name)
+                            .map(|p| ponyllm_core::pool::summarize_pool_quota(&p, now_ms, lat))
+                            .unwrap_or(ponyllm_core::pool::PoolQuotaSignal {
+                                active_keys: 0,
+                                best_remaining_fraction: None,
+                                min_reset_secs: None,
+                                window_duration_secs: ponyllm_core::pool::DEFAULT_QUOTA_WINDOW_SECS,
+                                tokens_used_5h: 0,
+                                est_latency_ms: lat,
+                            });
+                        let score = if use_pace {
+                            ponyllm_core::pool::score_pace(&sig)
+                        } else {
+                            ponyllm_core::pool::score_smart(&sig)
+                        };
+                        (score, c)
+                    })
+                    .collect();
+                keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+                keyed.into_iter().map(|(_, c)| c).collect()
+            }
         };
         // Explicit priority is the PRIMARY routing key: a stable final sort
         // preserves everyone's strategy-scored order within equal priorities,

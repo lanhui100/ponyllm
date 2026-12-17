@@ -154,3 +154,52 @@ fn test_speed_strategy_tie_band_and_cold_node_probing_via_app_state() {
         }
     }
 }
+
+#[test]
+fn test_smart_and_pace_quota_routing_via_app_state() {
+    use std::sync::Arc;
+
+    let mut cfg = GatewayConfig::default();
+    let mut p_heavy = ProviderConfig::default();
+    p_heavy.base_url = "https://heavy.example/v1".into();
+    p_heavy.default_model = "quota-model".into();
+    p_heavy.models = vec!["quota-model".into()];
+    let mut p_light = ProviderConfig::default();
+    p_light.base_url = "https://light.example/v1".into();
+    p_light.default_model = "quota-model".into();
+    p_light.models = vec!["quota-model".into()];
+    cfg.providers = HashMap::from([
+        ("heavy".to_string(), p_heavy),
+        ("light".to_string(), p_light),
+    ]);
+
+    let state = AppState::new(cfg);
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+
+    let pool_heavy = Arc::new(KeyPool::new("heavy", RoutingStrategy::RoundRobin));
+    let k_heavy = ApiKeyEntry::new("kh", "sk-h", 1, 1);
+    k_heavy.usage_tracker.observe_upstream_probe(now_ms, 0.25);
+    pool_heavy.add_key(k_heavy);
+
+    let pool_light = Arc::new(KeyPool::new("light", RoutingStrategy::RoundRobin));
+    let k_light = ApiKeyEntry::new("kl", "sk-l", 1, 1);
+    k_light.usage_tracker.observe_upstream_probe(now_ms, 0.85);
+    pool_light.add_key(k_light);
+
+    state.register_pool("heavy", pool_heavy);
+    state.register_pool("light", pool_light);
+
+    let parsed = ParsedRequestModel::parse("quota-model");
+    let smart_targets = state
+        .resolve_routed_targets(&parsed, Some(GatewayRoutingStrategy::Smart))
+        .unwrap();
+    assert_eq!(smart_targets[0].provider_name, "light");
+
+    let pace_targets = state
+        .resolve_routed_targets(&parsed, Some(GatewayRoutingStrategy::Pace))
+        .unwrap();
+    assert_eq!(pace_targets[0].provider_name, "light");
+}

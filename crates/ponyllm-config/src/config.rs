@@ -51,6 +51,8 @@ pub struct GatewaySection {
     pub retry_codes: Vec<u16>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pass_codes: Vec<u16>,
+    #[serde(default)]
+    pub patience_secs: u64,
     #[serde(default = "default_capacity")]
     pub flight_recorder_capacity: usize,
     /// Total wall-clock budget for one upstream call, in seconds (default 1200 =
@@ -608,6 +610,7 @@ impl Default for GatewaySection {
             aggregate_models: Vec::new(),
             retry_codes: Vec::new(),
             pass_codes: Vec::new(),
+            patience_secs: 0,
         }
     }
 }

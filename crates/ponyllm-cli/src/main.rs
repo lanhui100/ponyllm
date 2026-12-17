@@ -81,7 +81,7 @@ fn build_gateway_config_and_pools(
     gw_config.cross_provider_quota_failover = config_file.gateway.cross_provider_quota_failover;
     gw_config.aggregate_models = config_file.gateway.aggregate_models.clone();
     gw_config.retry_codes = config_file.gateway.retry_codes.clone();
-    gw_config.pass_codes = config_file.gateway.pass_codes.clone();
+    gw_config.pass_codes = config_file.gateway.pass_codes.clone(); gw_config.patience_secs = config_file.gateway.patience_secs;
     gw_config.auth_mode = config_file.gateway.auth_mode;
     gw_config.auth_fail_window_secs = config_file.gateway.auth_fail_window_secs;
     gw_config.auth_fail_limit = config_file.gateway.auth_fail_limit;

@@ -21,6 +21,7 @@ pub mod session;
 pub mod state;
 mod state_snapshot;
 pub mod loop_guard;
+pub mod patience;
 pub mod streaming;
 pub mod telemetry_snapshot;
 pub mod user_admin;

@@ -596,6 +596,8 @@ pub struct GatewayConfig {
     pub pass_codes: Vec<u16>,
     #[serde(default)]
     pub provider_retry_policies: HashMap<String, ponyllm_core::executor::RetryPolicyConfig>,
+    #[serde(default)]
+    pub patience_secs: u64,
 }
 
 fn default_admin_session_enabled() -> bool {
@@ -681,6 +683,7 @@ impl Default for GatewayConfig {
             retry_codes: Vec::new(),
             pass_codes: Vec::new(),
             provider_retry_policies: HashMap::new(),
+            patience_secs: 0,
         }
     }
 }

@@ -45,11 +45,11 @@ fn extract_chat_prompt(msg: &ChatMessage) -> Option<String> {
     }
 }
 
-pub async fn handle_chat_completions(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    AppJson(req): AppJson<ChatCompletionRequest>,
-) -> impl IntoResponse {
+pub async fn handle_chat_completions(State(state): State<Arc<AppState>>, headers: HeaderMap, AppJson(req): AppJson<ChatCompletionRequest>) -> impl IntoResponse {
+    let is_s = req.stream == Some(true);
+    crate::patience::run_with_patience(state, headers, req, is_s, crate::patience::PatienceProtocol::OpenAiChat, |s, h, r| async move { handle_chat_completions_inner(State(s), h, AppJson(r)).await.into_response() }).await
+}
+async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, headers: HeaderMap, AppJson(req): AppJson<ChatCompletionRequest>) -> impl IntoResponse {
     let start_time = Instant::now();
     let request_id = format!("req_{}", uuid_simple());
     let endpoint = "/v1/chat/completions".to_string();
@@ -1831,7 +1831,7 @@ pub async fn handle_chat_completions(
     }
 
     let mut resp = crate::extractors::project_openai_error(&last_kind, &msg);
-    crate::routes::far_reset::apply_retry_and_stop_headers(&mut resp, &last_kind, last_retry_after);
+    crate::routes::far_reset::apply_retry_and_stop_headers(&mut resp, &last_kind, last_retry_after); crate::patience::mark_if_eligible(&mut resp, &last_kind, last_retry_after);
     if let Ok(v) = HeaderValue::from_str(&request_id) {
         resp.headers_mut().insert("x-ponyllm-request-id", v);
     }

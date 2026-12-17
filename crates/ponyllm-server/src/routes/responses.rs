@@ -25,11 +25,11 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Instant;
 
-pub async fn handle_responses(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    AppJson(req): AppJson<CreateResponseRequest>,
-) -> impl IntoResponse {
+pub async fn handle_responses(State(state): State<Arc<AppState>>, headers: HeaderMap, AppJson(req): AppJson<CreateResponseRequest>) -> impl IntoResponse {
+    let is_s = req.stream == Some(true);
+    crate::patience::run_with_patience(state, headers, req, is_s, crate::patience::PatienceProtocol::OpenAiResponses, |s, h, r| async move { handle_responses_inner(State(s), h, AppJson(r)).await.into_response() }).await
+}
+async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: HeaderMap, AppJson(req): AppJson<CreateResponseRequest>) -> impl IntoResponse {
     let start_time = Instant::now();
     let request_id = format!("req_{}", uuid_simple());
     let endpoint = "/v1/responses".to_string();
@@ -1331,7 +1331,7 @@ pub async fn handle_responses(
     }
 
     let mut err_resp = crate::routes::far_reset::project_responses_error(&last_kind, &msg, last_retry_after);
-    crate::routes::far_reset::apply_retry_and_stop_headers(&mut err_resp, &last_kind, last_retry_after);
+    crate::routes::far_reset::apply_retry_and_stop_headers(&mut err_resp, &last_kind, last_retry_after); crate::patience::mark_if_eligible(&mut err_resp, &last_kind, last_retry_after);
     inject_telemetry_headers(&mut err_resp, &request_id, &stages);
 
     let latency = start_time.elapsed();
