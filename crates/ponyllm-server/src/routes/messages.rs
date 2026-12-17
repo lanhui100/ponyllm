@@ -1817,11 +1817,7 @@ pub async fn handle_messages(
     }
 
     let mut resp = crate::extractors::project_anthropic_error(&last_kind, &msg);
-    if let Some(secs) = last_retry_after {
-        if let Ok(v) = HeaderValue::from_str(&secs.to_string()) {
-            resp.headers_mut().insert("retry-after", v);
-        }
-    }
+    crate::routes::far_reset::apply_retry_and_stop_headers(&mut resp, &last_kind, last_retry_after);
     if let Ok(v) = HeaderValue::from_str(&request_id) {
         resp.headers_mut().insert("x-ponyllm-request-id", v);
     }

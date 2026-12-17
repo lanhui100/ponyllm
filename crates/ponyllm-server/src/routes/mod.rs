@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod chat;
+pub mod far_reset;
 pub mod gate;
 pub mod health;
 pub mod images;

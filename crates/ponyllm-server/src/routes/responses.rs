@@ -1331,12 +1331,8 @@ pub async fn handle_responses(
         );
     }
 
-    let mut err_resp = crate::extractors::project_openai_error(&last_kind, &msg);
-    if let Some(secs) = last_retry_after {
-        if let Ok(v) = HeaderValue::from_str(&secs.to_string()) {
-            err_resp.headers_mut().insert("retry-after", v);
-        }
-    }
+    let mut err_resp = crate::routes::far_reset::project_responses_error(&last_kind, &msg, last_retry_after);
+    crate::routes::far_reset::apply_retry_and_stop_headers(&mut err_resp, &last_kind, last_retry_after);
     inject_telemetry_headers(&mut err_resp, &request_id, &stages);
 
     let latency = start_time.elapsed();

@@ -465,7 +465,14 @@ pub fn retry_after_secs(
         retry_after: Some(d),
     } = kind
     {
-        let s = d.as_secs().max(1).min(60);
+        let secs = d.as_secs().max(1);
+        // Preserve far-reset durations (>300s) untruncated so clients and
+        // far_reset::apply_retry_and_stop_headers see the true reset window.
+        let s = if secs > crate::routes::far_reset::FAR_RESET_THRESHOLD_SECS {
+            secs
+        } else {
+            secs.min(60)
+        };
         return Some(s);
     }
     pool_unlock.map(|d| d.as_secs().saturating_add(1).max(1))

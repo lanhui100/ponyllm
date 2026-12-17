@@ -114,3 +114,43 @@ fn test_node_latency_metrics_dynamic_update_and_speed_scoring() {
     assert_eq!(targets[0].provider_name, "fast_node");
     assert_eq!(targets[1].provider_name, "slow_node");
 }
+
+#[test]
+fn test_speed_strategy_tie_band_and_cold_node_probing_via_app_state() {
+    use std::sync::Arc;
+
+    let mut cfg = GatewayConfig::default();
+    let mut p1 = ProviderConfig::default();
+    p1.base_url = "https://p1.example/v1".into();
+    p1.default_model = "demo-model".into();
+    p1.models = vec!["demo-model".into()];
+    let mut p2 = ProviderConfig::default();
+    p2.base_url = "https://p2.example/v1".into();
+    p2.default_model = "demo-model".into();
+    p2.models = vec!["demo-model".into()];
+    cfg.providers = HashMap::from([("p1".to_string(), p1), ("p2".to_string(), p2)]);
+
+    let state = AppState::new(cfg);
+    let pool1 = Arc::new(KeyPool::new("p1", RoutingStrategy::RoundRobin));
+    pool1.add_key(ApiKeyEntry::new("k1", "sk-1", 1, 1));
+    let pool2 = Arc::new(KeyPool::new("p2", RoutingStrategy::RoundRobin));
+    pool2.add_key(ApiKeyEntry::new("k2", "sk-2", 1, 1));
+    state.register_pool("p1", pool1);
+    state.register_pool("p2", pool2);
+
+    // Measure p1 as fast; leave p2 unmeasured (cold).
+    state.get_or_create_node_metrics("p1").update(Some(100.0), Some(100.0), false);
+
+    let parsed = ParsedRequestModel::parse("demo-model");
+    // First 4 non-pinned requests pick measured p1; 5th probes unmeasured p2.
+    for i in 1..=5 {
+        let targets = state
+            .resolve_routed_targets(&parsed, Some(GatewayRoutingStrategy::Speed))
+            .unwrap();
+        if i < 5 {
+            assert_eq!(targets[0].provider_name, "p1", "req {i} should pick measured p1");
+        } else {
+            assert_eq!(targets[0].provider_name, "p2", "req 5 should probe cold p2");
+        }
+    }
+}

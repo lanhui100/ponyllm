@@ -270,6 +270,7 @@ pub struct AppState {
     pub flight_recorder: Arc<FlightRecorder>,
     pub metrics: Arc<MetricsCollector>,
     pub hot_cache: Arc<HotCacheTracker>,
+    pub speed_probe: Arc<ponyllm_core::pool::SpeedProbeTracker>,
     /// Single-append observability bus: the only write path for telemetry.
     pub event_bus: Arc<EventBus>,
     pub metrics_proj: Arc<MetricsProjection>,
@@ -714,6 +715,7 @@ impl AppState {
             flight_recorder,
             metrics,
             hot_cache,
+            speed_probe: Arc::new(ponyllm_core::pool::SpeedProbeTracker::new()),
             event_bus: bus,
             metrics_proj,
             stream_proj,
@@ -3240,15 +3242,33 @@ impl AppState {
                 keyed.into_iter().map(|(_, c)| c).collect()
             }
             GatewayRoutingStrategy::Speed => {
-                let mut keyed: Vec<(f64, RoutedTarget)> = candidates
-                    .into_iter()
+                let max_prio = candidates.iter().map(|c| c.priority.unwrap_or(0)).max().unwrap_or(0);
+                let mut pset: Vec<&str> = candidates.iter().map(|c| c.provider_name.as_str()).collect();
+                pset.sort_unstable();
+                pset.dedup();
+                let route_key = pset.join("|");
+                let specs: Vec<ponyllm_core::pool::SpeedCandidate> = candidates
+                    .iter()
                     .map(|c| {
                         let metrics = self.get_or_create_node_metrics(&c.provider_name);
-                        (SpeedScorer::estimate_total_latency_ms(&metrics, 512), c)
+                        let snap = metrics.flow_snapshot();
+                        let measured = snap.total_requests > snap.error_count || snap.stream_count > 0;
+                        let healthy = !self.is_model_cooling_down(&c.provider_name, &c.physical_model)
+                            && self.get_pool(&c.provider_name).map(|p| p.active_key_count() > 0).unwrap_or(true);
+                        ponyllm_core::pool::SpeedCandidate {
+                            est_latency_ms: SpeedScorer::estimate_total_latency_ms(&metrics, 512),
+                            measured,
+                            healthy,
+                            probe_eligible: !is_auto && c.priority.unwrap_or(0) == max_prio,
+                        }
                     })
                     .collect();
-                keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
-                keyed.into_iter().map(|(_, c)| c).collect()
+                let affinity_pinned = cached_provider.is_some_and(|p| {
+                    candidates.iter().zip(&specs).any(|(c, s)| c.provider_name == p && s.healthy)
+                });
+                let order = self.speed_probe.order_indices(&route_key, &specs, affinity_pinned);
+                let mut slots: Vec<Option<RoutedTarget>> = candidates.into_iter().map(Some).collect();
+                order.into_iter().filter_map(|i| slots.get_mut(i).and_then(Option::take)).collect()
             }
             GatewayRoutingStrategy::Balanced => {
                 let mut keyed: Vec<(f64, RoutedTarget)> = candidates
