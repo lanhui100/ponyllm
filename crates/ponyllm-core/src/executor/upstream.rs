@@ -132,6 +132,14 @@ pub struct UpstreamExecutor {
     /// get the session headers. Defaults to off so non-zen upstreams keep
     /// byte-identical wire headers to before.
     opencode_zen: bool,
+    /// gemini-app2api scope gate (see [`is_gemini_app2api_target`]): only
+    /// app2api targets receive the `x-session-id` identity header. Defaults
+    /// to off so every other upstream keeps byte-identical wire headers.
+    gemini_app2api: bool,
+    /// Explicit downstream app2api session id (validated by
+    /// [`resolve_app2api_downstream_session`]). `None` means the caller sent
+    /// no usable header, so `build_headers` derives a stable id from the body.
+    downstream_session: Option<String>,
     systemone: bool,
     /// Gemini Developer API scope: static key sent as `x-goog-api-key`
     /// (instead of Bearer + `x-api-key`). Routes set this from the resolved
@@ -1044,6 +1052,89 @@ pub fn is_opencode_zen_target(provider_name: &str, target_url: &str) -> bool {
     !url.contains("/go/")
 }
 
+/// Whether this routed target is the gemini-app2api upstream, which uses the
+/// `x-session-id` request header for account-pool affinity and continuation
+/// cache partitioning. Either signal matches: an `app2api` provider name or
+/// an `app2api` URL segment (covers forward proxies). Scoped tightly so every
+/// other upstream keeps its historical wire headers.
+pub fn is_gemini_app2api_target(provider_name: &str, target_url: &str) -> bool {
+    provider_name.to_ascii_lowercase().contains("app2api")
+        || target_url.to_ascii_lowercase().contains("app2api")
+}
+
+/// app2api session id shape: 1..=128 bytes of ASCII alnum / `_` / `-`.
+/// Anything else (blank, over-long, punctuation, non-ASCII) is dropped so the
+/// gateway never forwards a header the upstream would reject or log verbatim.
+fn is_valid_app2api_session_format(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 128
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Resolve the downstream-supplied app2api session id: first header in
+/// [`SESSION_HEADER_PRIORITY`] whose trimmed value matches the app2api
+/// session shape. `None` when the client sent no usable session header —
+/// the caller then derives one from the body instead of minting a random id
+/// (a random id would repartition the upstream cache every request).
+pub fn resolve_app2api_downstream_session(downstream: &HeaderMap) -> Option<String> {
+    for name in SESSION_HEADER_PRIORITY {
+        if let Some(value) = downstream.get(*name) {
+            let Ok(raw) = value.to_str() else { continue };
+            let trimmed = raw.trim();
+            if is_valid_app2api_session_format(trimmed) {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Derive a **stable** app2api session id from the request body when the
+/// downstream client sent no session header: anchor on the first `user`
+/// message's text, so every request of the same conversation maps to the
+/// same id (upstream account affinity + continuation cache hit) while a
+/// different conversation maps elsewhere.
+///
+/// `content` may be a plain string or a block array (only `text` /
+/// `input_text` blocks contribute). The result is `pl-` + the first 32 hex
+/// chars of SHA-256(content) — 35 chars, matching the app2api session shape.
+pub fn derive_app2api_session_id(body: &serde_json::Value) -> Option<String> {
+    let messages = body.get("messages")?.as_array()?;
+    let content = messages
+        .iter()
+        .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("user"))?
+        .get("content")?;
+    let text = match content {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Array(blocks) => {
+            let mut joined = String::new();
+            for block in blocks {
+                let kind = block.get("type").and_then(|t| t.as_str());
+                if kind == Some("text") || kind == Some("input_text") {
+                    if let Some(t) = block.get("text").and_then(|t| t.as_str()) {
+                        joined.push_str(t);
+                    }
+                }
+            }
+            joined
+        }
+        _ => return None,
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let digest = ring::digest::digest(&ring::digest::SHA256, trimmed.as_bytes());
+    let hex: String = digest
+        .as_ref()
+        .iter()
+        .take(16)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Some(format!("pl-{}", hex))
+}
+
 /// Whether this routed target hits the zen free tier, whose Console gate
 /// rejects non-stream upstream bodies outright (`FreeTierError` even with
 /// the tool gate satisfied — verified 2026-09-19). Routes must force an
@@ -1484,6 +1575,8 @@ impl UpstreamExecutor {
             session_id: new_upstream_session_id(),
             client_label: "ponyllm".to_string(),
             opencode_zen: false,
+            gemini_app2api: false,
+            downstream_session: None,
             systemone: false,
             gemini: false,
             rate_limits: None,
@@ -1539,6 +1632,16 @@ impl UpstreamExecutor {
         self
     }
 
+    /// Opt into the gemini-app2api `x-session-id` treatment for this
+    /// executor. Routes compute the flag with [`is_gemini_app2api_target`]
+    /// from the resolved provider + target URL; everything else stays
+    /// untouched. Only app2api uses this header for account affinity and
+    /// continuation cache partitioning.
+    pub fn with_gemini_app2api(mut self, enabled: bool) -> Self {
+        self.gemini_app2api = enabled;
+        self
+    }
+
     pub fn with_systemone(mut self, enabled: bool) -> Self {
         self.systemone = enabled;
         self
@@ -1567,6 +1670,7 @@ impl UpstreamExecutor {
     pub fn with_downstream_headers(mut self, downstream: &HeaderMap) -> Self {
         self.session_id = resolve_upstream_session(downstream);
         self.client_label = resolve_upstream_client(downstream);
+        self.downstream_session = resolve_app2api_downstream_session(downstream);
         self
     }
 
@@ -2188,6 +2292,25 @@ impl UpstreamExecutor {
             let ua_str = "opencode/1.18.35 (Linux; x64)";
             let ua_val = HeaderValue::from_static(ua_str);
             headers.insert(USER_AGENT, ua_val);
+        }
+
+        // gemini-app2api routing gate: `x-session-id` carries the conversation
+        // identity that pins one Google account (pool affinity) and partitions
+        // the upstream continuation cache. An explicit downstream header wins;
+        // otherwise derive a stable id from the body. `self.session_id` is
+        // never forwarded here — it may be a randomly generated `ses_...`,
+        // and a per-request random id would repartition the cache every turn.
+        if self.gemini_app2api && !self.opencode_zen {
+            let sess = self
+                .downstream_session
+                .clone()
+                .or_else(|| body.and_then(derive_app2api_session_id));
+            if let Some(s) = sess {
+                let val = HeaderValue::from_str(&s).map_err(|e| {
+                    CoreError::Internal(format!("Invalid app2api session id: {}", e))
+                })?;
+                headers.insert("x-session-id", val);
+            }
         }
 
         Ok(headers)

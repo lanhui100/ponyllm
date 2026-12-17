@@ -22,7 +22,9 @@ use axum::Json;
 use base64::Engine;
 use parking_lot::Mutex;
 use ponyllm_core::error::CoreError;
-use ponyllm_core::executor::{is_opencode_zen_target, EventSinkCtx, UpstreamExecutor};
+use ponyllm_core::executor::{
+    is_gemini_app2api_target, is_opencode_zen_target, EventSinkCtx, UpstreamExecutor,
+};
 use ponyllm_core::pool::UpstreamProtocol;
 use ponyllm_core::telemetry::{EventCtx, GatewayEvent, StageTimings};
 use ponyllm_protocol::openai::images::ImageEditRequest;
@@ -417,6 +419,7 @@ async fn run_images_request(
         let executor = UpstreamExecutor::with_client(pool.clone(), http_client, max_retries)
             .with_downstream_headers(&headers)
             .with_opencode_zen(is_opencode_zen_target(&provider_name, &target_url))
+            .with_gemini_app2api(is_gemini_app2api_target(&provider_name, &target_url))
             .with_rate_limits(rate_limits)
             .with_ttfb_timeout(ttfb_timeout)
             .with_egress(egress_pool, egress_clients)

@@ -10,7 +10,9 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use ponyllm_core::error::{CoreError, GatewayErrorKind};
-use ponyllm_core::executor::{is_opencode_zen_target, EventSinkCtx, UpstreamExecutor};
+use ponyllm_core::executor::{
+    is_gemini_app2api_target, is_opencode_zen_target, EventSinkCtx, UpstreamExecutor,
+};
 use ponyllm_core::pool::UpstreamProtocol;
 use ponyllm_core::telemetry::{EventCtx, GatewayEvent, StageTimings};
 
@@ -131,6 +133,7 @@ pub async fn handle_systemone(
         };
         let executor = UpstreamExecutor::with_client(pool.clone(), client, max_retries)
             .with_opencode_zen(is_opencode_zen_target(&provider, &target_url))
+            .with_gemini_app2api(is_gemini_app2api_target(&provider, &target_url))
             .with_systemone(true)
             .with_ttfb_timeout(ttfb_timeout)
             .with_event_sink(sink_ctx.clone(), state.event_sink(sink_ctx));
