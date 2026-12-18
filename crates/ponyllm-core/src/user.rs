@@ -54,13 +54,143 @@ pub struct UserEntry {
 /// unknown value fails fast. Default is `User` (zero migration for legacy
 /// entries that predate the field).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum UserRole {
     /// Regular user: self-service over own data and tokens only.
     #[default]
     User,
-    /// Administrator: global user/token governance.
+    /// Read-only auditor: admin reads, telemetry, quota, and user listing.
+    Auditor,
+    /// Operator: admin reads/writes, telemetry, quota, and user listing (no role/user writes).
+    Operator,
+    /// Administrator (legacy wire alias for `super_admin`): full governance.
     Admin,
+    /// Super administrator: full governance including role and user management.
+    SuperAdmin,
+}
+
+impl UserRole {
+    /// Canonical lowercase/snake_case wire representation.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            UserRole::User => "user",
+            UserRole::Auditor => "auditor",
+            UserRole::Operator => "operator",
+            UserRole::Admin => "admin",
+            UserRole::SuperAdmin => "super_admin",
+        }
+    }
+
+    /// Parse wire role name (case-insensitive, trimmed).
+    pub fn parse_wire(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "user" => Some(UserRole::User),
+            "auditor" => Some(UserRole::Auditor),
+            "operator" => Some(UserRole::Operator),
+            "admin" => Some(UserRole::Admin),
+            "super_admin" => Some(UserRole::SuperAdmin),
+            _ => None,
+        }
+    }
+
+    /// True for full-privilege administrators (`admin` or `super_admin`).
+    pub fn is_privileged_admin(&self) -> bool {
+        matches!(self, UserRole::Admin | UserRole::SuperAdmin)
+    }
+
+    /// Numeric rank for downgrade detection.
+    pub fn rank(&self) -> u8 {
+        match self {
+            UserRole::User => 0,
+            UserRole::Auditor => 1,
+            UserRole::Operator => 2,
+            UserRole::Admin | UserRole::SuperAdmin => 3,
+        }
+    }
+}
+
+/// Unified RBAC permission model across human roles and machine scopes.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum Permission {
+    UserSelf,
+    Inference,
+    QuotaRead,
+    TeleSummaryRead,
+    TeleFullRead,
+    AdminRead,
+    AdminWrite,
+    UserAdminRead,
+    UserAdminWrite,
+    RoleManage,
+}
+
+impl Permission {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Permission::UserSelf => "user_self",
+            Permission::Inference => "inference",
+            Permission::QuotaRead => "quota_read",
+            Permission::TeleSummaryRead => "tele_summary_read",
+            Permission::TeleFullRead => "tele_full_read",
+            Permission::AdminRead => "admin_read",
+            Permission::AdminWrite => "admin_write",
+            Permission::UserAdminRead => "user_admin_read",
+            Permission::UserAdminWrite => "user_admin_write",
+            Permission::RoleManage => "role_manage",
+        }
+    }
+}
+
+const USER_PERMS: &[Permission] = &[
+    Permission::UserSelf,
+    Permission::Inference,
+    Permission::QuotaRead,
+];
+const AUDITOR_PERMS: &[Permission] = &[
+    Permission::UserSelf,
+    Permission::QuotaRead,
+    Permission::TeleSummaryRead,
+    Permission::TeleFullRead,
+    Permission::AdminRead,
+    Permission::UserAdminRead,
+];
+const OPERATOR_PERMS: &[Permission] = &[
+    Permission::UserSelf,
+    Permission::Inference,
+    Permission::QuotaRead,
+    Permission::TeleSummaryRead,
+    Permission::TeleFullRead,
+    Permission::AdminRead,
+    Permission::AdminWrite,
+    Permission::UserAdminRead,
+];
+const ADMIN_PERMS: &[Permission] = &[
+    Permission::UserSelf,
+    Permission::Inference,
+    Permission::QuotaRead,
+    Permission::TeleSummaryRead,
+    Permission::TeleFullRead,
+    Permission::AdminRead,
+    Permission::AdminWrite,
+    Permission::UserAdminRead,
+    Permission::UserAdminWrite,
+    Permission::RoleManage,
+];
+
+/// Static permission slice granted to a human [`UserRole`].
+pub fn role_permissions(role: UserRole) -> &'static [Permission] {
+    match role {
+        UserRole::User => USER_PERMS,
+        UserRole::Auditor => AUDITOR_PERMS,
+        UserRole::Operator => OPERATOR_PERMS,
+        UserRole::Admin | UserRole::SuperAdmin => ADMIN_PERMS,
+    }
+}
+
+/// Whether `role` grants `permission`.
+pub fn role_has_permission(role: UserRole, perm: Permission) -> bool {
+    role_permissions(role).contains(&perm)
 }
 
 fn is_default_user_role(role: &UserRole) -> bool {

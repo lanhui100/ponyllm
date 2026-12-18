@@ -168,6 +168,41 @@ fn query_has_full(query: Option<&str>) -> bool {
 /// - `inference` (= agent): inference + quota + telemetry summaries.
 /// - `readonly` (= viewer): admin reads + quota + telemetry summaries.
 /// -rotate / full frames / writes are admin-only.
+/// Map a gateway [`Resource`] to the unified RBAC [`ponyllm_core::Permission`].
+/// `UserAdmin` is method-sensitive and checked explicitly in middleware.
+pub fn resource_permission(resource: Resource) -> Option<ponyllm_core::Permission> {
+    use ponyllm_core::Permission;
+    match resource {
+        Resource::Exempt | Resource::UserAdmin => None,
+        Resource::UserSelf => Some(Permission::UserSelf),
+        Resource::Inference => Some(Permission::Inference),
+        Resource::Quota => Some(Permission::QuotaRead),
+        Resource::TeleSummary => Some(Permission::TeleSummaryRead),
+        Resource::TeleFull => Some(Permission::TeleFullRead),
+        Resource::AdminRead => Some(Permission::AdminRead),
+        Resource::AdminWrite => Some(Permission::AdminWrite),
+    }
+}
+
+/// Whether a human [`ponyllm_core::UserRole`] is authorized for `resource` via the JWT bridge.
+pub fn jwt_role_allows_resource(role: ponyllm_core::UserRole, resource: Resource) -> bool {
+    match resource_permission(resource) {
+        None => role.is_privileged_admin(),
+        Some(perm) => ponyllm_core::role_has_permission(role, perm),
+    }
+}
+
+/// Map a human [`ponyllm_core::UserRole`] to the equivalent [`KeyScope`] for downstream handlers.
+pub fn jwt_role_to_key_scope(role: ponyllm_core::UserRole) -> KeyScope {
+    match role {
+        ponyllm_core::UserRole::Admin
+        | ponyllm_core::UserRole::SuperAdmin
+        | ponyllm_core::UserRole::Operator => KeyScope::Admin,
+        ponyllm_core::UserRole::Auditor => KeyScope::Readonly,
+        ponyllm_core::UserRole::User => KeyScope::Inference,
+    }
+}
+
 pub fn scope_allows(scope: KeyScope, resource: Resource) -> bool {
     match scope {
         KeyScope::Admin => true,
@@ -238,11 +273,7 @@ pub fn verify_user_jwt(
     if user.token_version != claims.tv {
         return Err(JwtRejection::UserInvalid);
     }
-    let live_role = match user.role {
-        ponyllm_core::UserRole::Admin => "admin",
-        ponyllm_core::UserRole::User => "user",
-    };
-    if claims.role != live_role {
+    if claims.role != user.role.as_str() {
         return Err(JwtRejection::UserInvalid);
     }
     Ok(claims)

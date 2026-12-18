@@ -12,13 +12,16 @@
 import { useSessionStore } from '../stores/session';
 import { bearerValue } from './alova';
 
+export type UserRoleWire = 'super_admin' | 'admin' | 'operator' | 'auditor' | 'user';
+
 export interface UserProfile {
   id: string;
   username: string;
-  role: 'admin' | 'user';
+  role: UserRoleWire;
   name: string;
   enabled: boolean;
   must_change_password?: boolean;
+  permissions?: string[];
 }
 
 export interface LoginResponse {
@@ -67,7 +70,7 @@ export interface AdminUserView {
 export interface CreateAdminUserRequest {
   username: string;
   password: string;
-  role?: 'admin' | 'user';
+  role?: UserRoleWire;
   name?: string;
   enabled?: boolean;
   allowed_models?: string[];
@@ -77,7 +80,7 @@ export interface CreateAdminUserRequest {
 export interface UpdateAdminUserRequest {
   name?: string;
   enabled?: boolean;
-  role?: 'admin' | 'user';
+  role?: UserRoleWire;
   allowed_models?: string[];
   max_tokens?: number;
 }

@@ -205,11 +205,22 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
         {
             return crate::auth::password_change_required();
         }
-        // Role gating (independent of the gateway-key scope matrix):
-        // `/api/user/admin/**` requires claims.role == "admin".
+        // Phase 2 RBAC gating on `/api/user/admin/**`:
+        // GET/HEAD requires `UserAdminRead`; writes require `UserAdminWrite`.
+        let parsed_role = ponyllm_core::UserRole::parse_wire(&claims.role)
+            .unwrap_or(ponyllm_core::UserRole::User);
         let is_admin_route = path.starts_with("/api/user/admin/") || path == "/api/user/admin";
-        if is_admin_route && claims.role != "admin" {
-            return crate::auth::forbidden("user-admin");
+        if is_admin_route {
+            let is_safe = req.method().as_str().eq_ignore_ascii_case("GET")
+                || req.method().as_str().eq_ignore_ascii_case("HEAD");
+            let needed = if is_safe {
+                ponyllm_core::Permission::UserAdminRead
+            } else {
+                ponyllm_core::Permission::UserAdminWrite
+            };
+            if !ponyllm_core::role_has_permission(parsed_role, needed) {
+                return crate::auth::forbidden("user-admin");
+            }
         }
         let mut req = req;
         if let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) {
@@ -217,7 +228,7 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                 .insert(axum::http::HeaderName::from_static("x-user-id"), val);
         }
         req.extensions_mut().insert(crate::auth::CallerIdentity {
-            scope: ponyllm_config::KeyScope::Admin,
+            scope: crate::auth::jwt_role_to_key_scope(parsed_role),
             key_id: None,
             user_id: Some(claims.sub.clone()),
         });
@@ -427,14 +438,16 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                     {
                         return crate::auth::password_change_required();
                     }
-                    if claims.role == "admin" {
+                    let parsed_role = ponyllm_core::UserRole::parse_wire(&claims.role)
+                        .unwrap_or(ponyllm_core::UserRole::User);
+                    if crate::auth::jwt_role_allows_resource(parsed_role, resource) {
                         let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) else {
                             return crate::auth::unauthorized("invalid subject");
                         };
                         req.headers_mut()
                             .insert(axum::http::HeaderName::from_static("x-user-id"), val);
                         req.extensions_mut().insert(crate::auth::CallerIdentity {
-                            scope: ponyllm_config::KeyScope::Admin,
+                            scope: crate::auth::jwt_role_to_key_scope(parsed_role),
                             key_id: None,
                             user_id: Some(claims.sub.clone()),
                         });
@@ -533,14 +546,16 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                 {
                     return crate::auth::password_change_required();
                 }
-                if claims.role == "admin" {
+                let parsed_role = ponyllm_core::UserRole::parse_wire(&claims.role)
+                    .unwrap_or(ponyllm_core::UserRole::User);
+                if crate::auth::jwt_role_allows_resource(parsed_role, resource) {
                     let mut req = req;
                     if let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) {
                         req.headers_mut()
                             .insert(axum::http::HeaderName::from_static("x-user-id"), val);
                     }
                     req.extensions_mut().insert(crate::auth::CallerIdentity {
-                        scope: ponyllm_config::KeyScope::Admin,
+                        scope: crate::auth::jwt_role_to_key_scope(parsed_role),
                         key_id: None,
                         user_id: Some(claims.sub.clone()),
                     });

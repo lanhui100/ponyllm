@@ -39,10 +39,7 @@ fn mint_jwt(u: &UserEntry, role_override: Option<&str>) -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    let role = role_override.unwrap_or(match u.role {
-        UserRole::Admin => "admin",
-        UserRole::User => "user",
-    });
+    let role = role_override.unwrap_or(u.role.as_str());
     sign(
         &Claims {
             sub: u.id.clone(),

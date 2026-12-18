@@ -24,4 +24,4 @@ pub use jwt::{Claims, JwtError};
 pub use pool::*;
 pub use telemetry::*;
 pub use token_quota::{TokenQuotaError, TokenQuotaTracker};
-pub use user::{UserCheckError, UserEntry, UserQuotaTracker, UserRole};
+pub use user::{role_has_permission, role_permissions, Permission, UserCheckError, UserEntry, UserQuotaTracker, UserRole};

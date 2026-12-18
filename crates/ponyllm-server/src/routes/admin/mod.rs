@@ -467,7 +467,7 @@ fn probe_target_blocked(label: &str, url: &str) -> Option<axum::response::Respon
 ///
 /// Failures only warn — see [`crate::admin_audit::append_admin_audit`] — because
 /// the write it describes is committed by the time this runs.
-fn write_admin_audit(
+pub(crate) fn write_admin_audit(
     state: &AppState,
     headers: &HeaderMap,
     action: &str,

@@ -111,13 +111,42 @@ pub struct PublicUser {
     pub name: String,
     pub enabled: bool,
     pub must_change_password: bool,
+    pub permissions: Vec<&'static str>,
 }
 
 fn role_str(role: &UserRole) -> &'static str {
-    match role {
-        UserRole::Admin => "admin",
-        UserRole::User => "user",
+    role.as_str()
+}
+
+fn role_perm_names(role: UserRole) -> Vec<&'static str> {
+    ponyllm_core::role_permissions(role)
+        .iter()
+        .map(|p| p.as_str())
+        .collect()
+}
+
+fn audit_user_admin(
+    state: &AppState,
+    headers: &HeaderMap,
+    actor_uid: &str,
+    action: &str,
+    target: &str,
+    ver_before: u64,
+    ver_after: u64,
+    detail: serde_json::Value,
+) {
+    let mut h = headers.clone();
+    if let Ok(val) = axum::http::HeaderValue::from_str(actor_uid) {
+        h.insert(axum::http::HeaderName::from_static("x-admin-actor"), val);
     }
+    crate::routes::admin::write_admin_audit(state, &h, action, target, ver_before, ver_after, detail);
+}
+
+fn count_enabled_privileged_admins(users: &[UserEntry]) -> usize {
+    users
+        .iter()
+        .filter(|u| u.enabled && u.role.is_privileged_admin())
+        .count()
 }
 
 /// POST /api/user/login — verify username+password, issue an HS256 JWT.
@@ -234,6 +263,7 @@ pub async fn handle_user_login(
                 name: user.name.clone(),
                 enabled: user.enabled,
                 must_change_password: user.must_change_password,
+                permissions: role_perm_names(user.role),
             },
         }),
     )
@@ -312,6 +342,7 @@ pub async fn handle_user_me(
             "used_tokens": used,
             "token_version": user.token_version,
             "must_change_password": user.must_change_password,
+            "permissions": role_perm_names(user.role),
         })),
     )
         .into_response()
@@ -849,11 +880,7 @@ pub struct ResetPasswordPayload {
 }
 
 fn parse_role(s: &str) -> Option<UserRole> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "admin" => Some(UserRole::Admin),
-        "user" => Some(UserRole::User),
-        _ => None,
-    }
+    UserRole::parse_wire(s)
 }
 
 fn public_user_json(u: &UserEntry, used_tokens: u64) -> serde_json::Value {
@@ -869,6 +896,7 @@ fn public_user_json(u: &UserEntry, used_tokens: u64) -> serde_json::Value {
         "created_at": u.created_at,
         "token_version": u.token_version,
         "must_change_password": u.must_change_password,
+        "permissions": role_perm_names(u.role),
         // password_hash is deliberately absent (never leaks)
     })
 }
@@ -893,9 +921,21 @@ pub async fn handle_admin_users_create(
         None => UserRole::User,
         Some(r) => match parse_role(r) {
             Some(r) => r,
-            None => return bad_request("role must be 'admin' or 'user'", "invalid_role"),
+            None => {
+                return bad_request(
+                    "role must be one of 'super_admin', 'admin', 'operator', 'auditor', 'user'",
+                    "invalid_role",
+                );
+            }
         },
     };
+    let actor_can_manage_roles = state
+        .user_tracker
+        .get_user(&admin_uid)
+        .is_some_and(|u| ponyllm_core::role_has_permission(u.role, ponyllm_core::Permission::RoleManage));
+    if !actor_can_manage_roles {
+        return crate::auth::forbidden("role-manage");
+    }
 
     let _lock = state.admin_write_lock.lock().await;
     let (mut file, store_version) = match load_store_config(&state).await {
@@ -944,11 +984,22 @@ pub async fn handle_admin_users_create(
         must_change_password: payload.must_change_password.unwrap_or(false),
     };
     file.gateway.users.push(user.clone());
+    let ver_before = file.config_version;
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
         Err(resp) => return resp,
     };
     crate::user_admin::mirror_user_upsert(&state, user.clone());
+    audit_user_admin(
+        &state,
+        &headers,
+        &admin_uid,
+        "user.create",
+        &id,
+        ver_before,
+        new_ver,
+        json!({"username": user.username, "role": role_str(&user.role), "enabled": user.enabled, "must_change_password": user.must_change_password}),
+    );
     tracing::info!(user_id = %id, by = %admin_uid, config_version = new_ver, "admin created user");
     (
         axum::http::StatusCode::CREATED,
@@ -985,16 +1036,30 @@ pub async fn handle_admin_users_update(
     Path(user_id): Path<String>,
     Json(payload): Json<AdminUpdateUserPayload>,
 ) -> impl IntoResponse {
-    let Some(_admin_uid) = authenticated_user_id(&headers) else {
+    let Some(admin_uid) = authenticated_user_id(&headers) else {
         return unauthorized_json();
     };
     let role = match payload.role.as_deref() {
         None => None,
         Some(r) => match parse_role(r) {
             Some(r) => Some(r),
-            None => return bad_request("role must be 'admin' or 'user'", "invalid_role"),
+            None => {
+                return bad_request(
+                    "role must be one of 'super_admin', 'admin', 'operator', 'auditor', 'user'",
+                    "invalid_role",
+                );
+            }
         },
     };
+    if role.is_some() {
+        let actor_can_manage_roles = state
+            .user_tracker
+            .get_user(&admin_uid)
+            .is_some_and(|u| ponyllm_core::role_has_permission(u.role, ponyllm_core::Permission::RoleManage));
+        if !actor_can_manage_roles {
+            return crate::auth::forbidden("role-manage");
+        }
+    }
     let _lock = state.admin_write_lock.lock().await;
     let (mut file, store_version) = match load_store_config(&state).await {
         Ok((f, v)) => (f, v),
@@ -1003,17 +1068,41 @@ pub async fn handle_admin_users_update(
     if let Err(resp) = check_if_match_optional(&headers, file.config_version) {
         return resp;
     }
-    let Some(slot) = file.gateway.users.iter_mut().find(|u| u.id == user_id) else {
+    let Some(idx) = file.gateway.users.iter().position(|u| u.id == user_id) else {
         return not_found("user not found", "user_not_found");
     };
+    let was_enabled_admin = file.gateway.users[idx].enabled
+        && file.gateway.users[idx].role.is_privileged_admin();
+    let old_role = file.gateway.users[idx].role;
+    let old_enabled = file.gateway.users[idx].enabled;
+    let next_enabled = payload.enabled.unwrap_or(old_enabled);
+    let next_role = role.unwrap_or(old_role);
+    if was_enabled_admin && (!next_enabled || !next_role.is_privileged_admin()) {
+        if count_enabled_privileged_admins(&file.gateway.users) <= 1 {
+            return (
+                axum::http::StatusCode::CONFLICT,
+                Json(json!({
+                    "error": {
+                        "message": "cannot disable or demote the last enabled administrator",
+                        "code": "last_admin_protected"
+                    }
+                })),
+            )
+                .into_response();
+        }
+    }
+    let slot = &mut file.gateway.users[idx];
     if payload.name.is_some() {
         slot.name = payload.name.unwrap_or_default();
     }
     if let Some(enabled) = payload.enabled {
         slot.enabled = enabled;
     }
-    if let Some(role) = role {
-        slot.role = role;
+    if let Some(new_role) = role {
+        slot.role = new_role;
+    }
+    if (old_enabled && !next_enabled) || next_role.rank() < old_role.rank() {
+        slot.token_version = slot.token_version.saturating_add(1);
     }
     if payload.allowed_models.is_some() {
         slot.allowed_models = payload.allowed_models;
@@ -1022,12 +1111,23 @@ pub async fn handle_admin_users_update(
         slot.max_tokens = payload.max_tokens;
     }
     let updated = slot.clone();
+    let ver_before = file.config_version;
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
         Err(resp) => return resp,
     };
     crate::user_admin::mirror_user_upsert(&state, updated.clone());
-    tracing::info!(user_id = %user_id, config_version = new_ver, "admin updated user");
+    audit_user_admin(
+        &state,
+        &headers,
+        &admin_uid,
+        "user.update",
+        &user_id,
+        ver_before,
+        new_ver,
+        json!({"old_role": role_str(&old_role), "new_role": role_str(&updated.role), "old_enabled": old_enabled, "new_enabled": updated.enabled, "token_version": updated.token_version}),
+    );
+    tracing::info!(user_id = %user_id, by = %admin_uid, config_version = new_ver, "admin updated user");
     (
         axum::http::StatusCode::OK,
         Json(public_user_json(
@@ -1044,7 +1144,7 @@ pub async fn handle_admin_users_delete(
     headers: HeaderMap,
     Path(user_id): Path<String>,
 ) -> impl IntoResponse {
-    let Some(_admin_uid) = authenticated_user_id(&headers) else {
+    let Some(admin_uid) = authenticated_user_id(&headers) else {
         return unauthorized_json();
     };
     let _lock = state.admin_write_lock.lock().await;
@@ -1055,18 +1155,46 @@ pub async fn handle_admin_users_delete(
     if let Err(resp) = check_if_match_optional(&headers, file.config_version) {
         return resp;
     }
-    let Some((_removed, cascade_key_ids)) =
+    if let Some(target) = file.gateway.users.iter().find(|u| u.id == user_id) {
+        if target.enabled
+            && target.role.is_privileged_admin()
+            && count_enabled_privileged_admins(&file.gateway.users) <= 1
+        {
+            return (
+                axum::http::StatusCode::CONFLICT,
+                Json(json!({
+                    "error": {
+                        "message": "cannot delete the last enabled administrator",
+                        "code": "last_admin_protected"
+                    }
+                })),
+            )
+                .into_response();
+        }
+    }
+    let Some((removed, cascade_key_ids)) =
         crate::user_admin::cascade_delete_user_from_config(&mut file, &user_id)
     else {
         return not_found("user not found", "user_not_found");
     };
 
+    let ver_before = file.config_version;
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
         Err(resp) => return resp,
     };
     crate::user_admin::mirror_user_delete(&state, &user_id, &cascade_key_ids);
-    tracing::info!(user_id = %user_id, cascade_keys = ?cascade_key_ids, config_version = new_ver, "admin deleted user and cascaded keys");
+    audit_user_admin(
+        &state,
+        &headers,
+        &admin_uid,
+        "user.delete",
+        &user_id,
+        ver_before,
+        new_ver,
+        json!({"username": removed.username, "role": role_str(&removed.role), "cascade_keys": cascade_key_ids}),
+    );
+    tracing::info!(user_id = %user_id, by = %admin_uid, cascade_keys = ?cascade_key_ids, config_version = new_ver, "admin deleted user and cascaded keys");
     (
         axum::http::StatusCode::OK,
         Json(json!({ "ok": true, "config_version": new_ver })),
@@ -1081,7 +1209,7 @@ pub async fn handle_admin_users_reset_password(
     Path(user_id): Path<String>,
     Json(payload): Json<ResetPasswordPayload>,
 ) -> impl IntoResponse {
-    let Some(_admin_uid) = authenticated_user_id(&headers) else {
+    let Some(admin_uid) = authenticated_user_id(&headers) else {
         return unauthorized_json();
     };
     if payload.new_password.is_empty() {
@@ -1108,12 +1236,23 @@ pub async fn handle_admin_users_reset_password(
     slot.token_version = slot.token_version.saturating_add(1);
     slot.must_change_password = true;
     let updated = slot.clone();
+    let ver_before = file.config_version;
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
         Err(resp) => return resp,
     };
     crate::user_admin::mirror_user_upsert(&state, updated);
-    tracing::info!(user_id = %user_id, config_version = new_ver, "admin reset user password");
+    audit_user_admin(
+        &state,
+        &headers,
+        &admin_uid,
+        "user.reset_password",
+        &user_id,
+        ver_before,
+        new_ver,
+        json!({"must_change_password": true}),
+    );
+    tracing::info!(user_id = %user_id, by = %admin_uid, config_version = new_ver, "admin reset user password");
     (
         axum::http::StatusCode::OK,
         Json(json!({ "ok": true, "config_version": new_ver })),
@@ -1127,7 +1266,7 @@ pub async fn handle_admin_users_reset_usage(
     headers: HeaderMap,
     Path(user_id): Path<String>,
 ) -> impl IntoResponse {
-    let Some(_admin_uid) = authenticated_user_id(&headers) else {
+    let Some(admin_uid) = authenticated_user_id(&headers) else {
         return unauthorized_json();
     };
     let _lock = state.admin_write_lock.lock().await;
@@ -1141,12 +1280,23 @@ pub async fn handle_admin_users_reset_usage(
     if !file.gateway.users.iter().any(|u| u.id == user_id) {
         return not_found("user not found", "user_not_found");
     }
+    let ver_before = file.config_version;
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
         Err(resp) => return resp,
     };
     let ok = crate::user_admin::reset_user_usage(&state, &user_id);
-    tracing::info!(user_id = %user_id, reset = ok, config_version = new_ver, "admin reset user usage");
+    audit_user_admin(
+        &state,
+        &headers,
+        &admin_uid,
+        "user.reset_usage",
+        &user_id,
+        ver_before,
+        new_ver,
+        json!({"reset": ok}),
+    );
+    tracing::info!(user_id = %user_id, by = %admin_uid, reset = ok, config_version = new_ver, "admin reset user usage");
     (
         axum::http::StatusCode::OK,
         Json(json!({ "ok": ok, "config_version": new_ver })),
@@ -1251,7 +1401,7 @@ pub async fn bootstrap_initial_admin_if_needed(
     }
     let _lock = state.admin_write_lock.lock().await;
     let (mut file, store_version) = load_store_config(state).await.ok()?;
-    if file.gateway.users.iter().any(|u| u.role == UserRole::Admin) {
+    if file.gateway.users.iter().any(|u| u.role.is_privileged_admin()) {
         return None;
     }
     let username = std::env::var("PONYLLM_BOOTSTRAP_ADMIN_USERNAME")
