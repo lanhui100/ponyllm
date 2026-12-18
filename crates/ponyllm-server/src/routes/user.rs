@@ -430,6 +430,10 @@ pub async fn handle_user_change_password(
                     axum::http::header::SET_COOKIE,
                     build_user_jwt_cookie(&token, JWT_TTL_SECS),
                 );
+                res.headers_mut().insert(
+                    axum::http::header::CACHE_CONTROL,
+                    axum::http::HeaderValue::from_static("no-store"),
+                );
                 return res;
             }
         }
@@ -1270,11 +1274,10 @@ pub async fn bootstrap_initial_admin_if_needed(
     {
         Some(pw) => {
             if let Err(reason) = ponyllm_core::password::validate_password_strength(&pw) {
-                tracing::error!(reason = %reason, "PONYLLM_BOOTSTRAP_ADMIN_PASSWORD rejected; generating CSPRNG password instead");
-                ponyllm_core::password::generate_bootstrap_password()
-            } else {
-                pw
+                tracing::error!(reason = %reason, "PONYLLM_BOOTSTRAP_ADMIN_PASSWORD does not meet strength policy; refusing bootstrap (fail-closed)");
+                return None;
             }
+            pw
         }
         None => ponyllm_core::password::generate_bootstrap_password(),
     };

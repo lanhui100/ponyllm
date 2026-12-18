@@ -107,12 +107,22 @@ fn decode_b64(input: &str) -> Option<Vec<u8>> {
 
 /// Minimum length for human passwords (Phase 1 security baseline).
 pub const MIN_PASSWORD_LEN: usize = 12;
+/// Maximum length for human passwords (bounds PBKDF2 CPU cost / DoS).
+pub const MAX_PASSWORD_LEN: usize = 128;
 
-/// Validate password strength: at least 12 characters and at least 3 character
-/// classes among uppercase ASCII, lowercase ASCII, digits, and symbols.
+/// Validate password strength: 12..=128 characters, no NUL byte, not
+/// whitespace-only, and at least 3 character classes among uppercase ASCII,
+/// lowercase ASCII, digits, and symbols.
 pub fn validate_password_strength(password: &str) -> Result<(), &'static str> {
-    if password.chars().count() < MIN_PASSWORD_LEN {
+    if password.contains('\0') || password.trim().is_empty() {
+        return Err("password contains invalid control characters or is blank");
+    }
+    let len = password.chars().count();
+    if len < MIN_PASSWORD_LEN {
         return Err("password must be at least 12 characters long");
+    }
+    if len > MAX_PASSWORD_LEN {
+        return Err("password must be at most 128 characters long");
     }
     let has_upper = password.chars().any(|c| c.is_ascii_uppercase());
     let has_lower = password.chars().any(|c| c.is_ascii_lowercase());

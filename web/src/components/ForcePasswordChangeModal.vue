@@ -52,7 +52,8 @@ async function submit(): Promise<void> {
     if (resp?.access_token) {
       session.loginWithJwt(resp.access_token, session.role, false);
     } else {
-      session.setMustChangePassword(false);
+      session.logout();
+      window.location.assign('/connect');
     }
     oldPassword.value = '';
     newPassword.value = '';

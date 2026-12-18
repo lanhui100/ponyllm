@@ -25,16 +25,16 @@ onMounted(async () => {
     </div>
 
     <!-- 顶层主内容区（保持相对定位以浮于背景光斑之上） -->
-    <div class="relative z-1 min-h-screen">
+    <div v-if="!(session.hasSession() && session.mustChangePassword)" class="relative z-1 min-h-screen">
       <router-view v-slot="{ Component, route }">
         <div :key="route.path" class="pony-route-enter">
           <component :is="Component" />
         </div>
       </router-view>
     </div>
+    <ForcePasswordChangeModal v-else />
 
     <!-- 全局毛玻璃通用 Toast（屏幕右下角）/ 二次确认通知组件（居中模态） -->
-    <ForcePasswordChangeModal v-if="session.hasSession() && session.mustChangePassword" />
     <UiToast />
   </div>
 </template>
