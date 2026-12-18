@@ -222,3 +222,15 @@ impl PluginRegistry {
         self.entries.read().is_empty()
     }
 }
+
+impl std::fmt::Debug for PluginRegistry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let map = self.entries.read();
+        let mut ids: Vec<&str> = map.keys().map(String::as_str).collect();
+        ids.sort_unstable();
+        f.debug_struct("PluginRegistry")
+            .field("count", &ids.len())
+            .field("plugins", &ids)
+            .finish()
+    }
+}

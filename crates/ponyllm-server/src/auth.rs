@@ -130,7 +130,7 @@ pub fn classify_resource(method: &str, path: &str, query: Option<&str>) -> Resou
                 // list; inference is 403 via the matrix). Without this exact
                 // branch the fallthrough below would misclassify it as
                 // AdminWrite and wrongly 403 readonly callers.
-                | "/api/admin/gateway-keys" | "/api/admin/users" => return Resource::AdminRead,
+                | "/api/admin/gateway-keys" | "/api/admin/users" | "/api/admin/plugins" => return Resource::AdminRead,
                 _ => {
                     if path.starts_with("/api/admin/providers/")
                         || (path.starts_with("/api/admin/users/") && !path.ends_with("/reset-usage"))

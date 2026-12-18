@@ -43,6 +43,7 @@ const HOT_RELOAD_MS: u64 = crate::state::FILE_CONFIG_POLL_MS;
 mod keys;
 mod models;
 mod oauth_and_upstream;
+mod plugins;
 mod providers;
 mod quota;
 mod routing_and_users;
@@ -53,6 +54,7 @@ mod tests;
 pub use keys::*;
 pub use models::*;
 pub use oauth_and_upstream::*;
+pub use plugins::*;
 pub use providers::*;
 pub use quota::*;
 pub use routing_and_users::*;
@@ -743,7 +745,7 @@ impl utoipa::Modify for SecurityAddon {
 }
 
 pub fn admin_routes() -> axum::Router<Arc<AppState>> {
-    use axum::routing::{get, post, put};
+    use axum::routing::{get, patch, post, put};
     axum::Router::new()
         .route("/api/admin/overview", get(handle_admin_overview))
         .route(
@@ -835,6 +837,18 @@ pub fn admin_routes() -> axum::Router<Arc<AppState>> {
         .route(
             "/api/admin/oauth/antigravity/authorize",
             post(handle_admin_authorize_antigravity),
+        )
+        .route(
+            "/api/admin/plugins",
+            get(handle_admin_list_plugins).post(handle_admin_register_plugin),
+        )
+        .route(
+            "/api/admin/plugins/{id}",
+            patch(handle_admin_toggle_plugin).delete(handle_admin_delete_plugin),
+        )
+        .route(
+            "/api/admin/plugins/{id}/health",
+            post(handle_admin_plugin_health),
         )
         .layer(axum::middleware::from_fn(
             |req, next: axum::middleware::Next| async move {
