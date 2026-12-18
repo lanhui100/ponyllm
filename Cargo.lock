@@ -1887,6 +1887,7 @@ dependencies = [
  "futures",
  "futures-util",
  "parking_lot",
+ "ponyllm-plugin-sdk",
  "ponyllm-protocol",
  "reqwest",
  "ring",
@@ -1898,6 +1899,34 @@ dependencies = [
  "tracing",
  "utoipa",
  "uuid",
+]
+
+[[package]]
+name = "ponyllm-plugin-sdk"
+version = "0.2.50"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "chrono",
+ "futures-util",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "utoipa",
+]
+
+[[package]]
+name = "ponyllm-plugins"
+version = "0.2.50"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "ponyllm-core",
+ "ponyllm-plugin-sdk",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1928,6 +1957,8 @@ dependencies = [
  "parking_lot",
  "ponyllm-config",
  "ponyllm-core",
+ "ponyllm-plugin-sdk",
+ "ponyllm-plugins",
  "ponyllm-protocol",
  "postgres_rustls",
  "reqwest",
@@ -1948,6 +1979,7 @@ dependencies = [
  "tower 0.5.3",
  "tower-http 0.6.11",
  "tracing",
+ "url",
  "utoipa",
  "uuid",
  "wiremock",

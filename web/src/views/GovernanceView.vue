@@ -8,6 +8,7 @@ import ProviderCard from '../components/governance/ProviderCard.vue';
 import StrategySection from '../components/governance/StrategySection.vue';
 import AggregateModelSection from '../components/governance/AggregateModelSection.vue';
 import CredentialsSection from '../components/governance/CredentialsSection.vue';
+import PluginsSection from '../components/governance/PluginsSection.vue';
 import GovernanceSkeleton from '../components/GovernanceSkeleton.vue';
 import KeySecretModal from '../components/governance/KeySecretModal.vue';
 import ConflictModal from '../components/governance/ConflictModal.vue';
@@ -59,7 +60,7 @@ const {
   authorizeAntigravity,
 } = useAdminConfig({ autoFetch: true });
 
-type TabType = 'providers' | 'strategy' | 'credentials';
+type TabType = 'providers' | 'strategy' | 'credentials' | 'plugins';
 const currentTab = ref<TabType>('providers');
 
 /** L1 热点告警过滤：仅看存在冷却或禁用密钥的服务商。 */
@@ -1066,6 +1067,16 @@ onUnmounted(() => {
         >
           网关凭证
         </button>
+
+        <button
+          type="button"
+          class="px-4 py-2 text-[14px] font-medium rounded-lg transition-colors cursor-pointer"
+          :class="currentTab === 'plugins' ? 'bg-white/70 shadow-2xs text-slate-950 font-semibold border border-white/60 backdrop-blur-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-white/30'"
+          data-testid="tab-plugins"
+          @click="currentTab = 'plugins'"
+        >
+          插件扩展
+        </button>
       </div>
 
       <!-- 首屏骨架（仅初始加载且无数据时，避免误报空态） -->
@@ -1130,6 +1141,14 @@ onUnmounted(() => {
         <CredentialsSection
           :admin-write-enabled="adminWriteEnabled"
           :auth-compat="authCompat"
+          @notice="showToast"
+        />
+      </div>
+
+      <!-- Plugins Tab：内置与外部 Sidecar 插件治理（懒加载） -->
+      <div v-else-if="currentTab === 'plugins'">
+        <PluginsSection
+          :admin-write-enabled="adminWriteEnabled"
           @notice="showToast"
         />
       </div>

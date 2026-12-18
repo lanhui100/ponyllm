@@ -471,3 +471,79 @@ export interface AntigravityPendingView {
   code?: string | null;
   error?: string | null;
 }
+
+// ── Plugin architecture & hotspot-tiered schema types (Stage 4) ──────────
+
+export type PluginKind = 'builtin' | 'external_sidecar';
+
+export type PluginCapability =
+  | 'auth'
+  | 'quota_probe'
+  | 'egress_proxy'
+  | 'data_plane_invoke'
+  | 'model_catalog'
+  | 'error_classifier';
+
+export type PluginConfigTier = 'hot' | 'warm' | 'cold';
+
+export type PluginHealthStatus = 'healthy' | 'degraded' | 'unhealthy' | 'disabled';
+
+export interface PluginHealthView {
+  status: PluginHealthStatus;
+  latency_ms?: number | null;
+  message?: string | null;
+  checked_at: string;
+}
+
+export interface PluginJsonSchemaProperty {
+  type: 'string' | 'integer' | 'number' | 'boolean' | 'array';
+  title?: string;
+  description?: string;
+  'x-tier'?: PluginConfigTier;
+  'x-secret'?: boolean;
+  default?: unknown;
+  enum?: string[];
+  minimum?: number;
+  maximum?: number;
+  items?: { type: string };
+}
+
+export interface PluginJsonSchema {
+  type: 'object';
+  properties?: Record<string, PluginJsonSchemaProperty>;
+  'x-order'?: string[];
+  required?: string[];
+}
+
+export interface PluginManifestView {
+  id: string;
+  display_name: string;
+  version: string;
+  api_version: string;
+  kind: PluginKind;
+  description: string;
+  capabilities: PluginCapability[];
+  default_protocol?: string | null;
+  supports_data_plane: boolean;
+}
+
+export interface AdminPluginView {
+  manifest: PluginManifestView;
+  enabled: boolean;
+  endpoint?: string | null;
+  config_schema: PluginJsonSchema;
+  health?: PluginHealthView | null;
+}
+
+export interface AdminPluginsListResponse {
+  plugins: AdminPluginView[];
+}
+
+export interface RegisterExternalPluginPayload {
+  endpoint: string;
+  shared_secret?: string | null;
+}
+
+export interface TogglePluginPayload {
+  enabled: boolean;
+}
