@@ -9,8 +9,17 @@ use ponyllm_config::{ConfigFile, UserEntry};
 
 use crate::state::AppState;
 
-/// Mirror a newly created or updated user into in-memory trackers.
+/// Mirror a newly created or updated user into in-memory trackers
+/// and the live `AppState` config snapshot (prevents read-after-write drift).
+/// Lock order matches `reload_config_with_pools`: `state.config.write()` first,
+/// then `user_tracker` update (no `.await` inside).
 pub fn mirror_user_upsert(state: &AppState, user: UserEntry) {
+    let mut cfg = state.config.write();
+    if let Some(slot) = cfg.users.iter_mut().find(|u| u.id == user.id) {
+        *slot = user.clone();
+    } else {
+        cfg.users.push(user.clone());
+    }
     state.user_tracker.upsert_user(user);
 }
 
@@ -40,14 +49,14 @@ pub fn cascade_delete_user_from_config(
 /// Mirror a deleted user and its cascaded gateway keys into in-memory trackers
 /// and the live `AppState` config snapshot.
 pub fn mirror_user_delete(state: &AppState, user_id: &str, cascade_key_ids: &[String]) {
-    state.user_tracker.remove_user(user_id);
-    for kid in cascade_key_ids {
-        state.token_tracker.remove(kid);
-    }
     let mut cfg = state.config.write();
     cfg.users.retain(|u| u.id != user_id);
     cfg.gateway_keys
         .retain(|k| k.user_id.as_deref() != Some(user_id));
+    state.user_tracker.remove_user(user_id);
+    for kid in cascade_key_ids {
+        state.token_tracker.remove(kid);
+    }
 }
 
 /// Reset a user's accumulated token usage counter in memory.

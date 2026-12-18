@@ -104,3 +104,63 @@ fn decode_b64(input: &str) -> Option<Vec<u8>> {
         .or_else(|_| STANDARD.decode(input))
         .ok()
 }
+
+/// Minimum length for human passwords (Phase 1 security baseline).
+pub const MIN_PASSWORD_LEN: usize = 12;
+/// Maximum length for human passwords (bounds PBKDF2 CPU cost / DoS).
+pub const MAX_PASSWORD_LEN: usize = 128;
+
+/// Validate password strength: 12..=128 characters, no NUL byte, not
+/// whitespace-only, and at least 3 character classes among uppercase ASCII,
+/// lowercase ASCII, digits, and symbols.
+pub fn validate_password_strength(password: &str) -> Result<(), &'static str> {
+    if password.contains('\0') || password.trim().is_empty() {
+        return Err("password contains invalid control characters or is blank");
+    }
+    let len = password.chars().count();
+    if len < MIN_PASSWORD_LEN {
+        return Err("password must be at least 12 characters long");
+    }
+    if len > MAX_PASSWORD_LEN {
+        return Err("password must be at most 128 characters long");
+    }
+    let has_upper = password.chars().any(|c| c.is_ascii_uppercase());
+    let has_lower = password.chars().any(|c| c.is_ascii_lowercase());
+    let has_digit = password.chars().any(|c| c.is_ascii_digit());
+    let has_symbol = password.chars().any(|c| !c.is_ascii_alphanumeric());
+    let classes = [has_upper, has_lower, has_digit, has_symbol]
+        .into_iter()
+        .filter(|&b| b)
+        .count();
+    if classes < 3 {
+        return Err("password must include at least 3 of: uppercase, lowercase, digit, symbol");
+    }
+    Ok(())
+}
+
+/// Generate a high-entropy 20-character bootstrap password using the OS CSPRNG.
+/// Guaranteed to satisfy [`validate_password_strength`].
+pub fn generate_bootstrap_password() -> String {
+    const UPPER: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const LOWER: &[u8] = b"abcdefghijkmnopqrstuvwxyz";
+    const DIGIT: &[u8] = b"23456789";
+    const SYMBOL: &[u8] = b"!@#$%^&*-_+=";
+    const ALL: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_+=";
+
+    let s1 = generate_salt();
+    let s2 = generate_salt();
+    let s3 = generate_salt();
+    let mut chars = Vec::with_capacity(20);
+    chars.push(UPPER[s1[0] as usize % UPPER.len()] as char);
+    chars.push(LOWER[s1[1] as usize % LOWER.len()] as char);
+    chars.push(DIGIT[s1[2] as usize % DIGIT.len()] as char);
+    chars.push(SYMBOL[s1[3] as usize % SYMBOL.len()] as char);
+    for &b in s1[4..].iter().chain(s2[..4].iter()) {
+        chars.push(ALL[b as usize % ALL.len()] as char);
+    }
+    for i in (1..chars.len()).rev() {
+        let j = (if i < 16 { s3[i] } else { s2[i - 8] }) as usize % (i + 1);
+        chars.swap(i, j);
+    }
+    chars.into_iter().collect()
+}

@@ -13,6 +13,7 @@ fn test_user_entry_serialization_roundtrip() {
         password_hash: None,
         role: UserRole::User,
         token_version: 0,
+        must_change_password: false,
     };
 
     let serialized = serde_json::to_string(&user).expect("serialize user");

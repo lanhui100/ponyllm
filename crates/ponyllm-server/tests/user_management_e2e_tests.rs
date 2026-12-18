@@ -24,6 +24,7 @@ async fn test_user_model_restriction_and_quota_exhaustion_e2e() {
         password_hash: None,
         role: UserRole::User,
         token_version: 0,
+        must_change_password: false,
     };
     config.users.push(user);
 

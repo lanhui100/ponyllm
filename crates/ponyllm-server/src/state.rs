@@ -1566,9 +1566,7 @@ impl AppState {
         // trackers from the current config read instead.
         {
             let cfg = self.config.read();
-            for user in &cfg.users {
-                self.user_tracker.upsert_user(user.clone());
-            }
+            self.user_tracker.sync_users(&cfg.users);
             for key in &cfg.gateway_keys {
                 self.token_tracker.upsert(&key.id);
             }

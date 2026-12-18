@@ -494,6 +494,7 @@ async fn run_server(opts: ServerOptions) -> Result<(), Box<dyn std::error::Error
         state.register_pool(&p_name, pool);
     }
     state.attach_antigravity_rotation_hooks_all();
+    if let Some((u, pw)) = ponyllm_server::routes::user::bootstrap_initial_admin_if_needed(&state).await { println!("\n🔐 [首次初始化] 初始管理员 '{u}' 一次性密码：{pw}"); }
     state.spawn_antigravity_auto_refresh_worker();
 
     // Spawn background config watcher for zero-downtime hot reload
@@ -2082,6 +2083,7 @@ fn handle_users_add(
         password_hash: None,
         role: ponyllm_config::UserRole::User,
         token_version: 0,
+        must_change_password: false,
     };
 
     if let Some(existing) = cfg.gateway.users.iter_mut().find(|u| u.id == id) {

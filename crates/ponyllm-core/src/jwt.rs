@@ -41,7 +41,7 @@ const FIXED_HEADER: &[u8] = br#"{"alg":"HS256","typ":"JWT"}"#;
 /// Accepted `alg` values (whitelist — only HS256 may ever pass).
 const ACCEPTED_ALG: &str = "HS256";
 /// Accepted `role` wire values (claims validation; anything else is invalid).
-const ACCEPTED_ROLES: [&str; 2] = ["admin", "user"];
+const ACCEPTED_ROLES: [&str; 5] = ["admin", "super_admin", "operator", "auditor", "user"];
 /// Clock-skew allowance for the `iat` future check (seconds). Kept small so a
 /// tampered `iat` is rejected while a benign clock skew stays tolerable.
 const IAT_SKEW_SECS: i64 = 300;

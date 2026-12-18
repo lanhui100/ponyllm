@@ -54,6 +54,7 @@ fn user(id: &str, username: &str, pass: &str, role: UserRole) -> UserEntry {
         password_hash: Some(seed_password(pass)),
         role,
         token_version: 0,
+        must_change_password: false,
     }
 }
 

@@ -15,6 +15,7 @@ fn test_user_quota_tracker_model_filtering() {
         password_hash: None,
         role: UserRole::User,
         token_version: 0,
+        must_change_password: false,
     };
     tracker.upsert_user(user);
 
@@ -47,6 +48,7 @@ fn test_user_quota_tracker_exhaustion() {
         password_hash: None,
         role: UserRole::User,
         token_version: 0,
+        must_change_password: false,
     };
     tracker.upsert_user(user);
 
@@ -93,6 +95,7 @@ fn test_user_quota_tracker_disabled_user() {
         password_hash: None,
         role: UserRole::User,
         token_version: 0,
+        must_change_password: false,
     };
     tracker.upsert_user(user);
 

@@ -1,0 +1,12 @@
+title = "PonyLLM gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow synthetic test fixtures and unit/integration test files only"
+paths = [
+  '''(^|/)tests/''',
+  '''\.test\.(ts|tsx|js|mjs)$''',
+  '''\.spec\.(ts|tsx|js|mjs)$''',
+]

@@ -93,10 +93,15 @@ fn allowed_headers() -> Vec<axum::http::HeaderName> {
 pub const WEB_DIST_MISSING_WARN: &str =
     "[web] web/dist 缺失，Web 控制台未托管（网关转发不受影响）；用 `--no-web` 可显式关闭";
 
-async fn auth_middleware(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
+async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, next: Next) -> Response {
     use crate::auth::{authenticate, classify_resource, scope_allows, AuthVerdict, Resource};
     use ponyllm_config::AuthCompat;
     use std::net::{IpAddr, SocketAddr};
+
+    // Always strip caller-supplied identity/audit headers at middleware entry to prevent spoofing.
+    req.headers_mut().remove("x-user-id");
+    req.headers_mut().remove("x-key-id");
+    req.headers_mut().remove("x-resolved-client-ip");
 
     let path = req.uri().path().to_string();
     // /health, /metrics and /oauth2callback endpoints are exempt from authentication
@@ -188,19 +193,59 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, req: Request, next:
                 return crate::auth::unauthorized(msg);
             }
         };
-        // Role gating (independent of the gateway-key scope matrix):
-        // `/api/user/admin/**` requires claims.role == "admin".
-        let is_admin_route = path.starts_with("/api/user/admin/") || path == "/api/user/admin";
-        if is_admin_route && claims.role != "admin" {
-            return crate::auth::forbidden("user-admin");
+        // Phase 1: enforce `must_change_password` server-side — only profile,
+        // password change, and logout remain reachable until rotated.
+        let is_pw_exempt = (path == "/api/user/me" && req.method().as_str().eq_ignore_ascii_case("GET"))
+            || (path == "/api/user/me/password" && req.method().as_str().eq_ignore_ascii_case("PUT"))
+            || (path == "/api/user/logout" && req.method().as_str().eq_ignore_ascii_case("POST"));
+        if !is_pw_exempt
+            && state
+                .user_tracker
+                .get_user(&claims.sub)
+                .is_some_and(|u| u.must_change_password)
+        {
+            return crate::auth::password_change_required();
         }
+        // Phase 2 RBAC gating on `/api/user/admin/**`:
+        // GET/HEAD requires `UserAdminRead`; writes require `UserAdminWrite`.
+        let parsed_role = ponyllm_core::UserRole::parse_wire(&claims.role)
+            .unwrap_or(ponyllm_core::UserRole::User);
+        let is_admin_route = path.starts_with("/api/user/admin/") || path == "/api/user/admin";
+        if is_admin_route {
+            let is_safe = req.method().as_str().eq_ignore_ascii_case("GET")
+                || req.method().as_str().eq_ignore_ascii_case("HEAD");
+            let needed = if is_safe {
+                ponyllm_core::Permission::UserAdminRead
+            } else {
+                ponyllm_core::Permission::UserAdminWrite
+            };
+            if !ponyllm_core::role_has_permission(parsed_role, needed) {
+                return crate::auth::forbidden("user-admin");
+            }
+        }
+        let remote_peer_u: IpAddr = req
+            .extensions()
+            .get::<axum::extract::ConnectInfo<SocketAddr>>()
+            .map(|c| c.0.ip())
+            .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
+        let trusted_u = state.trusted_proxies.read().clone();
+        let resolved_u = crate::auth::resolve_client_ip(
+            req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()),
+            req.headers().get("x-real-ip").and_then(|v| v.to_str().ok()),
+            remote_peer_u,
+            &trusted_u,
+        );
         let mut req = req;
+        if let Ok(val) = axum::http::HeaderValue::from_str(&resolved_u.to_string()) {
+            req.headers_mut()
+                .insert(axum::http::HeaderName::from_static("x-resolved-client-ip"), val);
+        }
         if let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) {
             req.headers_mut()
                 .insert(axum::http::HeaderName::from_static("x-user-id"), val);
         }
         req.extensions_mut().insert(crate::auth::CallerIdentity {
-            scope: ponyllm_config::KeyScope::Admin,
+            scope: crate::auth::jwt_role_to_key_scope(parsed_role),
             key_id: None,
             user_id: Some(claims.sub.clone()),
         });
@@ -371,6 +416,72 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, req: Request, next:
         return crate::auth::forbidden(name);
     }
 
+    // Phase-0 fix: when neither Authorization nor x-api-key nor ponyllm_session
+    // is used, allow the HttpOnly `ponyllm_jwt` cookie through the JWT admin
+    // bridge for SAFE READ-ONLY requests (GET/HEAD on AdminRead/Tele*/Quota).
+    // State-changing AdminWrite requests remain Bearer-only to prevent CSRF.
+    let is_safe_method = method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD");
+    if headers.get("authorization").is_none()
+        && headers.get("x-api-key").is_none()
+        && crate::routes::session::session_cookie_sid(headers).is_none()
+        && state.user_plane_enabled
+        && is_safe_method
+        && matches!(
+            resource,
+            Resource::AdminRead
+                | Resource::TeleFull
+                | Resource::TeleSummary
+                | Resource::Quota
+        )
+    {
+        if let Some(cookie_jwt) = crate::routes::user::extract_user_jwt_from_cookie(headers) {
+            if state.auth_ratelimiter.check(client_ip, "jwt-cookie").is_err() {
+                return crate::auth::rate_limited();
+            }
+            let Some(secret) = state.jwt_secret.clone() else {
+                return crate::auth::unauthorized("JWT verification unavailable");
+            };
+            match crate::auth::verify_user_jwt(
+                &cookie_jwt,
+                &secret,
+                state.jwt_issuer,
+                &state.user_tracker,
+            ) {
+                Ok(claims) => {
+                    if state
+                        .user_tracker
+                        .get_user(&claims.sub)
+                        .is_some_and(|u| u.must_change_password)
+                    {
+                        return crate::auth::password_change_required();
+                    }
+                    let parsed_role = ponyllm_core::UserRole::parse_wire(&claims.role)
+                        .unwrap_or(ponyllm_core::UserRole::User);
+                    if crate::auth::jwt_role_allows_resource(parsed_role, resource) {
+                        let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) else {
+                            return crate::auth::unauthorized("invalid subject");
+                        };
+                        req.headers_mut()
+                            .insert(axum::http::HeaderName::from_static("x-user-id"), val);
+                        req.extensions_mut().insert(crate::auth::CallerIdentity {
+                            scope: crate::auth::jwt_role_to_key_scope(parsed_role),
+                            key_id: None,
+                            user_id: Some(claims.sub.clone()),
+                        });
+                        return next.run(req).await;
+                    }
+                    return crate::auth::forbidden("jwt-user-on-admin");
+                }
+                Err(_) => {
+                    state
+                        .auth_ratelimiter
+                        .record_failure(client_ip, "jwt-cookie");
+                    return crate::auth::unauthorized("invalid or expired session token");
+                }
+            }
+        }
+    }
+
     let strict = matches!(compat, AuthCompat::Strict);
     // P0 G3: strict rejects bare tokens even when the value is otherwise
     // correct — clients must send `Authorization: Bearer <token>`.
@@ -445,14 +556,37 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, req: Request, next:
                 state.jwt_issuer,
                 &state.user_tracker,
             ) {
-                if claims.role == "admin" {
+                if state
+                    .user_tracker
+                    .get_user(&claims.sub)
+                    .is_some_and(|u| u.must_change_password)
+                {
+                    return crate::auth::password_change_required();
+                }
+                let parsed_role = ponyllm_core::UserRole::parse_wire(&claims.role)
+                    .unwrap_or(ponyllm_core::UserRole::User);
+                if crate::auth::is_privileged_admin_write_path(&method, &path)
+                    && !ponyllm_core::role_has_permission(
+                        parsed_role,
+                        ponyllm_core::Permission::RoleManage,
+                    )
+                {
+                    return crate::auth::forbidden("privileged-admin-write");
+                }
+                if crate::auth::jwt_role_allows_resource(parsed_role, resource) {
                     let mut req = req;
+                    if let Ok(val) = axum::http::HeaderValue::from_str(&client_ip_str) {
+                        req.headers_mut().insert(
+                            axum::http::HeaderName::from_static("x-resolved-client-ip"),
+                            val,
+                        );
+                    }
                     if let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) {
                         req.headers_mut()
                             .insert(axum::http::HeaderName::from_static("x-user-id"), val);
                     }
                     req.extensions_mut().insert(crate::auth::CallerIdentity {
-                        scope: ponyllm_config::KeyScope::Admin,
+                        scope: crate::auth::jwt_role_to_key_scope(parsed_role),
                         key_id: None,
                         user_id: Some(claims.sub.clone()),
                     });

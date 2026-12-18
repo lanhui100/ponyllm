@@ -162,12 +162,66 @@ fn query_has_full(query: Option<&str>) -> bool {
     })
 }
 
+/// Map a gateway [`Resource`] to the unified RBAC [`ponyllm_core::Permission`].
+/// `UserAdmin` is method-sensitive and checked explicitly in middleware.
+pub fn resource_permission(resource: Resource) -> Option<ponyllm_core::Permission> {
+    use ponyllm_core::Permission;
+    match resource {
+        Resource::Exempt | Resource::UserAdmin => None,
+        Resource::UserSelf => Some(Permission::UserSelf),
+        Resource::Inference => Some(Permission::Inference),
+        Resource::Quota => Some(Permission::QuotaRead),
+        Resource::TeleSummary => Some(Permission::TeleSummaryRead),
+        Resource::TeleFull => Some(Permission::TeleFullRead),
+        Resource::AdminRead => Some(Permission::AdminRead),
+        Resource::AdminWrite => Some(Permission::AdminWrite),
+    }
+}
+
+/// True for `/api/admin/**` write endpoints that mutate users, gateway keys,
+/// legacy API keys, or rotate secrets. Requires `Permission::RoleManage`
+/// (never granted to `operator`).
+pub fn is_privileged_admin_write_path(method: &str, path: &str) -> bool {
+    if method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD") {
+        return false;
+    }
+    path == "/api/admin/users"
+        || path.starts_with("/api/admin/users/")
+        || path == "/api/admin/gateway-keys"
+        || path.starts_with("/api/admin/gateway-keys/")
+        || path == "/api/admin/keys"
+        || path.starts_with("/api/admin/keys/")
+        || path == "/api/admin/auth/rotate"
+}
+
+/// Whether a human [`ponyllm_core::UserRole`] is authorized for `resource` via the JWT bridge.
+pub fn jwt_role_allows_resource(role: ponyllm_core::UserRole, resource: Resource) -> bool {
+    if matches!(resource, Resource::Exempt) {
+        return true;
+    }
+    match resource_permission(resource) {
+        None => role.is_privileged_admin(),
+        Some(perm) => ponyllm_core::role_has_permission(role, perm),
+    }
+}
+
+/// Map a human [`ponyllm_core::UserRole`] to the equivalent [`KeyScope`] for downstream handlers.
+pub fn jwt_role_to_key_scope(role: ponyllm_core::UserRole) -> KeyScope {
+    match role {
+        ponyllm_core::UserRole::Admin
+        | ponyllm_core::UserRole::SuperAdmin
+        | ponyllm_core::UserRole::Operator => KeyScope::Admin,
+        ponyllm_core::UserRole::Auditor => KeyScope::Readonly,
+        ponyllm_core::UserRole::User => KeyScope::Inference,
+    }
+}
+
 /// Whether `scope` may enter `resource` (frozen matrix, contract §3.2).
 ///
 /// - `admin`: everything.
 /// - `inference` (= agent): inference + quota + telemetry summaries.
 /// - `readonly` (= viewer): admin reads + quota + telemetry summaries.
-/// -rotate / full frames / writes are admin-only.
+/// - rotate / full frames / writes are admin-only.
 pub fn scope_allows(scope: KeyScope, resource: Resource) -> bool {
     match scope {
         KeyScope::Admin => true,
@@ -236,6 +290,9 @@ pub fn verify_user_jwt(
         return Err(JwtRejection::UserInvalid);
     }
     if user.token_version != claims.tv {
+        return Err(JwtRejection::UserInvalid);
+    }
+    if claims.role != user.role.as_str() {
         return Err(JwtRejection::UserInvalid);
     }
     Ok(claims)
@@ -495,6 +552,22 @@ pub fn legacy_disabled() -> Response {
 }
 
 /// 403 envelope (contract §3.3, new code): credential valid, scope insufficient.
+/// Phase 1: 403 gate when a user with `must_change_password = true` attempts
+/// to access any endpoint outside profile/password-change/logout.
+pub fn password_change_required() -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(json!({
+            "error": {
+                "message": "Password change required before accessing this resource.",
+                "type": "permission_error",
+                "code": "password_change_required"
+            }
+        })),
+    )
+        .into_response()
+}
+
 pub fn forbidden(resource: &str) -> Response {
     (
         StatusCode::FORBIDDEN,

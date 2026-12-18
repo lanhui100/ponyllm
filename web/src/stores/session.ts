@@ -45,6 +45,8 @@ export const useSessionStore = defineStore('session', () => {
   const sessionMode = ref<'unknown' | 'cookie' | 'legacy' | 'jwt'>('unknown');
   // B003: 当前登录用户角色（wire "admin" | "user"），仅内存。
   const role = ref<string>('');
+  const permissions = ref<string[]>([]);
+  const mustChangePassword = ref<boolean>(false);
   // R-S4 (Phase-3b): CSRF 双提交通道 —— cookie 会话 sid 仅存内存（来自换发/探活
   // 响应体 body.sid，后端 R-S8），用于写请求 X-Pony-Session 头；不落任何 storage。
   const sid = ref<string | null>(null);
@@ -61,12 +63,22 @@ export const useSessionStore = defineStore('session', () => {
 
   /// B003: JWT 登录（/api/user/login 换发）。JWT 仅存内存 ref，绝不落
   /// localStorage/sessionStorage（VULN-05）；role 随登录写入供路由守卫判定。
-  function loginWithJwt(jwtToken: string, userRole?: string): void {
+  function loginWithJwt(jwtToken: string, userRole?: string, mustChange?: boolean, userPerms?: string[]): void {
     token.value = jwtToken.trim();
     loggedIn.value = true;
     sessionMode.value = 'jwt';
     role.value = userRole?.trim() ?? '';
+    permissions.value = Array.isArray(userPerms) ? [...userPerms] : [];
+    mustChangePassword.value = Boolean(mustChange);
     unauthorizedHandled.value = false;
+  }
+
+  function hasPermission(perm: string): boolean {
+    return permissions.value.includes(perm);
+  }
+
+  function setMustChangePassword(flag: boolean): void {
+    mustChangePassword.value = flag;
   }
 
   /// legacy 模式登录：内存 token。
@@ -103,6 +115,8 @@ export const useSessionStore = defineStore('session', () => {
     loggedIn.value = false;
     sid.value = null;
     role.value = '';
+    permissions.value = [];
+    mustChangePassword.value = false;
     unauthorizedHandled.value = false;
   }
 
@@ -128,6 +142,8 @@ export const useSessionStore = defineStore('session', () => {
     loggedIn.value = false;
     sid.value = null;
     role.value = '';
+    permissions.value = [];
+    mustChangePassword.value = false;
   }
 
   function markUnauthorizedHandled(): boolean {
@@ -187,10 +203,14 @@ export const useSessionStore = defineStore('session', () => {
         const data = (await resp.json().catch(() => ({}))) as {
           token?: string;
           role?: string;
-          user?: { role?: string };
+          permissions?: string[];
+          must_change_password?: boolean;
+          user?: { role?: string; permissions?: string[]; must_change_password?: boolean };
         };
         const resolvedRole = data?.role || data?.user?.role || '';
-        loginWithJwt(data?.token || '', resolvedRole);
+        const resolvedPerms = data?.permissions ?? data?.user?.permissions ?? [];
+        const resolvedMustChange = Boolean(data?.must_change_password ?? data?.user?.must_change_password);
+        loginWithJwt(data?.token || '', resolvedRole, resolvedMustChange, resolvedPerms);
         return true;
       } else if (resp.status === 401) {
         clearToken();
@@ -221,6 +241,10 @@ export const useSessionStore = defineStore('session', () => {
     loggedIn,
     sessionMode,
     role,
+    permissions,
+    hasPermission,
+    mustChangePassword,
+    setMustChangePassword,
     sid,
     hasSession,
     loginWithJwt,

@@ -12,12 +12,16 @@
 import { useSessionStore } from '../stores/session';
 import { bearerValue } from './alova';
 
+export type UserRoleWire = 'super_admin' | 'admin' | 'operator' | 'auditor' | 'user';
+
 export interface UserProfile {
   id: string;
   username: string;
-  role: 'admin' | 'user';
+  role: UserRoleWire;
   name: string;
   enabled: boolean;
+  must_change_password?: boolean;
+  permissions?: string[];
 }
 
 export interface LoginResponse {
@@ -53,7 +57,7 @@ export interface UpdateTokenRequest {
 export interface AdminUserView {
   id: string;
   username: string | null;
-  role: string;
+  role: UserRoleWire;
   name: string;
   enabled: boolean;
   allowed_models: string[] | null;
@@ -61,12 +65,14 @@ export interface AdminUserView {
   used_tokens: number;
   created_at: number;
   token_version: number;
+  must_change_password?: boolean;
+  permissions?: string[];
 }
 
 export interface CreateAdminUserRequest {
   username: string;
   password: string;
-  role?: 'admin' | 'user';
+  role?: UserRoleWire;
   name?: string;
   enabled?: boolean;
   allowed_models?: string[];
@@ -76,7 +82,7 @@ export interface CreateAdminUserRequest {
 export interface UpdateAdminUserRequest {
   name?: string;
   enabled?: boolean;
-  role?: 'admin' | 'user';
+  role?: UserRoleWire;
   allowed_models?: string[];
   max_tokens?: number;
 }
@@ -324,4 +330,29 @@ export async function resetAdminUserUsage(userId: string): Promise<void> {
   if (!resp.ok) {
     await parseJson(resp);
   }
+}
+export interface ChangePasswordResponse {
+  ok: boolean;
+  config_version: number;
+  access_token?: string;
+  must_change_password?: boolean;
+}
+
+/** 自助修改密码：PUT /api/user/me/password（成功后自动签发新 JWT）。 */
+export async function changeUserPassword(
+  oldPassword: string,
+  newPassword: string,
+): Promise<ChangePasswordResponse> {
+  const resp = await fetch('/api/user/me/password', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...jwtHeader() },
+    credentials: 'same-origin',
+    body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
+  });
+  return parseJson<ChangePasswordResponse>(resp);
+}
+
+/** 登出：POST /api/user/logout（清除 HttpOnly ponyllm_jwt cookie）。 */
+export async function logoutUser(): Promise<void> {
+  await fetch('/api/user/logout', { method: 'POST', credentials: 'same-origin' });
 }
