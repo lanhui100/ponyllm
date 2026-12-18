@@ -75,6 +75,7 @@
 
 | # | 检查 | 命令（非零退出即失败） |
 |---|---|---|
+| 0 | **前置 Secret 就绪（阻塞级，PR #20）**：`ponyllm/ponyllm-jwt-secret` 含非空 `PONYLLM_JWT_SECRET` | `kubectl -n ponyllm get secret ponyllm-jwt-secret -o jsonpath='{.data.PONYLLM_JWT_SECRET}' \| grep -q .`（缺失会导致 4 个 Deployment 全部 `CreateContainerConfigError`，创建与轮换见 §9） |
 | 1 | 构建产物 glibc 与 bookworm-slim（2.36）兼容，无 GLIBC_x.y 缺失 | `! docker run --rm --entrypoint ldd <镜像> /usr/local/bin/ponyllm 2>&1 \| grep -qE 'GLIBC_[0-9]+\.[0-9]+[^ ]* not found'`（ERE 版本通用化；真实 ldd 输出形如 `version 'GLIBC_2.39' not found`，字面模式会假绿——T24 已实测对照） |
 | 2 | 取新镜像 digest | `docker inspect --format '{{index .RepoDigests 0}}' <镜像>`（输出应等于 `$IMAGE@$TARGET_DIGEST`） |
 | 3 | 新镜像宿主侧冒烟（/health；一次性配置，不挂真实 Secret） | 单条原子命令（任何结果必清理）：`CID=$(docker run --rm -d --name pg-smoke --entrypoint sh -p 127.0.0.1:18080:8080 <镜像> -c 'ponyllm init --non-interactive --output /tmp/ponyllm.toml && exec ponyllm serve --bind 0.0.0.0:8080 --config /tmp/ponyllm.toml'); sleep 3; curl -sf http://127.0.0.1:18080/health; RC=$?; docker rm -f pg-smoke >/dev/null; exit $RC`（curl 失败 exit 7 同样走清理行）。已实测：`{"status":"ok"}`（T22/T24） |
@@ -176,3 +177,38 @@ Pod IP 探测与 [6/7] Secret 写测试只在集群内由操作员执行（scope
 3. 随后重跑 `bash scripts/phase3-verify.sh --pod-ips`（此时该 role 已被重新纳入全部硬断言，
    本次 PASS 才覆盖全拓扑）。
 
+## 9. 认证密钥、初始管理员与 RBAC 发布指引（2026-12-18，PR #20）
+
+自 PR #20（`62c6f5f`）起，`deploy/ponyllm-deployment.yaml` 中的 4 个 Deployment（`dev` / `preprod` / `proserver` / `tencent`）均已移除明文 `PONYLLM_JWT_SECRET`，改为经 `secretKeyRef` 引用独立 Secret `ponyllm/ponyllm-jwt-secret`。
+
+### 9.1 前置必做：创建并轮换 `ponyllm-jwt-secret`
+
+在首次 apply 新清单或滚动发布前，必须在 `ponyllm` 命名空间创建 Secret `ponyllm-jwt-secret`（键名 `PONYLLM_JWT_SECRET`，**严禁复用历史硬编码值**）：
+
+```bash
+NEW_SECRET=$(openssl rand -base64 48 | tr -d '\n')
+kubectl -n ponyllm create secret generic ponyllm-jwt-secret \
+  --from-literal=PONYLLM_JWT_SECRET="$NEW_SECRET" \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+- **缺失后果**：若 Secret 或键名不存在，滚动发布的新 Pod 会直接卡在 `CreateContainerConfigError`（受 `maxUnavailable: 0` 保护旧副本不会下线，但 rollout 会超时失败）。
+- **轮换影响面**：更换 `PONYLLM_JWT_SECRET` 后，所有现有 Web 用户 JWT 立即失效，用户需重新登录；机器 API Key（`ponyllm_...`）推理流量不受影响。
+- **受控终端约束**：上述命令仅在操作员受控终端执行，严禁将明文密钥写入 Git、工单或日志；CI 已接入 `secret-scan`（`gitleaks` + `.gitleaks.toml`，仅放行测试夹具）并在 `build-and-push-image` 前硬阻断明文密钥提交。
+
+### 9.2 初始管理员引导与首次登录强制改密
+
+- **存量集群升级（已有 `admin` 或 `super_admin`）**：启动时的 `bootstrap_initial_admin_if_needed` 为**严格 no-op**，绝不重置或覆盖现有管理员账号与密码。
+- **全新空库部署（无任何管理员）**：网关会在持久化配置存储中幂等创建唯一初始管理员并置 `must_change_password = true`：
+  - 若注入了 `PONYLLM_BOOTSTRAP_ADMIN_PASSWORD`：强制校验强密码策略（`12..=128` 字符且至少包含大小写字母/数字/符号中的 3 类），**弱口令 fail-closed 拒绝引导**；
+  - 若未注入该环境变量：自动生成 CSPRNG 随机强密码并在首次启动日志中打印一次（运维取出后即失效）。
+- **首次登录门禁**：`must_change_password = true` 时，后端对除 `GET /api/user/me`、`PUT /api/user/me/password`、`POST /api/user/logout` 之外的所有受保护接口返回 `403 password_change_required`；Web 控制台弹出不可关闭的强制改密弹窗并隔离业务视图，改密成功后原子递增 `token_version` 并签发新 JWT。
+
+### 9.3 多角色 RBAC 与上线后核验
+
+- **角色矩阵**：`super_admin` / `admin`（兼容别名）具备全量治理与 `role_manage` 权限；`operator` 具备常规管理读写（**禁止**访问 `/api/user/admin/*` 写、`/api/admin/users` 写、`/api/admin/gateway-keys` 写、`/api/admin/keys` 写与 `/api/admin/auth/rotate`）；`auditor` 仅具备只读与遥测查看；`user` 仅自助管理自身 Token。
+- **防误锁与审计**：`/api/user/admin/users` 与 `/api/admin/users` 均禁止删除/禁用/降权最后一名已启用的管理员（返回 `409 last_admin_protected`）；用户降权或禁用自动递增 `token_version` 立即吊销旧 JWT；`/api/user/admin/*` 写操作落盘 G4 审计日志（使用认证身份与受信任代理解析后的真实客户端 IP，不记录明文密码或哈希）。
+- **上线后抽检**：
+  1. 确认 4 个 Deployment 均无 `CreateContainerConfigError`，`rollout status` 全部成功；
+  2. 使用管理员账号重新登录 Web 控制台，确认 `/api/user/me` 返回 `permissions` 数组且功能正常；
+  3. 对 `/api/admin/overview` 与 `/api/user/admin/users` 做一次无凭据/低权限 401/403 回归核验。
