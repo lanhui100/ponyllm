@@ -18,6 +18,7 @@ export interface UserProfile {
   role: 'admin' | 'user';
   name: string;
   enabled: boolean;
+  must_change_password?: boolean;
 }
 
 export interface LoginResponse {
@@ -324,4 +325,29 @@ export async function resetAdminUserUsage(userId: string): Promise<void> {
   if (!resp.ok) {
     await parseJson(resp);
   }
+}
+export interface ChangePasswordResponse {
+  ok: boolean;
+  config_version: number;
+  access_token?: string;
+  must_change_password?: boolean;
+}
+
+/** 自助修改密码：PUT /api/user/me/password（成功后自动签发新 JWT）。 */
+export async function changeUserPassword(
+  oldPassword: string,
+  newPassword: string,
+): Promise<ChangePasswordResponse> {
+  const resp = await fetch('/api/user/me/password', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...jwtHeader() },
+    credentials: 'same-origin',
+    body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
+  });
+  return parseJson<ChangePasswordResponse>(resp);
+}
+
+/** 登出：POST /api/user/logout（清除 HttpOnly ponyllm_jwt cookie）。 */
+export async function logoutUser(): Promise<void> {
+  await fetch('/api/user/logout', { method: 'POST', credentials: 'same-origin' });
 }

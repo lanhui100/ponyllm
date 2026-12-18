@@ -41,6 +41,11 @@ pub struct UserEntry {
     /// (password change / revocation). Default `0`.
     #[serde(default, skip_serializing_if = "is_zero_token_version")]
     pub token_version: u64,
+    /// When `true`, the user MUST change their password before accessing any
+    /// protected endpoint other than profile/password-change/logout.
+    /// Default `false` (zero migration for legacy entries).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub must_change_password: bool,
 }
 
 /// User access role for the Web management plane (B001 contract).
@@ -64,6 +69,10 @@ fn is_default_user_role(role: &UserRole) -> bool {
 
 fn is_zero_token_version(v: &u64) -> bool {
     *v == 0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 fn default_user_enabled() -> bool {

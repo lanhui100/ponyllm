@@ -27,6 +27,7 @@ fn alice_user(allowed_models: Option<Vec<String>>, max_tokens: Option<u64>) -> U
         password_hash: None,
         role: UserRole::User,
         token_version: 0,
+        must_change_password: false,
     }
 }
 

@@ -30,6 +30,7 @@ fn make_user(id: &str, username: &str, pass: &str, role: UserRole) -> UserEntry 
         password_hash: Some(hash_password(pass, &salt, PBKDF2_ITERATIONS)),
         role,
         token_version: 0,
+        must_change_password: false,
     }
 }
 

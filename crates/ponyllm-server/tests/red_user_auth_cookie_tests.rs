@@ -57,6 +57,7 @@ impl TestHarness {
             password_hash: Some(seed_password("alice-pass-1234")),
             role: UserRole::User,
             token_version: 0,
+            must_change_password: false,
         };
 
         let mut cfg_file = ConfigFile::default();

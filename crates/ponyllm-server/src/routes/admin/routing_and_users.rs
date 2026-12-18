@@ -682,6 +682,7 @@ pub async fn handle_users_create(
         password_hash: None,
         role: ponyllm_config::UserRole::User,
         token_version: 0,
+        must_change_password: false,
     };
 
     file.gateway.users.push(user_entry.clone());

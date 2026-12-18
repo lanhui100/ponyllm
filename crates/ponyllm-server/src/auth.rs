@@ -502,6 +502,22 @@ pub fn legacy_disabled() -> Response {
 }
 
 /// 403 envelope (contract §3.3, new code): credential valid, scope insufficient.
+/// Phase 1: 403 gate when a user with `must_change_password = true` attempts
+/// to access any endpoint outside profile/password-change/logout.
+pub fn password_change_required() -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(json!({
+            "error": {
+                "message": "Password change required before accessing this resource.",
+                "type": "permission_error",
+                "code": "password_change_required"
+            }
+        })),
+    )
+        .into_response()
+}
+
 pub fn forbidden(resource: &str) -> Response {
     (
         StatusCode::FORBIDDEN,

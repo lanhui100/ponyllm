@@ -58,6 +58,7 @@ impl Gh {
             password_hash: Some(seed_password("admin-pass-1234")),
             role: UserRole::Admin,
             token_version: 0,
+            must_change_password: false,
         };
         let alice = UserEntry {
             id: "usr-alice".into(),
@@ -70,6 +71,7 @@ impl Gh {
             password_hash: Some(seed_password("alice-pass-1234")),
             role: UserRole::User,
             token_version: 0,
+            must_change_password: false,
         };
 
         let mut cfg_file = ConfigFile::default();
@@ -286,7 +288,7 @@ async fn change_password_wrong_old_400() {
     let resp = c
         .put(h.url("/api/user/me/password"))
         .header("Authorization", bearer(&tok))
-        .json(&json!({ "old_password": "WRONG-OLD", "new_password": "new-pass-99" }))
+        .json(&json!({ "old_password": "WRONG-OLD", "new_password": "New-Pass-992026" }))
         .send()
         .await
         .unwrap();
@@ -309,7 +311,7 @@ async fn change_password_ok_then_old_jwt_invalidated() {
     let resp = c
         .put(h.url("/api/user/me/password"))
         .header("Authorization", bearer(&old_tok))
-        .json(&json!({ "old_password": "alice-pass-1234", "new_password": "new-pass-99" }))
+        .json(&json!({ "old_password": "alice-pass-1234", "new_password": "New-Pass-992026" }))
         .send()
         .await
         .unwrap();

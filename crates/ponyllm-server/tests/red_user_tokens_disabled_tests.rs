@@ -54,6 +54,7 @@ impl Gh {
             password_hash: Some(seed_password("admin-pass-1234")),
             role: UserRole::Admin,
             token_version: 0,
+            must_change_password: false,
         };
 
         let mut cfg_file = ConfigFile::default();

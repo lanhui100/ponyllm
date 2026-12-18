@@ -192,6 +192,19 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                 return crate::auth::unauthorized(msg);
             }
         };
+        // Phase 1: enforce `must_change_password` server-side — only profile,
+        // password change, and logout remain reachable until rotated.
+        let is_pw_exempt = (path == "/api/user/me" && req.method().as_str().eq_ignore_ascii_case("GET"))
+            || (path == "/api/user/me/password" && req.method().as_str().eq_ignore_ascii_case("PUT"))
+            || (path == "/api/user/logout" && req.method().as_str().eq_ignore_ascii_case("POST"));
+        if !is_pw_exempt
+            && state
+                .user_tracker
+                .get_user(&claims.sub)
+                .is_some_and(|u| u.must_change_password)
+        {
+            return crate::auth::password_change_required();
+        }
         // Role gating (independent of the gateway-key scope matrix):
         // `/api/user/admin/**` requires claims.role == "admin".
         let is_admin_route = path.starts_with("/api/user/admin/") || path == "/api/user/admin";
@@ -407,6 +420,13 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                 &state.user_tracker,
             ) {
                 Ok(claims) => {
+                    if state
+                        .user_tracker
+                        .get_user(&claims.sub)
+                        .is_some_and(|u| u.must_change_password)
+                    {
+                        return crate::auth::password_change_required();
+                    }
                     if claims.role == "admin" {
                         let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) else {
                             return crate::auth::unauthorized("invalid subject");
@@ -506,6 +526,13 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                 state.jwt_issuer,
                 &state.user_tracker,
             ) {
+                if state
+                    .user_tracker
+                    .get_user(&claims.sub)
+                    .is_some_and(|u| u.must_change_password)
+                {
+                    return crate::auth::password_change_required();
+                }
                 if claims.role == "admin" {
                     let mut req = req;
                     if let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) {

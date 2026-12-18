@@ -62,6 +62,7 @@ fn user(id: &str, username: &str, pass: &str, allowed_models: Option<Vec<String>
         password_hash: Some(seed_password(pass)),
         role: UserRole::User,
         token_version: 0,
+        must_change_password: false,
     }
 }
 

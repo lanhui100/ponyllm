@@ -36,6 +36,7 @@ fn seed_admin_user() -> UserEntry {
         password_hash: Some(phc),
         role: UserRole::Admin,
         token_version: 0,
+        must_change_password: false,
     }
 }
 

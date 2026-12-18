@@ -110,6 +110,7 @@ pub struct PublicUser {
     pub role: String,
     pub name: String,
     pub enabled: bool,
+    pub must_change_password: bool,
 }
 
 fn role_str(role: &UserRole) -> &'static str {
@@ -232,6 +233,7 @@ pub async fn handle_user_login(
                 role: role_str(&user.role).to_string(),
                 name: user.name.clone(),
                 enabled: user.enabled,
+                must_change_password: user.must_change_password,
             },
         }),
     )
@@ -309,6 +311,7 @@ pub async fn handle_user_me(
             "max_tokens": user.max_tokens,
             "used_tokens": used,
             "token_version": user.token_version,
+            "must_change_password": user.must_change_password,
         })),
     )
         .into_response()
@@ -342,6 +345,12 @@ pub async fn handle_user_change_password(
     if payload.new_password.is_empty() {
         return bad_request("new password cannot be empty", "invalid_new_password");
     }
+    if payload.new_password == payload.old_password {
+        return bad_request("new password must differ from old password", "same_password");
+    }
+    if let Err(msg) = ponyllm_core::password::validate_password_strength(&payload.new_password) {
+        return bad_request(msg, "weak_password");
+    }
 
     // Persist: rehash + bump token_version under the If-Match optimistic lock.
     let _lock = state.admin_write_lock.lock().await;
@@ -364,6 +373,7 @@ pub async fn handle_user_change_password(
         };
         slot.password_hash = Some(new_hash);
         slot.token_version = slot.token_version.saturating_add(1);
+        slot.must_change_password = false;
     }
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
@@ -390,12 +400,44 @@ pub async fn handle_user_change_password(
             .map(|u| u.token_version)
             .unwrap_or(updated.token_version);
         updated.token_version = tv;
+        updated.must_change_password = false;
+        let fresh_user = updated.clone();
         crate::user_admin::mirror_user_upsert(&state, updated);
+        tracing::info!(user_id = %uid, config_version = new_ver, "user changed password (token_version bumped, must_change_password cleared)");
+        if let Some(secret) = state.jwt_secret.clone() {
+            let now = now_secs();
+            let claims = ponyllm_core::jwt::Claims {
+                sub: fresh_user.id.clone(),
+                username: fresh_user.username.clone().unwrap_or_default(),
+                role: role_str(&fresh_user.role).to_string(),
+                tv: fresh_user.token_version,
+                iat: now,
+                exp: now + JWT_TTL_SECS,
+                iss: state.jwt_issuer.to_string(),
+            };
+            if let Ok(token) = ponyllm_core::jwt::sign(&claims, &secret) {
+                let mut res = (
+                    axum::http::StatusCode::OK,
+                    Json(json!({
+                        "ok": true,
+                        "config_version": new_ver,
+                        "access_token": token,
+                        "must_change_password": false
+                    })),
+                )
+                    .into_response();
+                res.headers_mut().append(
+                    axum::http::header::SET_COOKIE,
+                    build_user_jwt_cookie(&token, JWT_TTL_SECS),
+                );
+                return res;
+            }
+        }
     }
     tracing::info!(user_id = %uid, config_version = new_ver, "user changed password (token_version bumped)");
     (
         axum::http::StatusCode::OK,
-        Json(json!({ "ok": true, "config_version": new_ver })),
+        Json(json!({ "ok": true, "config_version": new_ver, "must_change_password": false })),
     )
         .into_response()
 }
@@ -779,6 +821,8 @@ pub struct AdminCreateUserPayload {
     pub allowed_models: Option<Vec<String>>,
     #[serde(default)]
     pub max_tokens: Option<u64>,
+    #[serde(default)]
+    pub must_change_password: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -820,6 +864,7 @@ fn public_user_json(u: &UserEntry, used_tokens: u64) -> serde_json::Value {
         "used_tokens": used_tokens,
         "created_at": u.created_at,
         "token_version": u.token_version,
+        "must_change_password": u.must_change_password,
         // password_hash is deliberately absent (never leaks)
     })
 }
@@ -892,6 +937,7 @@ pub async fn handle_admin_users_create(
         password_hash: Some(phc),
         role,
         token_version: 0,
+        must_change_password: payload.must_change_password.unwrap_or(false),
     };
     file.gateway.users.push(user.clone());
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
@@ -1056,6 +1102,7 @@ pub async fn handle_admin_users_reset_password(
     );
     slot.password_hash = Some(phc);
     slot.token_version = slot.token_version.saturating_add(1);
+    slot.must_change_password = true;
     let updated = slot.clone();
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
@@ -1185,4 +1232,80 @@ pub fn user_routes() -> axum::Router<Arc<AppState>> {
                 res
             },
         ))
+}
+
+/// Phase 1: Idempotent bootstrap of the initial admin account.
+///
+/// Runs ONLY when the persistent config store contains zero `UserRole::Admin`
+/// entries. If any admin already exists, this is a strict no-op (never resets
+/// or overwrites existing credentials across restarts or hot reloads).
+pub async fn bootstrap_initial_admin_if_needed(
+    state: &AppState,
+) -> Option<(String, String)> {
+    if !state.user_plane_enabled {
+        return None;
+    }
+    let _lock = state.admin_write_lock.lock().await;
+    let (mut file, store_version) = load_store_config(state).await.ok()?;
+    if file.gateway.users.iter().any(|u| u.role == UserRole::Admin) {
+        return None;
+    }
+    let username = std::env::var("PONYLLM_BOOTSTRAP_ADMIN_USERNAME")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "admin".to_string());
+    if file
+        .gateway
+        .users
+        .iter()
+        .any(|u| u.username.as_deref() == Some(username.as_str()))
+    {
+        tracing::warn!(username = %username, "bootstrap skipped: username already exists");
+        return None;
+    }
+    let password = match std::env::var("PONYLLM_BOOTSTRAP_ADMIN_PASSWORD")
+        .ok()
+        .filter(|s| !s.is_empty())
+    {
+        Some(pw) => {
+            if let Err(reason) = ponyllm_core::password::validate_password_strength(&pw) {
+                tracing::error!(reason = %reason, "PONYLLM_BOOTSTRAP_ADMIN_PASSWORD rejected; generating CSPRNG password instead");
+                ponyllm_core::password::generate_bootstrap_password()
+            } else {
+                pw
+            }
+        }
+        None => ponyllm_core::password::generate_bootstrap_password(),
+    };
+    let salt = ponyllm_core::password::generate_salt();
+    let phc = ponyllm_core::password::hash_password(
+        &password,
+        &salt,
+        ponyllm_core::password::PBKDF2_ITERATIONS,
+    );
+    let admin = UserEntry {
+        id: format!("usr-{}", Uuid::new_v4().simple()),
+        name: "Administrator".to_string(),
+        enabled: true,
+        allowed_models: None,
+        max_tokens: None,
+        created_at: now_secs(),
+        username: Some(username.clone()),
+        password_hash: Some(phc),
+        role: UserRole::Admin,
+        token_version: 0,
+        must_change_password: true,
+    };
+    file.gateway.users.push(admin.clone());
+    if save_store_config(state, &mut file, &store_version).await.is_err() {
+        tracing::error!("failed to persist bootstrapped admin user");
+        return None;
+    }
+    crate::user_admin::mirror_user_upsert(state, admin);
+    tracing::warn!(
+        username = %username,
+        "bootstrapped initial admin user (must_change_password=true); password printed ONCE to stdout"
+    );
+    Some((username, password))
 }

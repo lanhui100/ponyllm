@@ -30,6 +30,7 @@ fn full_entry() -> UserEntry {
         password_hash: Some("$pbkdf2-sha256$i=210000$salt$hash".to_string()),
         role: UserRole::Admin,
         token_version: 9,
+        must_change_password: false,
     }
 }
 
@@ -46,6 +47,7 @@ fn defaultish_entry() -> UserEntry {
         password_hash: None,
         role: UserRole::User, // 默认角色
         token_version: 0,
+        must_change_password: false,
     }
 }
 

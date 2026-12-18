@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue';
 import UiToast from './components/ui/UiToast.vue';
+import ForcePasswordChangeModal from './components/ForcePasswordChangeModal.vue';
 import { useSessionStore } from './stores/session';
 
 const session = useSessionStore();
@@ -33,6 +34,7 @@ onMounted(async () => {
     </div>
 
     <!-- 全局毛玻璃通用 Toast（屏幕右下角）/ 二次确认通知组件（居中模态） -->
+    <ForcePasswordChangeModal v-if="session.hasSession() && session.mustChangePassword" />
     <UiToast />
   </div>
 </template>
