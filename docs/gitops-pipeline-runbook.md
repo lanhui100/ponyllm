@@ -145,3 +145,34 @@ Pod IP 探测与 [6/7] Secret 写测试只在集群内由操作员执行（scope
 随 CI `test` job 执行——把 pin 改回 rebase、去掉让位判定或去掉 concurrency 即红。
 决策记录：`.agents/notes/implemented/process/2026-11-24-digest-pin-supersede-semantics.md`。
 
+## 8. 节点不可用时的发布与验收口径（2026-12-18）
+
+发布链三道门禁（串行滚动、镜像一致性、发布后验收 `phase3-verify`）对「某节点掉线」**口径必须一致**：
+
+| 情形 | 三道门禁的行为 |
+|---|---|
+| 节点 Ready 且可调度 | 该 role 参与全部硬断言 |
+| 节点缺失 / NotReady / cordoned / 带 `NoSchedule`/`NoExecute` 污点 | 打 `WARN` 跳过该 role 的断言，**不计入 PASS**；PASS 行明示被跳过的 role |
+| 节点读取被 RBAC 拒绝 | **硬失败**（「读不到」≠「可跳过」，否则会以空集误判 PASS） |
+| 全部 role 都不可用 / 可用节点上 Pod 数为 0 | **硬失败**（空集不得判 PASS） |
+
+口径要点：**这是按实时节点状态的动态豁免，不是白名单。** 节点恢复 Ready 的下一刻，该 role 立即
+重新纳入全部硬断言；若它的 Deployment 仍是掉线期间的旧镜像，`[1/7]` 生产三角色 parity 会立刻判红——
+期望行为，强制下一次发布补齐版本滞后，不静默放行版本撕裂。
+
+机械影子：`tests/pre-flight/test_deploy_failclosed_rbac.sh`（RBAC 403 / 空集）、
+`tests/pre-flight/test_phase3_node_availability.sh`（RBAC 硬失败 / 空集硬失败 / 掉线跳过 / 恢复即收紧），
+均随 CI `script-gates` job 执行。
+决策记录：`.agents/notes/implemented/process/2026-12-18-phase3-verify-node-availability-parity.md`。
+
+### 8.1 掉线节点恢复后的放流量顺序（靠 review，无机械门禁）
+
+节点失联期间它的副本会长期 `Pending`，一旦节点 Ready 这些副本会**立刻启动并接流量**，跑的是掉线前
+的旧版本。因此恢复时必须按顺序：
+
+1. 先确认该 role 的 Deployment 已 apply 到与其它角色**同一 digest**（`kubectl -n ponyllm get deploy
+   ponyllm-gateway-<role> -o jsonpath='{.spec.template.spec.containers[0].image}'`）；
+2. 再让节点 Ready / 放流量；
+3. 随后重跑 `bash scripts/phase3-verify.sh --pod-ips`（此时该 role 已被重新纳入全部硬断言，
+   本次 PASS 才覆盖全拓扑）。
+

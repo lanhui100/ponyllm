@@ -62,6 +62,13 @@ jobs:
         shell: bash
         run: bash tests/pre-flight/test_deploy_failclosed_rbac.sh
 
+      # 2026-12-18：验收门禁的「节点不可用」口径必须与上游两道门禁一致
+      # （掉线节点的 role 跳过且不计入 PASS；RBAC 读不到节点/全角色不可用一律硬失败；
+      # 节点恢复 Ready 即刻重新纳入硬断言 —— 版本撕裂必红）。
+      - name: Check phase3-verify node availability contract
+        shell: bash
+        run: bash tests/pre-flight/test_phase3_node_availability.sh
+
   # backlog 账本门（pg-backlog v3）：独立 job，不并入服务端测试矩阵——
   # 判据真源是 scripts/backlog.mjs（v3 = lint 批次/fold 不变量 + doctor 跨归档/租约 + verify-archive 封存），
   # 与 Rust 构建无关，分开跑才不会互相拖累。
