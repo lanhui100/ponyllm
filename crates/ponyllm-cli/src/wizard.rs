@@ -227,6 +227,7 @@ pub fn run_interactive_init(output_path: &str) -> Result<(), Box<dyn std::error:
             ttfb_timeout_secs: None,
             egress_pool: Vec::new(),
             egress_strategy: ponyllm_config::default_egress_strategy(),
+            retry_policy: Default::default(),
         });
 
         let add_another_provider = Confirm::new("是否继续配置其他大模型提供商?")

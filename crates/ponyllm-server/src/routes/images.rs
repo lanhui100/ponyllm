@@ -407,21 +407,20 @@ async fn run_images_request(
         // both `None` = legacy single-proxy path, byte-identical to before.
         let (egress_pool, egress_clients) =
             state.egress_runtime_for_target(&provider_name, &target.physical_model);
-        let (rate_limits, ttfb_timeout) = {
+        let (rate_limits, ttfb_timeout, retry_policy) = {
             let cfg = state.config.read();
             let rl = cfg
                 .providers
                 .get(&provider_name)
                 .and_then(|p| p.effective_rate_limits(&parsed.clean_model_name));
-            let ttfb = cfg.effective_ttfb_timeout(&provider_name);
-            (rl, ttfb)
+            (rl, cfg.effective_ttfb_timeout(&provider_name), cfg.effective_retry_policy(&provider_name))
         };
         let executor = UpstreamExecutor::with_client(pool.clone(), http_client, max_retries)
             .with_downstream_headers(&headers)
             .with_opencode_zen(is_opencode_zen_target(&provider_name, &target_url))
             .with_gemini_app2api(is_gemini_app2api_target(&provider_name, &target_url))
             .with_rate_limits(rate_limits)
-            .with_ttfb_timeout(ttfb_timeout)
+            .with_ttfb_timeout(ttfb_timeout).with_retry_policy(retry_policy.clone())
             .with_egress(egress_pool, egress_clients)
             .with_event_sink(sink_ctx.clone(), state.event_sink(sink_ctx.clone()));
 

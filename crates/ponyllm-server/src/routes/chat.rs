@@ -45,11 +45,11 @@ fn extract_chat_prompt(msg: &ChatMessage) -> Option<String> {
     }
 }
 
-pub async fn handle_chat_completions(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    AppJson(req): AppJson<ChatCompletionRequest>,
-) -> impl IntoResponse {
+pub async fn handle_chat_completions(State(state): State<Arc<AppState>>, headers: HeaderMap, AppJson(req): AppJson<ChatCompletionRequest>) -> impl IntoResponse {
+    let is_s = req.stream == Some(true);
+    crate::patience::run_with_patience(state, headers, req, is_s, crate::patience::PatienceProtocol::OpenAiChat, |s, h, r| async move { handle_chat_completions_inner(State(s), h, AppJson(r)).await.into_response() }).await
+}
+async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, headers: HeaderMap, AppJson(req): AppJson<ChatCompletionRequest>) -> impl IntoResponse {
     let start_time = Instant::now();
     let request_id = format!("req_{}", uuid_simple());
     let endpoint = "/v1/chat/completions".to_string();
@@ -639,14 +639,13 @@ pub async fn handle_chat_completions(
         // routing): a suffixed request (`deepseek-v4-flash[1m]:economy`) must
         // hit the same model-level rate_limits as the plain name, otherwise
         // the model-level budget silently never applies.
-        let (rate_limits, ttfb_timeout) = {
+        let (rate_limits, ttfb_timeout, retry_policy) = {
             let cfg = state.config.read();
             let rl = cfg
                 .providers
                 .get(&target.provider_name)
                 .and_then(|p| p.effective_rate_limits(&parsed.clean_model_name));
-            let ttfb = cfg.effective_ttfb_timeout(&target.provider_name);
-            (rl, ttfb)
+            (rl, cfg.effective_ttfb_timeout(&target.provider_name), cfg.effective_retry_policy(&target.provider_name))
         };
         let executor = UpstreamExecutor::with_client(pool.clone(), http_client, max_retries)
             .with_downstream_headers(&headers)
@@ -656,7 +655,7 @@ pub async fn handle_chat_completions(
                 target.upstream_protocol == ponyllm_core::pool::UpstreamProtocol::Gemini,
             )
             .with_rate_limits(rate_limits)
-            .with_ttfb_timeout(ttfb_timeout)
+            .with_ttfb_timeout(ttfb_timeout).with_retry_policy(retry_policy.clone())
             .with_egress(egress_pool.clone(), egress_clients.clone())
             .with_event_sink(sink_ctx.clone(), state.event_sink(sink_ctx.clone()));
 
@@ -750,7 +749,7 @@ pub async fn handle_chat_completions(
                 .with_gemini(
                     target.upstream_protocol == ponyllm_core::pool::UpstreamProtocol::Gemini,
                 )
-                .with_rate_limits(rate_limits)
+                .with_rate_limits(rate_limits).with_retry_policy(retry_policy.clone())
                 .with_ttfb_timeout(if stream_attempt == 1 {
                     // First attempt keeps the configured TTFB verbatim
                     // (adversarial review FIX-1): a slow-but-healthy upstream
@@ -1319,7 +1318,7 @@ pub async fn handle_chat_completions(
                     .with_gemini(
                         target.upstream_protocol == ponyllm_core::pool::UpstreamProtocol::Gemini,
                     )
-                    .with_rate_limits(rate_limits)
+                    .with_rate_limits(rate_limits).with_retry_policy(retry_policy.clone())
                     .with_ttfb_timeout(if collect_attempt == 1 {
                         // FIX-1: first attempt keeps the configured TTFB verbatim.
                         ttfb_timeout
@@ -1832,11 +1831,7 @@ pub async fn handle_chat_completions(
     }
 
     let mut resp = crate::extractors::project_openai_error(&last_kind, &msg);
-    if let Some(secs) = last_retry_after {
-        if let Ok(v) = HeaderValue::from_str(&secs.to_string()) {
-            resp.headers_mut().insert("retry-after", v);
-        }
-    }
+    crate::routes::far_reset::apply_retry_and_stop_headers(&mut resp, &last_kind, last_retry_after); crate::patience::mark_if_eligible(&mut resp, &last_kind, last_retry_after);
     if let Ok(v) = HeaderValue::from_str(&request_id) {
         resp.headers_mut().insert("x-ponyllm-request-id", v);
     }

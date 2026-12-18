@@ -25,6 +25,10 @@ pub enum GatewayRoutingStrategy {
     Reliable,
     /// Balanced: Pareto weighted score
     Balanced,
+    /// Smart: Drain soonest-resetting healthy quota window first
+    Smart,
+    /// Pace: Balance remaining quota fraction against remaining window time
+    Pace,
 }
 
 impl FromStr for GatewayRoutingStrategy {
@@ -36,6 +40,8 @@ impl FromStr for GatewayRoutingStrategy {
             "speed" | "fastest" | "fast" | "s" => Ok(Self::Speed),
             "reliable" | "ha" | "stability" | "r" => Ok(Self::Reliable),
             "balanced" | "auto" | "b" => Ok(Self::Balanced),
+            "smart" | "quota_smart" | "drain" => Ok(Self::Smart),
+            "pace" | "quota_pace" | "smooth" => Ok(Self::Pace),
             _ => Err(format!("Unknown routing strategy '{}'", s)),
         }
     }
@@ -48,6 +54,8 @@ impl fmt::Display for GatewayRoutingStrategy {
             Self::Speed => write!(f, "speed"),
             Self::Reliable => write!(f, "reliable"),
             Self::Balanced => write!(f, "balanced"),
+            Self::Smart => write!(f, "smart"),
+            Self::Pace => write!(f, "pace"),
         }
     }
 }

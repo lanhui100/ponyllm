@@ -72,6 +72,16 @@ fn test_gateway_routing_strategy_default_and_parsing() {
         GatewayRoutingStrategy::Balanced
     );
 
+    assert_eq!(
+        GatewayRoutingStrategy::from_str("smart").unwrap(),
+        GatewayRoutingStrategy::Smart
+    );
+    assert_eq!(
+        GatewayRoutingStrategy::from_str("pace").unwrap(),
+        GatewayRoutingStrategy::Pace
+    );
+    assert_eq!(GatewayRoutingStrategy::Smart.to_string(), "smart");
+    assert_eq!(GatewayRoutingStrategy::Pace.to_string(), "pace");
     assert!(GatewayRoutingStrategy::from_str("unknown").is_err());
 }
 

@@ -30,8 +30,9 @@ use serde::de::Error as _;
 /// 兼容旧版写入器/读取器使用的 `version` 字段值（保持不变）。
 pub const SNAPSHOT_VERSION: u32 = 1;
 /// 当前磁盘格式 schema 版本：2 = 引入 `schema_version` 与 per-key 周期用量归档；
-/// 3 = 引入池级跨账号跨周期持久化累计基准 `pool_cycle_benchmark`。
-pub const SCHEMA_VERSION: u32 = 3;
+/// 3 = 引入池级跨账号跨周期持久化累计基准 `pool_cycle_benchmark`；
+/// 4 = 引入 per-key 运行时冷却/禁用状态与热缓存亲和性快照。
+pub const SCHEMA_VERSION: u32 = 4;
 /// 旧格式（无 `schema_version` 字段）的隐式 schema 版本。
 pub const LEGACY_SCHEMA_VERSION: u32 = 1;
 
@@ -54,6 +55,12 @@ pub struct TelemetrySnapshot {
     /// 池级跨账号跨周期持久化累计基准（v3；旧格式缺省为空，随周期保存单调累计）。
     #[serde(default)]
     pub pool_cycle_benchmark: PoolCycleBenchmark,
+    /// Per-key 运行时冷却/冻结/禁用状态快照（v4；旧格式缺省为空）。
+    #[serde(default)]
+    pub key_runtime_states: HashMap<String, ponyllm_core::pool::KeyRuntimeStateSnapshot>,
+    /// 跨重启提示词缓存亲和性快照（v4；旧格式缺省为空）。
+    #[serde(default)]
+    pub hot_cache_entries: Vec<ponyllm_core::pool::HotCacheEntrySnapshot>,
 }
 
 fn default_version() -> u32 {
@@ -71,6 +78,8 @@ impl Default for TelemetrySnapshot {
             streams: HashMap::new(),
             key_usages: HashMap::new(),
             pool_cycle_benchmark: PoolCycleBenchmark::default(),
+            key_runtime_states: HashMap::new(),
+            hot_cache_entries: Vec::new(),
         }
     }
 }
@@ -283,10 +292,11 @@ pub fn load_snapshot(path: &Path) -> Option<TelemetrySnapshot> {
         );
         return None;
     }
+    let prev_schema = file.schema_version;
     if migrate_snapshot_file(&mut file) {
         tracing::info!(
             "telemetry snapshot schema migrated ({} -> {}) at {:?}",
-            LEGACY_SCHEMA_VERSION,
+            prev_schema,
             SCHEMA_VERSION,
             path
         );

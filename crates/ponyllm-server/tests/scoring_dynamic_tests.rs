@@ -114,3 +114,92 @@ fn test_node_latency_metrics_dynamic_update_and_speed_scoring() {
     assert_eq!(targets[0].provider_name, "fast_node");
     assert_eq!(targets[1].provider_name, "slow_node");
 }
+
+#[test]
+fn test_speed_strategy_tie_band_and_cold_node_probing_via_app_state() {
+    use std::sync::Arc;
+
+    let mut cfg = GatewayConfig::default();
+    let mut p1 = ProviderConfig::default();
+    p1.base_url = "https://p1.example/v1".into();
+    p1.default_model = "demo-model".into();
+    p1.models = vec!["demo-model".into()];
+    let mut p2 = ProviderConfig::default();
+    p2.base_url = "https://p2.example/v1".into();
+    p2.default_model = "demo-model".into();
+    p2.models = vec!["demo-model".into()];
+    cfg.providers = HashMap::from([("p1".to_string(), p1), ("p2".to_string(), p2)]);
+
+    let state = AppState::new(cfg);
+    let pool1 = Arc::new(KeyPool::new("p1", RoutingStrategy::RoundRobin));
+    pool1.add_key(ApiKeyEntry::new("k1", "sk-1", 1, 1));
+    let pool2 = Arc::new(KeyPool::new("p2", RoutingStrategy::RoundRobin));
+    pool2.add_key(ApiKeyEntry::new("k2", "sk-2", 1, 1));
+    state.register_pool("p1", pool1);
+    state.register_pool("p2", pool2);
+
+    // Measure p1 as fast; leave p2 unmeasured (cold).
+    state.get_or_create_node_metrics("p1").update(Some(100.0), Some(100.0), false);
+
+    let parsed = ParsedRequestModel::parse("demo-model");
+    // First 4 non-pinned requests pick measured p1; 5th probes unmeasured p2.
+    for i in 1..=5 {
+        let targets = state
+            .resolve_routed_targets(&parsed, Some(GatewayRoutingStrategy::Speed))
+            .unwrap();
+        if i < 5 {
+            assert_eq!(targets[0].provider_name, "p1", "req {i} should pick measured p1");
+        } else {
+            assert_eq!(targets[0].provider_name, "p2", "req 5 should probe cold p2");
+        }
+    }
+}
+
+#[test]
+fn test_smart_and_pace_quota_routing_via_app_state() {
+    use std::sync::Arc;
+
+    let mut cfg = GatewayConfig::default();
+    let mut p_heavy = ProviderConfig::default();
+    p_heavy.base_url = "https://heavy.example/v1".into();
+    p_heavy.default_model = "quota-model".into();
+    p_heavy.models = vec!["quota-model".into()];
+    let mut p_light = ProviderConfig::default();
+    p_light.base_url = "https://light.example/v1".into();
+    p_light.default_model = "quota-model".into();
+    p_light.models = vec!["quota-model".into()];
+    cfg.providers = HashMap::from([
+        ("heavy".to_string(), p_heavy),
+        ("light".to_string(), p_light),
+    ]);
+
+    let state = AppState::new(cfg);
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+
+    let pool_heavy = Arc::new(KeyPool::new("heavy", RoutingStrategy::RoundRobin));
+    let k_heavy = ApiKeyEntry::new("kh", "sk-h", 1, 1);
+    k_heavy.usage_tracker.observe_upstream_probe(now_ms, 0.25);
+    pool_heavy.add_key(k_heavy);
+
+    let pool_light = Arc::new(KeyPool::new("light", RoutingStrategy::RoundRobin));
+    let k_light = ApiKeyEntry::new("kl", "sk-l", 1, 1);
+    k_light.usage_tracker.observe_upstream_probe(now_ms, 0.85);
+    pool_light.add_key(k_light);
+
+    state.register_pool("heavy", pool_heavy);
+    state.register_pool("light", pool_light);
+
+    let parsed = ParsedRequestModel::parse("quota-model");
+    let smart_targets = state
+        .resolve_routed_targets(&parsed, Some(GatewayRoutingStrategy::Smart))
+        .unwrap();
+    assert_eq!(smart_targets[0].provider_name, "light");
+
+    let pace_targets = state
+        .resolve_routed_targets(&parsed, Some(GatewayRoutingStrategy::Pace))
+        .unwrap();
+    assert_eq!(pace_targets[0].provider_name, "light");
+}

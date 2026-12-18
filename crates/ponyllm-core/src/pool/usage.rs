@@ -852,6 +852,14 @@ impl KeyUsageTracker {
         }
     }
 
+    /// Lightweight read-only accessor for the latest 5h and weekly upstream
+    /// remaining-fraction probes `(timestamp_ms, remaining_fraction)`.
+    pub fn last_probe_remaining(&self) -> (Option<(u64, f64)>, Option<(u64, f64)>) {
+        let h5 = self.last_probe_snapshot.read().map(|(t, f, ..)| (t, f));
+        let wk = self.last_probe_weekly.read().map(|(t, f, ..)| (t, f));
+        (h5, wk)
+    }
+
     pub fn export_snapshot(&self) -> KeyUsageStateSnapshot {
         let last_probe = self
             .last_probe_snapshot

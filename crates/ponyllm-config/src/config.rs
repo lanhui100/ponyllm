@@ -1,3 +1,5 @@
+use crate::defaults::*;
+use ponyllm_core::executor::RetryPolicyConfig;
 use ponyllm_core::pool::{
     default_cached_price, default_input_price, default_output_price, BillingMode,
     ModelThinkingSpec, ModelTier, PricingConfig, PricingMode, PricingPeriod, UpstreamProtocol,
@@ -45,6 +47,12 @@ pub struct GatewaySection {
     pub bind: String,
     #[serde(default = "default_retries")]
     pub max_retries: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retry_codes: Vec<u16>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pass_codes: Vec<u16>,
+    #[serde(default)]
+    pub patience_secs: u64,
     #[serde(default = "default_capacity")]
     pub flight_recorder_capacity: usize,
     /// Total wall-clock budget for one upstream call, in seconds (default 1200 =
@@ -517,61 +525,6 @@ pub fn validate_gateway_key_strength(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn default_admin_write_enabled() -> bool {
-    false
-}
-
-/// G3 default: wildcard `If-Match: *` stays accepted unless explicitly disabled.
-fn default_admin_allow_wildcard_if_match() -> bool {
-    true
-}
-
-fn default_antigravity_auto_refresh() -> bool {
-    true
-}
-
-fn default_antigravity_refresh_interval_secs() -> u64 {
-    86400
-}
-
-pub fn default_request_body_limit() -> usize {
-    128 * 1024 * 1024 // 128MB
-}
-
-fn default_bind() -> String {
-    "127.0.0.1:8080".to_string()
-}
-fn default_retries() -> usize {
-    3
-}
-fn default_capacity() -> usize {
-    200
-}
-
-/// Default total upstream budget: 20 minutes (see [`GatewaySection::upstream_timeout_secs`]).
-pub fn default_upstream_timeout_secs() -> u64 {
-    1200
-}
-
-/// Range guard shared by gateway/provider/model timeout overrides.
-/// Accepts `60..=1800` seconds so a 0/1 typo cannot pin connections for
-/// seconds or kill long streams instantly.
-pub fn validate_upstream_timeout_secs(v: u64, label: &str) -> Result<(), String> {
-    if (60..=1800).contains(&v) {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} 必须在 60~1800 秒之间（收到 {}），防止误配导致长流被秒杀或死连占资源",
-            label, v
-        ))
-    }
-}
-fn default_web_enabled() -> bool {
-    true
-}
-fn default_web_dist_dir() -> String {
-    "web/dist".to_string()
-}
 pub fn generate_secure_api_key() -> String {
     let raw = uuid::Uuid::new_v4().simple().to_string();
     format!("sk-pony-{}", raw)
@@ -655,6 +608,9 @@ impl Default for GatewaySection {
             admin_session_ttl_secs: default_admin_session_ttl_secs(),
             auto_models: default_auto_models(),
             aggregate_models: Vec::new(),
+            retry_codes: Vec::new(),
+            pass_codes: Vec::new(),
+            patience_secs: 0,
         }
     }
 }
@@ -833,6 +789,8 @@ pub struct ProviderSection {
     pub output_price: f64,
     #[serde(default)]
     pub models: Vec<String>,
+    #[serde(flatten)]
+    pub retry_policy: RetryPolicyConfig,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub model_configs: Vec<ModelConfig>,
     #[serde(default)]
@@ -1320,6 +1278,7 @@ impl ConfigFile {
                 rate_limits: None,
                 egress_pool: Vec::new(),
                 egress_strategy: default_egress_strategy(),
+                retry_policy: RetryPolicyConfig::default(),
             });
         entry.base_url = base_url.to_string();
         entry.default_model = default_model.to_string();
@@ -1753,6 +1712,7 @@ mod tests {
             }),
             egress_pool: Vec::new(),
             egress_strategy: default_egress_strategy(),
+                retry_policy: RetryPolicyConfig::default(),
         };
         // No model override: full provider default.
         let resolved = prov.effective_rate_limits("m1").unwrap();
@@ -1808,6 +1768,7 @@ mod tests {
             rate_limits: None,
             egress_pool: Vec::new(),
             egress_strategy: default_egress_strategy(),
+                retry_policy: RetryPolicyConfig::default(),
         };
         assert_eq!(none_prov.effective_rate_limits("nope"), None);
     }

@@ -2946,7 +2946,7 @@ where
     E: Send + std::fmt::Display + 'static,
 {
     downstream_heartbeat_guard(
-        TelemetryStream::new(stream, failure_ctx),
+        TelemetryStream::new(crate::loop_guard::loop_guard_stream(stream), failure_ctx),
         DEFAULT_DOWNSTREAM_HEARTBEAT_INTERVAL,
     )
 }

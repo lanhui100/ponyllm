@@ -1,4 +1,5 @@
 use super::*;
+    use crate::pool::KeyState;
 use serde_json::json;
 
 #[cfg(test)]
