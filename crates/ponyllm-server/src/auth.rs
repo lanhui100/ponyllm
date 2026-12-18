@@ -238,6 +238,13 @@ pub fn verify_user_jwt(
     if user.token_version != claims.tv {
         return Err(JwtRejection::UserInvalid);
     }
+    let live_role = match user.role {
+        ponyllm_core::UserRole::Admin => "admin",
+        ponyllm_core::UserRole::User => "user",
+    };
+    if claims.role != live_role {
+        return Err(JwtRejection::UserInvalid);
+    }
     Ok(claims)
 }
 

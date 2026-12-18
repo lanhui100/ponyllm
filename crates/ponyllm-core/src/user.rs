@@ -127,6 +127,26 @@ impl UserQuotaTracker {
         self.users.insert(user_id, state);
     }
 
+    /// Synchronize the tracker with an authoritative user slice:
+    /// upserts all live entries (preserving existing used_tokens counters)
+    /// and removes any stale entries no longer present.
+    pub fn sync_users(&self, live_users: &[UserEntry]) {
+        let live_ids: std::collections::HashSet<&str> =
+            live_users.iter().map(|u| u.id.as_str()).collect();
+        let stale_ids: Vec<String> = self
+            .users
+            .iter()
+            .filter(|item| !live_ids.contains(item.key().as_str()))
+            .map(|item| item.key().clone())
+            .collect();
+        for stale_id in stale_ids {
+            self.users.remove(&stale_id);
+        }
+        for user in live_users {
+            self.upsert_user(user.clone());
+        }
+    }
+
     /// Remove a user.
     pub fn remove_user(&self, user_id: &str) -> Option<UserEntry> {
         self.users

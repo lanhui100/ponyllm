@@ -359,7 +359,9 @@ pub async fn handle_user_change_password(
         ponyllm_core::password::PBKDF2_ITERATIONS,
     );
     {
-        let slot = file.gateway.users.iter_mut().find(|u| u.id == uid).unwrap();
+        let Some(slot) = file.gateway.users.iter_mut().find(|u| u.id == uid) else {
+            return unauthorized_json();
+        };
         slot.password_hash = Some(new_hash);
         slot.token_version = slot.token_version.saturating_add(1);
     }

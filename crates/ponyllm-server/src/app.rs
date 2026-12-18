@@ -93,10 +93,14 @@ fn allowed_headers() -> Vec<axum::http::HeaderName> {
 pub const WEB_DIST_MISSING_WARN: &str =
     "[web] web/dist 缺失，Web 控制台未托管（网关转发不受影响）；用 `--no-web` 可显式关闭";
 
-async fn auth_middleware(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
+async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, next: Next) -> Response {
     use crate::auth::{authenticate, classify_resource, scope_allows, AuthVerdict, Resource};
     use ponyllm_config::AuthCompat;
     use std::net::{IpAddr, SocketAddr};
+
+    // Always strip caller-supplied identity headers at middleware entry to prevent spoofing.
+    req.headers_mut().remove("x-user-id");
+    req.headers_mut().remove("x-key-id");
 
     let path = req.uri().path().to_string();
     // /health, /metrics and /oauth2callback endpoints are exempt from authentication
@@ -369,6 +373,63 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, req: Request, next:
         };
         tracing::warn!(client_ip = %client_ip_str, user_agent, %method, %path, scope = scope.as_str(), resource = name, reason = "privilege_boundary_violation", "admin privilege boundary violation rejected (403, session cookie)");
         return crate::auth::forbidden(name);
+    }
+
+    // Phase-0 fix: when neither Authorization nor x-api-key nor ponyllm_session
+    // is used, allow the HttpOnly `ponyllm_jwt` cookie through the JWT admin
+    // bridge for SAFE READ-ONLY requests (GET/HEAD on AdminRead/Tele*/Quota).
+    // State-changing AdminWrite requests remain Bearer-only to prevent CSRF.
+    let is_safe_method = method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD");
+    if headers.get("authorization").is_none()
+        && headers.get("x-api-key").is_none()
+        && crate::routes::session::session_cookie_sid(headers).is_none()
+        && state.user_plane_enabled
+        && is_safe_method
+        && matches!(
+            resource,
+            Resource::AdminRead
+                | Resource::TeleFull
+                | Resource::TeleSummary
+                | Resource::Quota
+        )
+    {
+        if let Some(cookie_jwt) = crate::routes::user::extract_user_jwt_from_cookie(headers) {
+            if state.auth_ratelimiter.check(client_ip, "jwt-cookie").is_err() {
+                return crate::auth::rate_limited();
+            }
+            let Some(secret) = state.jwt_secret.clone() else {
+                return crate::auth::unauthorized("JWT verification unavailable");
+            };
+            match crate::auth::verify_user_jwt(
+                &cookie_jwt,
+                &secret,
+                state.jwt_issuer,
+                &state.user_tracker,
+            ) {
+                Ok(claims) => {
+                    if claims.role == "admin" {
+                        let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) else {
+                            return crate::auth::unauthorized("invalid subject");
+                        };
+                        req.headers_mut()
+                            .insert(axum::http::HeaderName::from_static("x-user-id"), val);
+                        req.extensions_mut().insert(crate::auth::CallerIdentity {
+                            scope: ponyllm_config::KeyScope::Admin,
+                            key_id: None,
+                            user_id: Some(claims.sub.clone()),
+                        });
+                        return next.run(req).await;
+                    }
+                    return crate::auth::forbidden("jwt-user-on-admin");
+                }
+                Err(_) => {
+                    state
+                        .auth_ratelimiter
+                        .record_failure(client_ip, "jwt-cookie");
+                    return crate::auth::unauthorized("invalid or expired session token");
+                }
+            }
+        }
     }
 
     let strict = matches!(compat, AuthCompat::Strict);
