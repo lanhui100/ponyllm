@@ -136,7 +136,7 @@ async function handleLogout(): Promise<void> {
           <UiButton type="button" variant="ghost" @click="handleLogout">
             退出登录
           </UiButton>
-          <UiButton type="submit" variant="primary" :disabled="submitting">
+          <UiButton type="submit" variant="default" :disabled="submitting">
             {{ submitting ? '正在保存...' : '确认修改并继续' }}
           </UiButton>
         </div>
