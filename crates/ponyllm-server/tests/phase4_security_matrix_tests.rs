@@ -84,6 +84,7 @@ async fn security_matrix_jwt_tamper_idor_csrf_and_spoof_resistance() {
     let mut gw = GatewayConfig::default();
     gw.admin_write_enabled = true;
     gw.user_tokens_enabled = true;
+    gw.auth_fail_limit = 3;
     gw.jwt_secret = Some(JWT_SECRET.to_string());
     gw.gateway_keys = vec![e_adm];
     gw.users = cfg_file.gateway.users.clone();
@@ -234,6 +235,48 @@ async fn security_matrix_jwt_tamper_idor_csrf_and_spoof_resistance() {
         .unwrap()
         .to_string();
 
+    // Bob's token listing must not contain Alice's token.
+    let bob_list = client
+        .get(format!("http://{addr}/api/user/tokens"))
+        .bearer_auth(&bob_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bob_list.status(), StatusCode::OK);
+    let bob_tokens: serde_json::Value = bob_list.json().await.unwrap();
+    assert!(!bob_tokens.to_string().contains(&alice_key_id));
+
+    // Authenticated low-privilege JWT with spoofed x-user-id/x-key-id still resolves to Alice.
+    let spoof_me = client
+        .get(format!("http://{addr}/api/user/me"))
+        .bearer_auth(&alice_jwt)
+        .header("x-user-id", "usr-admin")
+        .header("x-key-id", "spoofed-key")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(spoof_me.status(), StatusCode::OK);
+    assert_eq!(spoof_me.json::<serde_json::Value>().await.unwrap()["id"], "usr-alice");
+
+    // Mutating payload role from user -> admin on a legitimately signed JWT -> 401.
+    let mut parts = alice_jwt.split('.').collect::<Vec<_>>();
+    let escalated_payload = URL_SAFE_NO_PAD.encode(
+        serde_json::to_vec(&json!({
+            "sub": "usr-alice", "username": "alice", "role": "admin",
+            "tv": 0, "iat": now, "exp": now + 3600, "iss": "ponyllm"
+        }))
+        .unwrap(),
+    );
+    parts[1] = &escalated_payload;
+    let tampered = parts.join(".");
+    let tamper_res = client
+        .get(format!("http://{addr}/api/admin/overview"))
+        .bearer_auth(&tampered)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(tamper_res.status(), StatusCode::UNAUTHORIZED);
+
     // Bob attempts IDOR delete & rotate on Alice's token -> 404 (not found / isolated).
     let idor_del = client
         .delete(format!("http://{addr}/api/user/tokens/{alice_key_id}"))
@@ -260,4 +303,27 @@ async fn security_matrix_jwt_tamper_idor_csrf_and_spoof_resistance() {
         .await
         .unwrap();
     assert_eq!(csrf_write.status(), StatusCode::UNAUTHORIZED);
+
+    // 8. HTTP-level (IP, username) login rate limiting: locking out bob MUST NOT lock out alice.
+    let mut saw_429 = false;
+    for _ in 0..12 {
+        let r = client
+            .post(format!("http://{addr}/api/user/login"))
+            .json(&json!({"username": "bob", "password": "wrong-password-123"}))
+            .send()
+            .await
+            .unwrap();
+        if r.status() == StatusCode::TOO_MANY_REQUESTS {
+            saw_429 = true;
+            break;
+        }
+    }
+    assert!(saw_429, "repeated wrong password for bob must hit HTTP 429");
+    let alice_still_ok = client
+        .post(format!("http://{addr}/api/user/login"))
+        .json(&json!({"username": "alice", "password": "AliceStrong#2026!"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(alice_still_ok.status(), StatusCode::OK, "bob lockout must not DoS alice on same IP");
 }

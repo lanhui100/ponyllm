@@ -73,6 +73,9 @@ jobs:
     name: Secret scanning (gitleaks)
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -226,7 +229,7 @@ jobs:
 
   build-and-push-image:
     name: Build & Push GHCR Image
-    needs: [script-gates, backlog-ledger, test, web, audit]
+    needs: [script-gates, secret-scan, backlog-ledger, test, web, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

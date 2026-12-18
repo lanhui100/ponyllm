@@ -180,14 +180,9 @@ pub async fn handle_user_login(
     };
 
     let ip = ip.0;
-    let user_rl_key = format!("login:{}", payload.username.trim().to_ascii_lowercase());
-    // check-before-hash: dual-dimension (IP, "login") + (IP, username) budget gate.
-    if state
-        .auth_ratelimiter
-        .check(ip, LOGIN_RATELIMIT_PREFIX)
-        .is_err()
-        || state.auth_ratelimiter.check_key(ip, &user_rl_key).is_err()
-    {
+    let user_rl_key = format!("{LOGIN_RATELIMIT_PREFIX}:{}", payload.username.trim().to_ascii_lowercase());
+    // check-before-hash: per-(IP, username) budget isolates users behind shared NAT/VPN.
+    if state.auth_ratelimiter.check_key(ip, &user_rl_key).is_err() {
         return (
             axum::http::StatusCode::TOO_MANY_REQUESTS,
             Json(json!({
@@ -210,32 +205,20 @@ pub async fn handle_user_login(
         .find(|u| u.username.as_deref() == Some(payload.username.as_str()))
         .filter(|u| u.password_hash.is_some());
     let Some(user) = user else {
-        state
-            .auth_ratelimiter
-            .record_failure(ip, LOGIN_RATELIMIT_PREFIX);
         state.auth_ratelimiter.record_failure_key(ip, &user_rl_key);
         return login_invalid_credentials();
     };
     let phc = user.password_hash.as_deref().unwrap_or_default();
     if !ponyllm_core::password::verify_password(&payload.password, phc) {
-        state
-            .auth_ratelimiter
-            .record_failure(ip, LOGIN_RATELIMIT_PREFIX);
         state.auth_ratelimiter.record_failure_key(ip, &user_rl_key);
         return login_invalid_credentials();
     }
     if !user.enabled {
         // Disabled users share the same envelope (no oracle for account state).
-        state
-            .auth_ratelimiter
-            .record_failure(ip, LOGIN_RATELIMIT_PREFIX);
         state.auth_ratelimiter.record_failure_key(ip, &user_rl_key);
         return login_invalid_credentials();
     }
-    // Success clears both (ip, "login") and (ip, username) failure budgets.
-    state
-        .auth_ratelimiter
-        .clear_failures(ip, LOGIN_RATELIMIT_PREFIX);
+    // Success clears only this (ip, username) failure budget.
     state.auth_ratelimiter.clear_failures_key(ip, &user_rl_key);
 
     let now = now_secs();
