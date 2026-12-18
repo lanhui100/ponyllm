@@ -846,3 +846,83 @@ describe('GovernanceView provider billing_mode regression', () => {
     app.unmount();
   });
 });
+
+
+describe('GovernanceView Stage 3 L1 Hotspot Summary Strip & Alert Filter', () => {
+  let router: ReturnType<typeof createRouter>;
+  let pinia: ReturnType<typeof createPinia>;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    pinia = createPinia();
+    setActivePinia(pinia);
+    router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div/>' } }] });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    container.remove();
+  });
+
+  it('renders L1 hotspot summary strip and filters providers by alert keys with aria-pressed', async () => {
+    const session = useSessionStore(pinia);
+    session.login('sk-admin-token');
+
+    vi.spyOn(adminApi, 'getOverview').mockReturnValue({
+      send: () => Promise.resolve({
+        version: '0.2.43',
+        bind: '127.0.0.1:8080',
+        auth_mode: 'token',
+        providers: 2,
+        keys: 2,
+        keys_active: 1,
+        hot_reload_ms: 500,
+        admin_write_enabled: true,
+        config_version: 15,
+      }),
+    } as any);
+    vi.spyOn(adminApi, 'getProviders').mockReturnValue({
+      send: () => Promise.resolve([
+        { name: 'healthy-p', base_url: 'https://a.example/v1', default_model: 'm1', strategy: 'priority', billing_mode: 'metered', input_price: 0, cached_price: 0, output_price: 0, models: 1 },
+        { name: 'alert-p', base_url: 'https://b.example/v1', default_model: 'm2', strategy: 'priority', billing_mode: 'metered', input_price: 0, cached_price: 0, output_price: 0, models: 1 },
+      ]),
+    } as any);
+    vi.spyOn(adminApi, 'getModels').mockReturnValue({ send: () => Promise.resolve([]) } as any);
+    vi.spyOn(adminApi, 'getKeys').mockReturnValue({
+      send: () => Promise.resolve([
+        { id: 'k1', provider: 'healthy-p', masked_key: 'sk-1***', priority: 1, weight: 10, state: 'active' },
+        { id: 'k2', provider: 'alert-p', masked_key: 'sk-2***', priority: 1, weight: 10, state: 'cooling_down' },
+      ]),
+    } as any);
+
+    const app = createApp(GovernanceView);
+    app.use(router);
+    app.use(pinia);
+    app.mount(container);
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 20));
+
+    const strip = container.querySelector('[data-testid="hotspot-summary-strip"]');
+    expect(strip).not.toBeNull();
+    expect(strip?.textContent).toContain('1 密钥异常');
+
+    // Initially both providers are shown
+    expect(container.querySelectorAll('[data-testid="provider-row"]').length).toBe(2);
+
+    // Click alert filter button
+    const filterBtn = container.querySelector('[data-testid="filter-alerts-btn"]') as HTMLButtonElement;
+    expect(filterBtn).not.toBeNull();
+    expect(filterBtn.getAttribute('aria-pressed')).toBe('false');
+    filterBtn.click();
+    await nextTick();
+
+    expect(filterBtn.getAttribute('aria-pressed')).toBe('true');
+    const filteredRows = container.querySelectorAll('[data-testid="provider-row"]');
+    expect(filteredRows.length).toBe(1);
+    expect(filteredRows[0].textContent).toContain('alert-p');
+
+    app.unmount();
+  });
+});
