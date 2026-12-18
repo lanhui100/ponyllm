@@ -50,7 +50,7 @@ async function submit(): Promise<void> {
     const { changeUserPassword } = await import('../lib/userApi');
     const resp = await changeUserPassword(oldPassword.value, newPassword.value);
     if (resp?.access_token) {
-      session.loginWithJwt(resp.access_token, session.role, false);
+      session.loginWithJwt(resp.access_token, session.role, false, session.permissions);
     } else {
       session.logout();
       window.location.assign('/connect');

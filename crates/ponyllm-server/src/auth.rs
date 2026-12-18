@@ -162,12 +162,6 @@ fn query_has_full(query: Option<&str>) -> bool {
     })
 }
 
-/// Whether `scope` may enter `resource` (frozen matrix, contract §3.2).
-///
-/// - `admin`: everything.
-/// - `inference` (= agent): inference + quota + telemetry summaries.
-/// - `readonly` (= viewer): admin reads + quota + telemetry summaries.
-/// -rotate / full frames / writes are admin-only.
 /// Map a gateway [`Resource`] to the unified RBAC [`ponyllm_core::Permission`].
 /// `UserAdmin` is method-sensitive and checked explicitly in middleware.
 pub fn resource_permission(resource: Resource) -> Option<ponyllm_core::Permission> {
@@ -184,8 +178,27 @@ pub fn resource_permission(resource: Resource) -> Option<ponyllm_core::Permissio
     }
 }
 
+/// True for `/api/admin/**` write endpoints that mutate users, gateway keys,
+/// legacy API keys, or rotate secrets. Requires `Permission::RoleManage`
+/// (never granted to `operator`).
+pub fn is_privileged_admin_write_path(method: &str, path: &str) -> bool {
+    if method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD") {
+        return false;
+    }
+    path == "/api/admin/users"
+        || path.starts_with("/api/admin/users/")
+        || path == "/api/admin/gateway-keys"
+        || path.starts_with("/api/admin/gateway-keys/")
+        || path == "/api/admin/keys"
+        || path.starts_with("/api/admin/keys/")
+        || path == "/api/admin/auth/rotate"
+}
+
 /// Whether a human [`ponyllm_core::UserRole`] is authorized for `resource` via the JWT bridge.
 pub fn jwt_role_allows_resource(role: ponyllm_core::UserRole, resource: Resource) -> bool {
+    if matches!(resource, Resource::Exempt) {
+        return true;
+    }
     match resource_permission(resource) {
         None => role.is_privileged_admin(),
         Some(perm) => ponyllm_core::role_has_permission(role, perm),
@@ -203,6 +216,12 @@ pub fn jwt_role_to_key_scope(role: ponyllm_core::UserRole) -> KeyScope {
     }
 }
 
+/// Whether `scope` may enter `resource` (frozen matrix, contract §3.2).
+///
+/// - `admin`: everything.
+/// - `inference` (= agent): inference + quota + telemetry summaries.
+/// - `readonly` (= viewer): admin reads + quota + telemetry summaries.
+/// - rotate / full frames / writes are admin-only.
 pub fn scope_allows(scope: KeyScope, resource: Resource) -> bool {
     match scope {
         KeyScope::Admin => true,

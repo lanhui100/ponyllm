@@ -188,7 +188,7 @@ async function submit(): Promise<void> {
   try {
     const { loginWithPassword } = await import('../lib/userApi');
     const resp = await loginWithPassword(username, password);
-    session.loginWithJwt(resp.access_token, resp.user.role, resp.user.must_change_password);
+    session.loginWithJwt(resp.access_token, resp.user.role, resp.user.must_change_password, resp.user.permissions);
     await enterUserHome();
   } catch (loginErr) {
     const code = (loginErr as Error & { code?: unknown }).code;

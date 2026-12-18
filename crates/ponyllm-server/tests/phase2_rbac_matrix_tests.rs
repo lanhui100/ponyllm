@@ -205,6 +205,32 @@ async fn rbac_enforcement_last_admin_revocation_and_audit_trail() {
         .unwrap();
     assert_eq!(demote_last.status(), StatusCode::CONFLICT);
 
+    // 4b. Operator MUST be blocked from privileged /api/admin write paths (gateway-keys, users, auth/rotate).
+    for (label, url) in [
+        ("issue-gateway-key", format!("http://{addr}/api/admin/gateway-keys")),
+        ("create-legacy-user", format!("http://{addr}/api/admin/users")),
+        ("rotate-auth", format!("http://{addr}/api/admin/auth/rotate")),
+    ] {
+        let r = client
+            .post(&url)
+            .bearer_auth(&op_jwt)
+            .json(&json!({"name": "evil", "scope": "admin", "id": "evil-u"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "operator must be blocked on {label}");
+    }
+
+    // 4c. Legacy /api/admin/users DELETE also enforces last_admin_protected.
+    let del_last_legacy = client
+        .delete(format!("http://{addr}/api/admin/users/usr-super"))
+        .header("If-Match", "\"0\"")
+        .bearer_auth(&super_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(del_last_legacy.status(), StatusCode::CONFLICT);
+
     // 5. Downgrading operator -> user bumps token_version and immediately revokes old op_jwt.
     let down_op = client
         .put(format!("http://{addr}/api/user/admin/users/usr-op"))
@@ -231,6 +257,7 @@ async fn rbac_enforcement_last_admin_revocation_and_audit_trail() {
     let created = client
         .post(format!("http://{addr}/api/user/admin/users"))
         .header("x-admin-actor", "spoofed-actor")
+        .header("x-forwarded-for", "198.51.100.250")
         .bearer_auth(&super_jwt)
         .json(&json!({"username": "tempuser", "password": secret_pw, "role": "auditor"}))
         .send()
@@ -269,6 +296,7 @@ async fn rbac_enforcement_last_admin_revocation_and_audit_trail() {
     assert!(audit_text.contains("\"user.delete\""));
     assert!(audit_text.contains("\"actor\":\"usr-super\""));
     assert!(!audit_text.contains("spoofed-actor"));
+    assert!(!audit_text.contains("198.51.100.250"));
     assert!(!audit_text.contains(secret_pw));
     assert!(!audit_text.contains(reset_pw));
     assert!(!audit_text.contains("pbkdf2"));

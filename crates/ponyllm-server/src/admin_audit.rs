@@ -59,6 +59,9 @@ pub fn actor_from_headers(headers: &axum::http::HeaderMap) -> String {
 /// segment is used: later segments are caller-appendable and would let a writer
 /// forge its own audit trail.
 pub fn source_ip_from_headers(headers: &axum::http::HeaderMap) -> String {
+    if let Some(resolved) = header_str(headers, "x-resolved-client-ip") {
+        return resolved.to_string();
+    }
     if let Some(xff) = header_str(headers, "x-forwarded-for") {
         if let Some(first) = xff
             .split(',')

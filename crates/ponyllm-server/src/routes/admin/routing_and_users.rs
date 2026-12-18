@@ -772,11 +772,32 @@ pub async fn handle_users_update(
             .into_response();
     };
 
+    let was_enabled = file.gateway.users[idx].enabled;
+    let was_enabled_admin = was_enabled && file.gateway.users[idx].role.is_privileged_admin();
+    if was_enabled_admin && payload.enabled == Some(false) {
+        let enabled_admins = file
+            .gateway
+            .users
+            .iter()
+            .filter(|u| u.enabled && u.role.is_privileged_admin())
+            .count();
+        if enabled_admins <= 1 {
+            return (
+                StatusCode::CONFLICT,
+                Json(json!({"error": {"message": "cannot disable the last enabled administrator", "code": "last_admin_protected"}})),
+            )
+                .into_response();
+        }
+    }
     if let Some(n) = payload.name {
         file.gateway.users[idx].name = n.trim().to_string();
     }
     if let Some(e) = payload.enabled {
         file.gateway.users[idx].enabled = e;
+        if was_enabled && !e {
+            file.gateway.users[idx].token_version =
+                file.gateway.users[idx].token_version.saturating_add(1);
+        }
     }
     if let Some(am) = payload.allowed_models {
         file.gateway.users[idx].allowed_models = Some(am);
@@ -786,6 +807,7 @@ pub async fn handle_users_update(
     }
 
     let updated = file.gateway.users[idx].clone();
+    let ver_before = file.config_version;
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
         Ok(v) => v,
         Err(resp) => return resp,
@@ -793,6 +815,15 @@ pub async fn handle_users_update(
 
     // Mirror to memory
     crate::user_admin::mirror_user_upsert(&state, updated.clone());
+    super::write_admin_audit(
+        &state,
+        &headers,
+        "admin.user.update",
+        &user_id,
+        ver_before,
+        new_ver,
+        json!({"enabled": updated.enabled, "token_version": updated.token_version}),
+    );
 
     let used = state.user_tracker.get_used_tokens(&user_id);
     (StatusCode::OK, Json(user_view(&updated, used, new_ver))).into_response()
@@ -825,6 +856,23 @@ pub async fn handle_users_delete(
         return resp;
     }
 
+    if let Some(target) = file.gateway.users.iter().find(|u| u.id == user_id) {
+        if target.enabled && target.role.is_privileged_admin() {
+            let enabled_admins = file
+                .gateway
+                .users
+                .iter()
+                .filter(|u| u.enabled && u.role.is_privileged_admin())
+                .count();
+            if enabled_admins <= 1 {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(json!({"error": {"message": "cannot delete the last enabled administrator", "code": "last_admin_protected"}})),
+                )
+                    .into_response();
+            }
+        }
+    }
     let Some((removed, cascade_key_ids)) =
         crate::user_admin::cascade_delete_user_from_config(&mut file, &user_id)
     else {

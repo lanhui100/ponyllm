@@ -57,7 +57,7 @@ export interface UpdateTokenRequest {
 export interface AdminUserView {
   id: string;
   username: string | null;
-  role: string;
+  role: UserRoleWire;
   name: string;
   enabled: boolean;
   allowed_models: string[] | null;
@@ -65,6 +65,8 @@ export interface AdminUserView {
   used_tokens: number;
   created_at: number;
   token_version: number;
+  must_change_password?: boolean;
+  permissions?: string[];
 }
 
 export interface CreateAdminUserRequest {

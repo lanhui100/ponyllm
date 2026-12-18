@@ -98,9 +98,10 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
     use ponyllm_config::AuthCompat;
     use std::net::{IpAddr, SocketAddr};
 
-    // Always strip caller-supplied identity headers at middleware entry to prevent spoofing.
+    // Always strip caller-supplied identity/audit headers at middleware entry to prevent spoofing.
     req.headers_mut().remove("x-user-id");
     req.headers_mut().remove("x-key-id");
+    req.headers_mut().remove("x-resolved-client-ip");
 
     let path = req.uri().path().to_string();
     // /health, /metrics and /oauth2callback endpoints are exempt from authentication
@@ -222,7 +223,23 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                 return crate::auth::forbidden("user-admin");
             }
         }
+        let remote_peer_u: IpAddr = req
+            .extensions()
+            .get::<axum::extract::ConnectInfo<SocketAddr>>()
+            .map(|c| c.0.ip())
+            .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
+        let trusted_u = state.trusted_proxies.read().clone();
+        let resolved_u = crate::auth::resolve_client_ip(
+            req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()),
+            req.headers().get("x-real-ip").and_then(|v| v.to_str().ok()),
+            remote_peer_u,
+            &trusted_u,
+        );
         let mut req = req;
+        if let Ok(val) = axum::http::HeaderValue::from_str(&resolved_u.to_string()) {
+            req.headers_mut()
+                .insert(axum::http::HeaderName::from_static("x-resolved-client-ip"), val);
+        }
         if let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) {
             req.headers_mut()
                 .insert(axum::http::HeaderName::from_static("x-user-id"), val);
@@ -548,8 +565,22 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                 }
                 let parsed_role = ponyllm_core::UserRole::parse_wire(&claims.role)
                     .unwrap_or(ponyllm_core::UserRole::User);
+                if crate::auth::is_privileged_admin_write_path(&method, &path)
+                    && !ponyllm_core::role_has_permission(
+                        parsed_role,
+                        ponyllm_core::Permission::RoleManage,
+                    )
+                {
+                    return crate::auth::forbidden("privileged-admin-write");
+                }
                 if crate::auth::jwt_role_allows_resource(parsed_role, resource) {
                     let mut req = req;
+                    if let Ok(val) = axum::http::HeaderValue::from_str(&client_ip_str) {
+                        req.headers_mut().insert(
+                            axum::http::HeaderName::from_static("x-resolved-client-ip"),
+                            val,
+                        );
+                    }
                     if let Ok(val) = axum::http::HeaderValue::from_str(&claims.sub) {
                         req.headers_mut()
                             .insert(axum::http::HeaderName::from_static("x-user-id"), val);
