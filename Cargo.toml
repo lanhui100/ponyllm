@@ -2,7 +2,9 @@
 resolver = "2"
 members = [
     "crates/ponyllm-protocol",
+    "crates/ponyllm-plugin-sdk",
     "crates/ponyllm-core",
+    "crates/ponyllm-plugins",
     "crates/ponyllm-config",
     "crates/ponyllm-server",
     "crates/ponyllm-cli",
@@ -83,6 +85,8 @@ rustls-pemfile = "2"
 
 # Internal workspace crates
 ponyllm-protocol = { path = "crates/ponyllm-protocol" }
+ponyllm-plugin-sdk = { path = "crates/ponyllm-plugin-sdk" }
+ponyllm-plugins = { path = "crates/ponyllm-plugins" }
 ponyllm-core = { path = "crates/ponyllm-core" }
 ponyllm-config = { path = "crates/ponyllm-config" }
 ponyllm-server = { path = "crates/ponyllm-server" }

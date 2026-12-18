@@ -74,6 +74,37 @@ pub enum PoolErrorType {
     NetworkError,
 }
 
+impl PoolErrorType {
+    /// Convert a plugin-supplied error classification into a core [`PoolErrorType`].
+    /// Returns `None` for [`ponyllm_plugin_sdk::PluginErrorClassification::ForcePass`],
+    /// signaling that the executor should pass the response straight through without
+    /// penalizing key health.
+    pub fn from_plugin_classification(
+        cls: &ponyllm_plugin_sdk::PluginErrorClassification,
+    ) -> Option<Self> {
+        use ponyllm_plugin_sdk::PluginErrorClassification as C;
+        match cls {
+            C::RateLimit { .. } => Some(Self::RateLimit {
+                retry_after: cls.retry_after(),
+            }),
+            C::QuotaExhausted { .. } => Some(Self::QuotaExhausted {
+                retry_after: cls.retry_after(),
+            }),
+            C::AuthInvalid { reason } => Some(Self::AuthInvalid {
+                reason: reason.clone(),
+            }),
+            C::PolicyViolation => Some(Self::PolicyViolation),
+            C::AccountValidationRequired => Some(Self::AccountValidationRequired),
+            C::AccountEligibility { reason } => Some(Self::AccountEligibility {
+                reason: reason.clone(),
+            }),
+            C::ServerError => Some(Self::ServerError),
+            C::NetworkError => Some(Self::NetworkError),
+            C::ForcePass => None,
+        }
+    }
+}
+
 /// Why a key is cooling down. The quota boundary guard (bugfix 2026-10-02)
 /// needs this to distinguish "account quota exhausted" (must not cross to a
 /// second provider carrying the same model) from transient rate-limit or
