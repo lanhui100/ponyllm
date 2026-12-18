@@ -45,6 +45,7 @@ const MAX_BUDGETS: usize = 4096;
 #[derive(Debug)]
 struct Inner {
     budgets: HashMap<(IpAddr, &'static str), Budget>,
+    keyed_budgets: HashMap<(IpAddr, String), Budget>,
     last_sweep: Instant,
 }
 
@@ -65,6 +66,7 @@ impl AuthRateLimiter {
             lockout: Duration::from_secs(lockout_secs.max(1)),
             inner: Mutex::new(Inner {
                 budgets: HashMap::new(),
+                keyed_budgets: HashMap::new(),
                 last_sweep: Instant::now(),
             }),
         }
@@ -95,14 +97,16 @@ impl AuthRateLimiter {
     /// zero in-window failures the budget is reclaimed (memory bounded).
     fn sweep(inner: &mut Inner, window: &Duration, now: Instant) {
         let cutoff = now - *window;
-        inner.budgets.retain(|_, b| {
+        let retain_live = |b: &mut Budget| {
             let locked = b.locked_until.map(|u| now < u).unwrap_or(false);
             if !locked && b.locked_until.is_some() {
                 b.locked_until = None;
             }
             b.failures.retain(|t| *t >= cutoff);
             !b.failures.is_empty() || locked
-        });
+        };
+        inner.budgets.retain(|_, b| retain_live(b));
+        inner.keyed_budgets.retain(|_, b| retain_live(b));
         inner.last_sweep = now;
     }
 
@@ -111,7 +115,7 @@ impl AuthRateLimiter {
     /// O(1) amortized instead of O(n) every request (R2 DoS hardening).
     fn maybe_sweep(inner: &mut Inner, window: &Duration, now: Instant) {
         let due = now.duration_since(inner.last_sweep) >= *window;
-        if due || inner.budgets.len() >= MAX_BUDGETS {
+        if due || inner.budgets.len() >= MAX_BUDGETS || inner.keyed_budgets.len() >= MAX_BUDGETS {
             Self::sweep(inner, window, now);
         }
     }
@@ -174,6 +178,55 @@ impl AuthRateLimiter {
     pub fn clear_failures(&self, ip: IpAddr, prefix: &'static str) {
         let mut inner = self.lock_inner();
         inner.budgets.remove(&(ip, prefix));
+    }
+
+    /// Dual-dimension `(ip, username)` pre-authentication gate (Phase 4).
+    /// Returns `Err(())` when the `(ip, key)` pair is locked out or over budget.
+    pub fn check_key(&self, ip: IpAddr, key: &str) -> Result<(), ()> {
+        let now = Instant::now();
+        let mut inner = self.lock_inner();
+        Self::maybe_sweep(&mut inner, &self.window, now);
+        let k = (ip, key.trim().to_ascii_lowercase());
+        if let Some(b) = inner.keyed_budgets.get_mut(&k) {
+            Self::prune_budget(b, &self.window, now);
+            if b.locked_until.is_some_and(|u| now < u) || b.failures.len() as u32 >= self.limit {
+                return Err(());
+            }
+        }
+        Ok(())
+    }
+
+    /// Record a failed attempt against the dual-dimension `(ip, key)` budget.
+    pub fn record_failure_key(&self, ip: IpAddr, key: &str) {
+        let now = Instant::now();
+        let mut inner = self.lock_inner();
+        Self::maybe_sweep(&mut inner, &self.window, now);
+        let k = (ip, key.trim().to_ascii_lowercase());
+        if !inner.keyed_budgets.contains_key(&k) && inner.keyed_budgets.len() >= MAX_BUDGETS {
+            if let Some(evict) = inner.keyed_budgets.keys().next().cloned() {
+                inner.keyed_budgets.remove(&evict);
+            }
+        }
+        let b = inner.keyed_budgets.entry(k).or_insert_with(Budget::fresh);
+        Self::prune_budget(b, &self.window, now);
+        b.failures.push_back(now);
+        let cutoff = now - self.window;
+        while b.failures.front().is_some_and(|t| *t < cutoff) {
+            b.failures.pop_front();
+        }
+        if b.failures.len() as u32 >= self.limit {
+            let tier = b.lockout_count.min(2);
+            let d = self.lockout.saturating_mul(4u32.pow(tier));
+            b.locked_until = Some(now + d);
+            b.lockout_count += 1;
+            b.failures.clear();
+        }
+    }
+
+    /// Clear the dual-dimension `(ip, key)` budget after successful auth.
+    pub fn clear_failures_key(&self, ip: IpAddr, key: &str) {
+        let mut inner = self.lock_inner();
+        inner.keyed_budgets.remove(&(ip, key.trim().to_ascii_lowercase()));
     }
 
     /// Force a full sweep now (R2 contract): drop expired lockouts and empty

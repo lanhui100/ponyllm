@@ -69,6 +69,21 @@ jobs:
         shell: bash
         run: bash tests/pre-flight/test_phase3_node_availability.sh
 
+  secret-scan:
+    name: Secret scanning (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   # backlog 账本门（pg-backlog v3）：独立 job，不并入服务端测试矩阵——
   # 判据真源是 scripts/backlog.mjs（v3 = lint 批次/fold 不变量 + doctor 跨归档/租约 + verify-archive 封存），
   # 与 Rust 构建无关，分开跑才不会互相拖累。

@@ -180,11 +180,13 @@ pub async fn handle_user_login(
     };
 
     let ip = ip.0;
-    // check-before-hash: budget gate first.
+    let user_rl_key = format!("login:{}", payload.username.trim().to_ascii_lowercase());
+    // check-before-hash: dual-dimension (IP, "login") + (IP, username) budget gate.
     if state
         .auth_ratelimiter
         .check(ip, LOGIN_RATELIMIT_PREFIX)
         .is_err()
+        || state.auth_ratelimiter.check_key(ip, &user_rl_key).is_err()
     {
         return (
             axum::http::StatusCode::TOO_MANY_REQUESTS,
@@ -211,6 +213,7 @@ pub async fn handle_user_login(
         state
             .auth_ratelimiter
             .record_failure(ip, LOGIN_RATELIMIT_PREFIX);
+        state.auth_ratelimiter.record_failure_key(ip, &user_rl_key);
         return login_invalid_credentials();
     };
     let phc = user.password_hash.as_deref().unwrap_or_default();
@@ -218,6 +221,7 @@ pub async fn handle_user_login(
         state
             .auth_ratelimiter
             .record_failure(ip, LOGIN_RATELIMIT_PREFIX);
+        state.auth_ratelimiter.record_failure_key(ip, &user_rl_key);
         return login_invalid_credentials();
     }
     if !user.enabled {
@@ -225,12 +229,14 @@ pub async fn handle_user_login(
         state
             .auth_ratelimiter
             .record_failure(ip, LOGIN_RATELIMIT_PREFIX);
+        state.auth_ratelimiter.record_failure_key(ip, &user_rl_key);
         return login_invalid_credentials();
     }
-    // Success clears the failure budget for (ip, "login").
+    // Success clears both (ip, "login") and (ip, username) failure budgets.
     state
         .auth_ratelimiter
         .clear_failures(ip, LOGIN_RATELIMIT_PREFIX);
+    state.auth_ratelimiter.clear_failures_key(ip, &user_rl_key);
 
     let now = now_secs();
     let claims = ponyllm_core::jwt::Claims {
