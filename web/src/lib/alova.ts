@@ -112,6 +112,9 @@ export const alova = createAlova({
         }
         throw new Error(errJson?.error?.message || `HTTP ${response.status}`);
       }
+      if (response.status === 204 || response.headers?.get?.('content-length') === '0') {
+        return undefined;
+      }
       // JSON-only success bodies in the M1 shell (documented assumption;
       // stream/non-JSON endpoints get their own alova instance in WEB-02+).
       return response.json();

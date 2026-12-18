@@ -30,6 +30,7 @@ const props = defineProps<{
   keyTestResults: Record<string, KeyTestView>;
   testingKeyIds: Set<string>;
   defaultExpanded?: boolean;
+  onUpdateProvider?: (name: string, payload: UpdateProviderPayload) => Promise<unknown> | void;
   onDeleteModel?: (name: string, provider?: string) => Promise<void>;
   onBatchCreate?: (
     provider: string,
@@ -47,7 +48,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'delete-provider', name: string): Promise<void>;
-  (e: 'update-provider', name: string, payload: UpdateProviderPayload): Promise<void>;
   (e: 'delete-model', name: string): Promise<void>;
   (e: 'notice', message: string): void;
   (e: 'create-key', payload: CreateKeyPayload): Promise<void>;
@@ -110,6 +110,20 @@ const customUrls = ref({
   responses: props.provider.responses_url || '',
 });
 const editStrategy = ref(props.provider.strategy || 'priority');
+const editProxy = ref(props.provider.proxy || '');
+const editEgressPoolText = ref((props.provider.egress_pool || []).join('\n'));
+const editEgressStrategy = ref(props.provider.egress_strategy || 'round_robin');
+
+// Per-field dirty flags: editing strategy or single proxy MUST NOT re-submit
+// backend-redacted egress_pool entries or wipe an unread proxy.
+const proxyTouched = ref(false);
+const egressPoolTouched = ref(false);
+const egressStrategyTouched = ref(false);
+const anyEgressTouched = computed(
+  () => proxyTouched.value || egressPoolTouched.value || egressStrategyTouched.value
+);
+
+const showL3Egress = ref(false);
 const isEditingProtocols = ref(false);
 const protocolsSaving = ref(false);
 
@@ -124,6 +138,12 @@ watch(
       responses: p.responses_url || '',
     };
     editStrategy.value = p.strategy || 'priority';
+    editProxy.value = p.proxy || '';
+    editEgressPoolText.value = (p.egress_pool || []).join('\n');
+    editEgressStrategy.value = p.egress_strategy || 'round_robin';
+    proxyTouched.value = false;
+    egressPoolTouched.value = false;
+    egressStrategyTouched.value = false;
   },
   { deep: true }
 );
@@ -148,7 +168,51 @@ function cancelEditProtocols() {
     responses: props.provider.responses_url || '',
   };
   editStrategy.value = props.provider.strategy || 'priority';
+  editProxy.value = props.provider.proxy || '';
+  editEgressPoolText.value = (props.provider.egress_pool || []).join('\n');
+  editEgressStrategy.value = props.provider.egress_strategy || 'round_robin';
+  proxyTouched.value = false;
+  egressPoolTouched.value = false;
+  egressStrategyTouched.value = false;
+  showL3Egress.value = false;
   isEditingProtocols.value = false;
+}
+
+/**
+ * Validates an HTTP(S) proxy URL strictly: rejects whitespace/control chars,
+ * enforces `http:` / `https:` (matching backend egress validator), and requires a hostname.
+ */
+function isValidHttpProxyUrl(raw: string): boolean {
+  if (!raw || /\s/.test(raw)) {
+    return false;
+  }
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return false;
+    }
+  }
+  try {
+    const parsed = new URL(raw);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Redacts userinfo (`user:pass@`) and query/hash tokens from URLs displayed in L2 view mode
+ * so backfilled `base_url` tokens never leak into the visible DOM.
+ */
+function redactUrlForDisplay(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    const portSuffix = parsed.port ? `:${parsed.port}` : '';
+    const cleanPath = parsed.pathname === '/' ? '' : parsed.pathname;
+    return `${parsed.protocol}//${parsed.hostname}${portSuffix}${cleanPath}`;
+  } catch {
+    return raw.split('?')[0].split('#')[0];
+  }
 }
 
 async function handleSaveProtocols() {
@@ -171,19 +235,57 @@ async function handleSaveProtocols() {
     return;
   }
 
+  const trimmedProxy = editProxy.value.trim();
+  if (proxyTouched.value && trimmedProxy && !isValidHttpProxyUrl(trimmedProxy)) {
+    toast.warning('出口代理 URL 格式无效（仅支持合法的 http:// 或 https:// 地址，不可含空白字符）');
+    return;
+  }
+
+  const parsedPool = editEgressPoolText.value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (egressPoolTouched.value) {
+    for (let idx = 0; idx < parsedPool.length; idx += 1) {
+      const entry = parsedPool[idx];
+      const lower = entry.toLowerCase();
+      if (lower !== 'direct' && lower !== 'none' && !isValidHttpProxyUrl(entry)) {
+        // Never echo the raw entry in toast to avoid leaking embedded proxy credentials.
+        toast.warning(`出口池第 ${idx + 1} 行格式无效（仅支持 direct、none 或合法的 http(s):// 代理地址）`);
+        return;
+      }
+    }
+  }
+
   protocolsSaving.value = true;
   try {
     // 多选持久化：选中的协议若未填专属 URL，自动填入 base_url 做显式声明
     // （后端只认 default_protocol + 三个 per-protocol URL；纯胶囊选中不落盘，
     // 下次打开会回显丢失）。同 base 双通的上游派生结果一致，行为不变。
     const base = (props.provider.base_url || '').trim();
-    await emit('update-provider', props.provider.name, {
+    const payload: UpdateProviderPayload = {
       strategy: editStrategy.value,
       default_protocol: activeProtocols.value[0] || 'chat',
       chat_url: activeProtocols.value.includes('chat') ? chatVal || base : '',
       messages_url: activeProtocols.value.includes('messages') ? messagesVal || base : '',
       responses_url: activeProtocols.value.includes('responses') ? responsesVal || base : '',
-    });
+    };
+    if (proxyTouched.value) {
+      // Backend treats Some("") as clear and None/null as no-op.
+      payload.proxy = trimmedProxy;
+    }
+    if (egressPoolTouched.value) {
+      payload.egress_pool = parsedPool;
+    }
+    if (egressStrategyTouched.value) {
+      payload.egress_strategy = editEgressStrategy.value;
+    }
+    await props.onUpdateProvider?.(props.provider.name, payload);
+    proxyTouched.value = false;
+    egressPoolTouched.value = false;
+    egressStrategyTouched.value = false;
+    showL3Egress.value = false;
     isEditingProtocols.value = false;
     toast.success('服务商配置已保存');
   } catch (err: unknown) {
@@ -195,6 +297,25 @@ async function handleSaveProtocols() {
 
 const hasCustomUrls = computed(() => {
   return Boolean(props.provider.chat_url || props.provider.messages_url || props.provider.responses_url);
+});
+
+/** L3 高级覆盖计数：仅在偏离默认行为时点亮暖橙色圆点，避免满屏高级参数干扰注意力。 */
+const expertOverridesCount = computed(() => {
+  let count = 0;
+  const base = (props.provider.base_url || '').trim();
+  if (props.provider.chat_url && props.provider.chat_url.trim() !== base) count += 1;
+  if (props.provider.messages_url && props.provider.messages_url.trim() !== base) count += 1;
+  if (props.provider.responses_url && props.provider.responses_url.trim() !== base) count += 1;
+  if (props.provider.proxy && props.provider.proxy.trim()) count += 1;
+  if (props.provider.egress_pool && props.provider.egress_pool.length > 0) count += 1;
+  return count;
+});
+
+const hasEgressOverride = computed(() => {
+  return Boolean(
+    (props.provider.proxy && props.provider.proxy.trim()) ||
+    (props.provider.egress_pool && props.provider.egress_pool.length > 0)
+  );
 });
 
 const activeKeysCount = computed(() => {
@@ -231,7 +352,7 @@ async function handleDeleteProvider() {
     class="swiss-card mb-4"
     data-testid="provider-row"
   >
-    <!-- 服务商一级卡片头部 (一等常显) -->
+    <!-- 服务商一级卡片头部 (L1 热点一等常显) -->
     <div
       class="p-5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/70 transition-colors select-none"
       @click="expanded = !expanded"
@@ -257,6 +378,15 @@ async function handleDeleteProvider() {
               >
                 {{ formatStrategyLabel(provider.strategy) }}
               </UiBadge>
+            </UiTooltip>
+            <UiTooltip v-if="expertOverridesCount > 0" :content="`已自定义 ${expertOverridesCount} 项高级端点/出口参数`">
+              <span
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-orange-50/90 text-orange-700"
+                data-testid="provider-expert-modified-dot"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                {{ expertOverridesCount }} 项自定义
+              </span>
             </UiTooltip>
           </div>
 
@@ -309,10 +439,10 @@ async function handleDeleteProvider() {
       </div>
     </div>
 
-    <!-- 二级折叠展开区域 (包含模型协议、密钥及模型) -->
+    <!-- 二级折叠展开区域 (L2 运维配置 + L3 专家折叠) -->
     <UiCollapsible :open="expanded">
       <div class="px-5 pb-5 pt-3 border-t border-white/40 bg-white/20 backdrop-blur-xs space-y-4">
-        <!-- 模型协议选择器与专属端点 (与密钥/模型平级：统一标题字号与左对齐) -->
+        <!-- 模型协议选择器与专属端点 (L2 常用胶囊 + L3 专家出口折叠) -->
         <div class="pt-1 space-y-2" data-testid="protocol-section">
           <div class="flex items-center justify-between min-h-[32px] pb-1">
             <div class="flex items-center gap-2 text-sm font-semibold text-slate-800 leading-6">
@@ -425,11 +555,75 @@ async function handleDeleteProvider() {
                 data-testid="responses-url-input"
               />
             </div>
+
+            <!-- L3 专家折叠：出口代理与多出口池（默认折叠，非默认时点亮暖橙圆点） -->
+            <div class="pt-1.5 border-t border-slate-100/80">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer select-none py-0.5"
+                :aria-expanded="showL3Egress"
+                data-testid="provider-l3-egress-toggle"
+                @click="showL3Egress = !showL3Egress"
+              >
+                <Icons :name="showL3Egress ? 'chevron-down' : 'chevron-right'" size="13" />
+                <span>高级出口与代理池</span>
+                <span
+                  v-if="hasEgressOverride || anyEgressTouched"
+                  class="w-1.5 h-1.5 rounded-full bg-orange-500"
+                  title="已自定义出口代理"
+                />
+              </button>
+
+              <UiCollapsible :open="showL3Egress">
+                <div class="mt-2 p-3 rounded-lg bg-white/70 border border-slate-200/80 space-y-2.5">
+                  <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">默认单出口代理 (HTTP/HTTPS Proxy URL)</label>
+                    <input
+                      v-model="editProxy"
+                      type="text"
+                      placeholder="留空清空并直连，如 http://127.0.0.1:7890"
+                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
+                      data-testid="provider-proxy-input"
+                      @input="proxyTouched = true"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">多出口轮询池 (每行一个，支持 direct / none 或 http(s):// 代理)</label>
+                    <textarea
+                      v-model="editEgressPoolText"
+                      rows="2"
+                      placeholder="direct&#10;http://127.0.0.1:8899"
+                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white resize-y"
+                      data-testid="provider-egress-pool-input"
+                      @input="egressPoolTouched = true"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">出口轮询策略</label>
+                    <select
+                      v-model="editEgressStrategy"
+                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
+                      data-testid="provider-egress-strategy-select"
+                      @change="egressStrategyTouched = true"
+                    >
+                      <option value="round_robin">轮询 (round_robin)</option>
+                      <option value="priority">主备优先 (priority)</option>
+                    </select>
+                  </div>
+                </div>
+              </UiCollapsible>
+            </div>
           </div>
-          <div v-else-if="hasCustomUrls" class="pt-1.5 text-xs text-slate-500 space-y-1 font-mono">
-            <div v-if="provider.chat_url" class="truncate" :title="provider.chat_url">Chat 端点: {{ provider.chat_url }}</div>
-            <div v-if="provider.messages_url" class="truncate" :title="provider.messages_url">Messages 端点: {{ provider.messages_url }}</div>
-            <div v-if="provider.responses_url" class="truncate" :title="provider.responses_url">Responses 端点: {{ provider.responses_url }}</div>
+          <div v-else-if="hasCustomUrls || hasEgressOverride" class="pt-1.5 text-xs text-slate-500 space-y-1 font-mono">
+            <div v-if="provider.chat_url" class="truncate" :title="redactUrlForDisplay(provider.chat_url)">Chat 端点: {{ redactUrlForDisplay(provider.chat_url) }}</div>
+            <div v-if="provider.messages_url" class="truncate" :title="redactUrlForDisplay(provider.messages_url)">Messages 端点: {{ redactUrlForDisplay(provider.messages_url) }}</div>
+            <div v-if="provider.responses_url" class="truncate" :title="redactUrlForDisplay(provider.responses_url)">Responses 端点: {{ redactUrlForDisplay(provider.responses_url) }}</div>
+            <div v-if="provider.egress_pool && provider.egress_pool.length > 0" class="truncate text-slate-400">
+              出口池: {{ provider.egress_pool.length }} 节点 ({{ provider.egress_strategy || 'round_robin' }})
+            </div>
+            <div v-else-if="provider.proxy" class="truncate text-slate-400">
+              出口代理: 已配置
+            </div>
           </div>
         </div>
 

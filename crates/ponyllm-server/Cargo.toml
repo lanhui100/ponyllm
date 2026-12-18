@@ -11,6 +11,9 @@ description = "Axum HTTP and SSE gateway service for ponyllm"
 ponyllm-protocol = { workspace = true }
 ponyllm-core = { workspace = true }
 ponyllm-config = { workspace = true }
+ponyllm-plugin-sdk = { workspace = true }
+ponyllm-plugins = { workspace = true }
+url = { workspace = true }
 axum = { workspace = true }
 tower = { workspace = true }
 tower-http = { workspace = true }

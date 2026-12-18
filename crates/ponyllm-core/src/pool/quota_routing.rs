@@ -191,6 +191,93 @@ pub fn score_pace(sig: &PoolQuotaSignal) -> f64 {
     10.0 + (load_per_key / 1_000_000.0).min(50.0) + tie
 }
 
+
+/// Convert standardized plugin [`ponyllm_plugin_sdk::QuotaSnapshot`] entries
+/// into a [`PoolQuotaSignal`] so any subscription plugin automatically participates
+/// in [`score_smart`] and [`score_pace`] quota-aware routing.
+pub fn summarize_plugin_quota(
+    snapshots: &[ponyllm_plugin_sdk::QuotaSnapshot],
+    now_utc: chrono::DateTime<Utc>,
+    est_latency_ms: f64,
+) -> PoolQuotaSignal {
+    const MAX_FUTURE_SKEW_MS: i64 = 60_000;
+    let mut active_keys = 0usize;
+    let mut best_remaining: Option<f64> = None;
+    let mut min_reset_secs: Option<u64> = None;
+    let mut window_duration_secs: u64 = DEFAULT_QUOTA_WINDOW_SECS;
+
+    for snap in snapshots {
+        if !snap.eligible {
+            continue;
+        }
+        let mut account_min_rem: Option<f64> = None;
+        let mut account_exhausted = false;
+        let mut acct_min_reset: Option<(u64, u64)> = None;
+
+        for w in &snap.windows {
+            let signed_age_ms = now_utc.signed_duration_since(w.captured_at).num_milliseconds();
+            if signed_age_ms < -MAX_FUTURE_SKEW_MS || signed_age_ms > PROBE_FRESHNESS_MS as i64 {
+                continue;
+            }
+            if w.exhausted || (w.remaining_fraction.is_finite() && w.remaining_fraction <= 0.0) {
+                account_exhausted = true;
+            }
+            if w.remaining_fraction.is_finite() {
+                let clamped = w.remaining_fraction.clamp(0.0, 1.0);
+                account_min_rem = Some(match account_min_rem {
+                    Some(prev) => prev.min(clamped),
+                    None => clamped,
+                });
+            }
+            if let Some(resets_at) = w.resets_at {
+                let secs = resets_at.signed_duration_since(now_utc).num_seconds();
+                if secs > 0 {
+                    let secs_u64 = secs as u64;
+                    let dur = w
+                        .window_duration_secs
+                        .map(|d| d.max(60))
+                        .unwrap_or(DEFAULT_QUOTA_WINDOW_SECS);
+                    let replace = match acct_min_reset {
+                        Some((prev_secs, _)) => secs_u64 < prev_secs,
+                        None => true,
+                    };
+                    if replace {
+                        acct_min_reset = Some((secs_u64, dur));
+                    }
+                }
+            }
+        }
+        if !account_exhausted {
+            active_keys += 1;
+            if let Some(rem) = account_min_rem {
+                best_remaining = Some(match best_remaining {
+                    Some(prev) => prev.max(rem),
+                    None => rem,
+                });
+            }
+            if let Some((secs_u64, dur)) = acct_min_reset {
+                let replace = match min_reset_secs {
+                    Some(prev) => secs_u64 < prev,
+                    None => true,
+                };
+                if replace {
+                    min_reset_secs = Some(secs_u64);
+                    window_duration_secs = dur;
+                }
+            }
+        }
+    }
+
+    PoolQuotaSignal {
+        active_keys,
+        best_remaining_fraction: best_remaining,
+        min_reset_secs,
+        window_duration_secs,
+        tokens_used_5h: 0,
+        est_latency_ms,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

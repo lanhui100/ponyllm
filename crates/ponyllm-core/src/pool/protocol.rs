@@ -98,3 +98,30 @@ impl<'de> Deserialize<'de> for UpstreamProtocol {
         Self::from_str(&s).map_err(serde::de::Error::custom)
     }
 }
+
+/// Extensible protocol reference that keeps [`UpstreamProtocol`] `Copy` while
+/// allowing built-in or external plugins to declare custom wire protocols
+/// (e.g. `"plugin:bedrock"`, `"plugin:codex-cli"`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginProtocolRef {
+    Builtin(UpstreamProtocol),
+    Plugin(String),
+}
+
+impl PluginProtocolRef {
+    pub fn parse(raw: &str) -> Self {
+        let trimmed = raw.trim();
+        if let Ok(builtin) = UpstreamProtocol::from_str(trimmed) {
+            Self::Builtin(builtin)
+        } else {
+            Self::Plugin(trimmed.to_ascii_lowercase())
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Builtin(p) => p.as_str(),
+            Self::Plugin(name) => name.as_str(),
+        }
+    }
+}

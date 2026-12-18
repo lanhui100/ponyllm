@@ -271,6 +271,7 @@ pub struct AppState {
     pub metrics: Arc<MetricsCollector>,
     pub hot_cache: Arc<HotCacheTracker>,
     pub speed_probe: Arc<ponyllm_core::pool::SpeedProbeTracker>,
+    pub plugin_registry: Arc<ponyllm_plugin_sdk::PluginRegistry>,
     /// Single-append observability bus: the only write path for telemetry.
     pub event_bus: Arc<EventBus>,
     pub metrics_proj: Arc<MetricsProjection>,
@@ -716,6 +717,13 @@ impl AppState {
             metrics,
             hot_cache,
             speed_probe: Arc::new(ponyllm_core::pool::SpeedProbeTracker::new()),
+            plugin_registry: {
+                let reg = ponyllm_plugin_sdk::PluginRegistry::new();
+                if let Err(err) = ponyllm_plugins::register_builtin_plugins(&reg) {
+                    tracing::warn!(error = %err, "failed to register built-in plugins");
+                }
+                Arc::new(reg)
+            },
             event_bus: bus,
             metrics_proj,
             stream_proj,

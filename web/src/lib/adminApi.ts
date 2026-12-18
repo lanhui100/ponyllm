@@ -28,6 +28,11 @@ import type {
   IssueGatewayKeyPayload,
   IssueGatewayKeyResponse,
   QuotaCycleBenchmarkView,
+  AdminPluginView,
+  AdminPluginsListResponse,
+  PluginHealthView,
+  RegisterExternalPluginPayload,
+  TogglePluginPayload,
 } from '../types/admin';
 
 export function ifMatchHeaders(version?: number | string): Record<string, string> {
@@ -215,5 +220,26 @@ export const adminApi = {
 
   authorizeAntigravity(payload: AuthorizeAntigravityPayload) {
     return alova.Post<AuthorizeAntigravityResponse>('/api/admin/oauth/antigravity/authorize', payload);
+  },
+
+  // Plugin registry APIs (`/api/admin/plugins`)
+  getPlugins() {
+    return alova.Get<AdminPluginsListResponse>('/api/admin/plugins');
+  },
+
+  registerPlugin(payload: RegisterExternalPluginPayload) {
+    return alova.Post<AdminPluginView>('/api/admin/plugins', payload);
+  },
+
+  togglePlugin(id: string, payload: TogglePluginPayload) {
+    return alova.Patch<AdminPluginView>(`/api/admin/plugins/${encodeURIComponent(id)}`, payload);
+  },
+
+  deletePlugin(id: string) {
+    return alova.Delete<void>(`/api/admin/plugins/${encodeURIComponent(id)}`);
+  },
+
+  probePluginHealth(id: string) {
+    return alova.Post<PluginHealthView>(`/api/admin/plugins/${encodeURIComponent(id)}/health`, {});
   },
 };

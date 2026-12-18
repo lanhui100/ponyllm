@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useAdminConfig } from '../composables/useAdminConfig';
 import NavBar from '../components/NavBar.vue';
 import PageShell from '../components/ui/PageShell.vue';
@@ -8,6 +8,7 @@ import ProviderCard from '../components/governance/ProviderCard.vue';
 import StrategySection from '../components/governance/StrategySection.vue';
 import AggregateModelSection from '../components/governance/AggregateModelSection.vue';
 import CredentialsSection from '../components/governance/CredentialsSection.vue';
+import PluginsSection from '../components/governance/PluginsSection.vue';
 import GovernanceSkeleton from '../components/GovernanceSkeleton.vue';
 import KeySecretModal from '../components/governance/KeySecretModal.vue';
 import ConflictModal from '../components/governance/ConflictModal.vue';
@@ -59,8 +60,30 @@ const {
   authorizeAntigravity,
 } = useAdminConfig({ autoFetch: true });
 
-type TabType = 'providers' | 'strategy' | 'credentials';
+type TabType = 'providers' | 'strategy' | 'credentials' | 'plugins';
 const currentTab = ref<TabType>('providers');
+
+/** L1 热点告警过滤：仅看存在冷却或禁用密钥的服务商。 */
+const showOnlyAlertProviders = ref(false);
+
+const activeKeysTotal = computed(() => keys.value.filter((k) => k.state === 'active').length);
+const alertKeysTotal = computed(() => keys.value.filter((k) => k.state !== 'active').length);
+
+watch(alertKeysTotal, (count) => {
+  if (count === 0) {
+    showOnlyAlertProviders.value = false;
+  }
+});
+
+const visibleProviders = computed(() => {
+  if (!showOnlyAlertProviders.value || alertKeysTotal.value === 0) {
+    return providers.value;
+  }
+  const alertProviderNames = new Set(
+    keys.value.filter((k) => k.state !== 'active').map((k) => k.provider),
+  );
+  return providers.value.filter((p) => alertProviderNames.has(p.name));
+});
 
 /** Auth compatibility mode echo (F4 banner): surfaces `strict` before it locks out legacy clients. */
 const authCompat = computed(() => overview.value?.auth_compat ?? 'dual');
@@ -948,6 +971,71 @@ onUnmounted(() => {
         </div>
       </UiCollapsible>
 
+      <!-- L1 热点概览条：极简一屏态势（服务商 / 可用密钥 / 挂载模型 / 异常聚焦） -->
+      <div
+        v-if="!showSkeleton && !error"
+        class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5"
+        data-testid="hotspot-summary-strip"
+      >
+        <div class="swiss-card px-4 py-3 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-medium text-slate-500">服务商</div>
+            <div class="font-mono text-lg font-semibold text-slate-900 tabular-nums mt-0.5">{{ providers.length }}</div>
+          </div>
+          <div class="w-8 h-8 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
+            <Icons name="server" size="16" />
+          </div>
+        </div>
+
+        <div class="swiss-card px-4 py-3 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-medium text-slate-500">可用密钥</div>
+            <div class="font-mono text-lg font-semibold tabular-nums mt-0.5" :class="alertKeysTotal > 0 ? 'text-amber-700' : 'text-emerald-700'">
+              {{ activeKeysTotal }}<span class="text-xs font-normal text-slate-400">/{{ keys.length }}</span>
+            </div>
+          </div>
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center" :class="alertKeysTotal > 0 ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'">
+            <Icons name="key" size="16" />
+          </div>
+        </div>
+
+        <div class="swiss-card px-4 py-3 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-medium text-slate-500">挂载模型</div>
+            <div class="font-mono text-lg font-semibold text-slate-900 tabular-nums mt-0.5">{{ models.length }}</div>
+          </div>
+          <div class="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
+            <Icons name="sparkles" size="16" />
+          </div>
+        </div>
+
+        <div class="swiss-card px-4 py-3 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-medium text-slate-500">运行态势</div>
+            <div class="flex items-center gap-1.5 mt-1">
+              <span
+                class="w-2 h-2 rounded-full"
+                :class="alertKeysTotal > 0 ? 'bg-orange-500' : 'bg-emerald-500'"
+              />
+              <span class="text-xs font-semibold" :class="alertKeysTotal > 0 ? 'text-orange-700' : 'text-emerald-700'">
+                {{ alertKeysTotal > 0 ? `${alertKeysTotal} 密钥异常` : '全部健康' }}
+              </span>
+            </div>
+          </div>
+          <button
+            v-if="alertKeysTotal > 0 && currentTab === 'providers'"
+            type="button"
+            class="px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer"
+            :class="showOnlyAlertProviders ? 'bg-orange-600 text-white' : 'bg-orange-50 text-orange-700 hover:bg-orange-100'"
+            :aria-pressed="showOnlyAlertProviders"
+            data-testid="filter-alerts-btn"
+            @click="showOnlyAlertProviders = !showOnlyAlertProviders"
+          >
+            {{ showOnlyAlertProviders ? '显示全部' : '仅看异常' }}
+          </button>
+        </div>
+      </div>
+
       <!-- 视图与导航微标签 (兼具分类过滤与测试兼容) -->
       <div class="flex items-center gap-2 mb-6 border-b border-white/50 pb-2">
         <button
@@ -979,6 +1067,16 @@ onUnmounted(() => {
         >
           网关凭证
         </button>
+
+        <button
+          type="button"
+          class="px-4 py-2 text-[14px] font-medium rounded-lg transition-colors cursor-pointer"
+          :class="currentTab === 'plugins' ? 'bg-white/70 shadow-2xs text-slate-950 font-semibold border border-white/60 backdrop-blur-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-white/30'"
+          data-testid="tab-plugins"
+          @click="currentTab = 'plugins'"
+        >
+          插件扩展
+        </button>
       </div>
 
       <!-- 首屏骨架（仅初始加载且无数据时，避免误报空态） -->
@@ -994,7 +1092,7 @@ onUnmounted(() => {
 
         <template v-else>
           <ProviderCard
-            v-for="p in providers"
+            v-for="p in visibleProviders"
             :key="p.name"
             :provider="p"
             :models="models.filter((m) => m.provider ? m.provider === p.name : true)"
@@ -1043,6 +1141,14 @@ onUnmounted(() => {
         <CredentialsSection
           :admin-write-enabled="adminWriteEnabled"
           :auth-compat="authCompat"
+          @notice="showToast"
+        />
+      </div>
+
+      <!-- Plugins Tab：内置与外部 Sidecar 插件治理（懒加载） -->
+      <div v-else-if="currentTab === 'plugins'">
+        <PluginsSection
+          :admin-write-enabled="adminWriteEnabled"
           @notice="showToast"
         />
       </div>

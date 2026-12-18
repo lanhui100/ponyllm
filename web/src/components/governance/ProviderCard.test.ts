@@ -730,3 +730,131 @@ describe('ProviderCard protocol multi-select persistence', () => {
     document.body.removeChild(container);
   });
 });
+
+
+describe('ProviderCard Stage 3 Hotspot-Tiered L1/L2/L3 & Security Contracts', () => {
+  const baseProvider: ProviderView = {
+    name: 'edge-vendor',
+    base_url: 'https://api.edge-vendor.com/v1?token=super-secret-query',
+    default_model: 'edge-1',
+    strategy: 'priority',
+    billing_mode: 'metered',
+    input_price: 0,
+    cached_price: 0,
+    output_price: 0,
+    models: 0,
+    default_protocol: 'chat',
+    chat_url: 'https://user:pass@api.edge-vendor.com/v1?token=super-secret-query',
+    messages_url: null,
+    responses_url: null,
+    proxy: 'http://secretuser:secretpass@127.0.0.1:7890',
+    egress_pool: ['direct', 'http://127.0.0.1:8899'],
+    egress_strategy: 'round_robin',
+  };
+
+  it('shows L1 expert-modified dot, redacts L2 URLs and proxy credentials, and isolates per-field dirty flags', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const updateSpy = vi.fn().mockResolvedValue(undefined);
+
+    const app = createApp(ProviderCard, {
+      provider: { ...baseProvider },
+      models: [],
+      keys: [],
+      adminWriteEnabled: true,
+      keyTestResults: {},
+      testingKeyIds: new Set<string>(),
+      defaultExpanded: true,
+      'onUpdate-provider': updateSpy,
+    });
+    app.mount(container);
+    await nextTick();
+
+    // L1 expert-modified dot is visible
+    const dot = container.querySelector('[data-testid="provider-expert-modified-dot"]');
+    expect(dot).not.toBeNull();
+    expect(dot?.textContent).toContain('项自定义');
+
+    // L2 view mode MUST NOT leak query tokens, userinfo, or proxy credentials
+    expect(container.textContent).not.toContain('super-secret-query');
+    expect(container.textContent).not.toContain('user:pass');
+    expect(container.textContent).not.toContain('secretuser');
+    expect(container.textContent).not.toContain('secretpass');
+    expect(container.textContent).toContain('出口池: 2 节点');
+
+    // Enter edit mode and open L3 egress collapsible
+    (container.querySelector('[data-testid="edit-protocols-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    const egressToggle = container.querySelector('[data-testid="provider-l3-egress-toggle"]') as HTMLButtonElement;
+    expect(egressToggle.getAttribute('aria-expanded')).toBe('false');
+    egressToggle.click();
+    await nextTick();
+    expect(egressToggle.getAttribute('aria-expanded')).toBe('true');
+
+    // Touch ONLY egress_strategy: MUST NOT re-submit redacted egress_pool or wipe proxy
+    const strategySelect = container.querySelector('[data-testid="provider-egress-strategy-select"]') as HTMLSelectElement;
+    strategySelect.value = 'priority';
+    strategySelect.dispatchEvent(new Event('change'));
+    await nextTick();
+
+    (container.querySelector('[data-testid="save-protocols-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    const payload = updateSpy.mock.calls[0][1];
+    expect(payload.egress_strategy).toBe('priority');
+    expect(payload).not.toHaveProperty('egress_pool');
+    expect(payload).not.toHaveProperty('proxy');
+
+    app.unmount();
+    container.remove();
+  });
+
+  it('sends empty string when clearing proxy and rejects socks5 or malformed proxy URLs without echoing credentials', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const updateSpy = vi.fn().mockResolvedValue(undefined);
+
+    const app = createApp(ProviderCard, {
+      provider: { ...baseProvider, chat_url: null, egress_pool: null },
+      models: [],
+      keys: [],
+      adminWriteEnabled: true,
+      keyTestResults: {},
+      testingKeyIds: new Set<string>(),
+      defaultExpanded: true,
+      'onUpdate-provider': updateSpy,
+    });
+    app.mount(container);
+    await nextTick();
+
+    (container.querySelector('[data-testid="edit-protocols-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    (container.querySelector('[data-testid="provider-l3-egress-toggle"]') as HTMLButtonElement).click();
+    await nextTick();
+
+    // 1. Reject socks5 proxy URL
+    const proxyInput = container.querySelector('[data-testid="provider-proxy-input"]') as HTMLInputElement;
+    proxyInput.value = 'socks5://user:pass@127.0.0.1:1080';
+    proxyInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    (container.querySelector('[data-testid="save-protocols-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    // 2. Clear proxy -> sends "" (not null) to match backend clear contract
+    proxyInput.value = '';
+    proxyInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    (container.querySelector('[data-testid="save-protocols-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(updateSpy.mock.calls[0][1].proxy).toBe('');
+
+    app.unmount();
+    container.remove();
+  });
+});
