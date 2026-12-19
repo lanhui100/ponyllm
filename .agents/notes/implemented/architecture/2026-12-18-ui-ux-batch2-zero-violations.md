@@ -1,8 +1,8 @@
 # ADR: PonyGo UI/UX Governance Batch 2 — Zero Violations (ui1 = 0, ui2 = 0)
 
-- **Status**: implemented
-- **Date**: 2026-12-18
-- **Owner**: UI/UX Governance Migration (Batch 2)
+Status: implemented
+Date: 2026-12-18
+Owner: UI/UX Governance Migration (Batch 2)
 
 ## Problem
 
