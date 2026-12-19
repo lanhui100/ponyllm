@@ -794,7 +794,7 @@ async function handleDelete(name: string) {
                       :key="t.value"
                       type="button"
                       :data-testid="`tier-btn-${t.value.toLowerCase()}`"
-                      class="py-1 px-2 rounded-md text-xs font-medium transition-all cursor-pointer text-center"
+                      class="py-1 px-2 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         form.tier === t.value
                           ? 'bg-slate-900 text-white shadow-2xs font-semibold'
@@ -821,7 +821,7 @@ async function handleDelete(name: string) {
                       :key="p"
                       type="button"
                       :data-testid="`context-btn-${p}`"
-                      class="flex-1 py-1 px-2 rounded-md text-xs font-medium transition-all cursor-pointer text-center"
+                      class="flex-1 py-1 px-2 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         !isCustomContext && form.context_window?.toLowerCase() === p.toLowerCase()
                           ? 'bg-slate-900 text-white shadow-2xs font-semibold'
@@ -834,7 +834,7 @@ async function handleDelete(name: string) {
                     <button
                       type="button"
                       data-testid="context-btn-custom"
-                      class="py-1 px-3 rounded-md text-xs font-medium transition-all cursor-pointer text-center"
+                      class="py-1 px-3 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         isCustomContext
                           ? 'bg-slate-900 text-white shadow-2xs font-semibold'
@@ -897,7 +897,7 @@ async function handleDelete(name: string) {
                         <button
                           type="button"
                           :data-testid="`input-modality-btn-${m.id}`"
-                          class="h-7 w-7 rounded-md flex items-center justify-center transition-all cursor-pointer"
+                          class="h-7 w-7 rounded-md flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
                           :class="[
                             form.input_types.includes(m.id)
                               ? 'bg-slate-900 text-white shadow-2xs font-semibold'
@@ -923,7 +923,7 @@ async function handleDelete(name: string) {
                         <button
                           type="button"
                           :data-testid="`output-modality-btn-${m.id}`"
-                          class="h-7 w-7 rounded-md flex items-center justify-center transition-all cursor-pointer"
+                          class="h-7 w-7 rounded-md flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
                           :class="[
                             form.output_types.includes(m.id)
                               ? 'bg-slate-900 text-white shadow-2xs font-semibold'
@@ -963,7 +963,7 @@ async function handleDelete(name: string) {
                             :key="opt.value"
                             type="button"
                             :data-testid="`model-proto-${opt.value}`"
-                            class="px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer border"
+                            class="px-2.5 py-1 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer border"
                             :class="[
                               form.protocol === opt.value
                                 ? 'bg-slate-900 text-white border-slate-900 shadow-2xs font-semibold'
@@ -1443,7 +1443,7 @@ async function handleDelete(name: string) {
                       :key="t.value"
                       type="button"
                       :data-testid="`tier-btn-${t.value.toLowerCase()}`"
-                      class="py-1 px-2 rounded-md text-xs font-medium transition-all cursor-pointer text-center"
+                      class="py-1 px-2 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         form.tier === t.value
                           ? 'bg-slate-900 text-white shadow-2xs font-semibold'
@@ -1470,7 +1470,7 @@ async function handleDelete(name: string) {
                       :key="p"
                       type="button"
                       :data-testid="`context-btn-${p}`"
-                      class="flex-1 py-1 px-2 rounded-md text-xs font-medium transition-all cursor-pointer text-center"
+                      class="flex-1 py-1 px-2 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         !isCustomContext && form.context_window?.toLowerCase() === p.toLowerCase()
                           ? 'bg-slate-900 text-white shadow-2xs font-semibold'
@@ -1483,7 +1483,7 @@ async function handleDelete(name: string) {
                     <button
                       type="button"
                       data-testid="context-btn-custom"
-                      class="py-1 px-3 rounded-md text-xs font-medium transition-all cursor-pointer text-center"
+                      class="py-1 px-3 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         isCustomContext
                           ? 'bg-slate-900 text-white shadow-2xs font-semibold'
@@ -1548,7 +1548,7 @@ async function handleDelete(name: string) {
                         <button
                           type="button"
                           :data-testid="`input-modality-btn-${m.id}`"
-                          class="h-7 w-7 rounded-md flex items-center justify-center transition-all cursor-pointer"
+                          class="h-7 w-7 rounded-md flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
                           :class="[
                             form.input_types.includes(m.id)
                               ? 'bg-slate-900 text-white shadow-2xs font-semibold'
@@ -1574,7 +1574,7 @@ async function handleDelete(name: string) {
                         <button
                           type="button"
                           :data-testid="`output-modality-btn-${m.id}`"
-                          class="h-7 w-7 rounded-md flex items-center justify-center transition-all cursor-pointer"
+                          class="h-7 w-7 rounded-md flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
                           :class="[
                             form.output_types.includes(m.id)
                               ? 'bg-slate-900 text-white shadow-2xs font-semibold'
@@ -1614,7 +1614,7 @@ async function handleDelete(name: string) {
                             :key="opt.value"
                             type="button"
                             :data-testid="`model-proto-${opt.value}`"
-                            class="px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer border"
+                            class="px-2.5 py-1 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer border"
                             :class="[
                               form.protocol === opt.value
                                 ? 'bg-slate-900 text-white border-slate-900 shadow-2xs font-semibold'

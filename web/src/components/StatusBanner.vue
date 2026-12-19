@@ -20,7 +20,7 @@ const emit = defineEmits<{
 
 <template>
   <div
-    class="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 rounded-[14px] mb-6 transition-all duration-200"
+    class="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 rounded-2xl mb-6 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
     :class="isDown ? 'bg-rose-50/90 text-rose-800 border border-rose-300/80 shadow-xs' : 'swiss-card'"
   >
     <div class="flex flex-wrap items-center gap-4 text-[14px]">

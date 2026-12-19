@@ -147,7 +147,7 @@ onUnmounted(() => {
           v-for="h in 24"
           :key="`hour-${h - 1}`"
           type="button"
-          class="py-1 px-0.5 rounded text-xs transition-all cursor-pointer relative"
+          class="py-1 px-0.5 rounded text-xs transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer relative"
           :class="[
             isHourSelected(h - 1)
               ? 'bg-slate-900 text-white font-semibold shadow-2xs'

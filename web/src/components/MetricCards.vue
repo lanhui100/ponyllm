@@ -150,7 +150,7 @@ const errorRate = computed(() => {
       :class="{ 'opacity-60 pointer-events-none': loading }"
     >
       <!-- 1. 调用次数 -->
-      <div class="swiss-card p-5 transition-all duration-200">
+      <div class="swiss-card p-5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
         <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
           <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
             <Icons name="activity" size="16" class="text-slate-700" />
@@ -166,7 +166,7 @@ const errorRate = computed(() => {
       </div>
 
       <!-- 2. Token量 (主数字为输入 Tokens，下方为输出与缓存命中) -->
-      <div class="swiss-card p-5 transition-all duration-200">
+      <div class="swiss-card p-5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
         <div class="flex items-center justify-between text-[13px] text-slate-500 mb-1.5">
           <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
             <Icons name="sparkles" size="16" class="text-slate-700" />
@@ -193,7 +193,7 @@ const errorRate = computed(() => {
       </div>
 
       <!-- 3. 延迟 -->
-      <div class="swiss-card p-5 transition-all duration-200">
+      <div class="swiss-card p-5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
         <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
           <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
             <Icons name="zap" size="16" class="text-slate-700" />
@@ -209,7 +209,7 @@ const errorRate = computed(() => {
       </div>
 
       <!-- 4. 速率 -->
-      <div class="swiss-card p-5 transition-all duration-200">
+      <div class="swiss-card p-5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
         <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
           <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
             <Icons name="sparkles" size="16" class="text-slate-700" />
@@ -225,7 +225,7 @@ const errorRate = computed(() => {
       </div>
 
       <!-- 5. 故障率 -->
-      <div class="swiss-card p-5 transition-all duration-200">
+      <div class="swiss-card p-5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
         <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
           <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
             <Icons

@@ -201,7 +201,7 @@ function accountStateBadge(state: string): { label: string; cls: string } {
           :aria-label="`${providerName} ${win.label} 剩余配额`"
         >
           <div
-            class="h-full rounded-full transition-all duration-300"
+            class="h-full rounded-full transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
             :class="barFillClass(win.percent)"
             :style="{ width: `${win.percent ?? 0}%` }"
           />

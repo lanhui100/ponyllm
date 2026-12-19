@@ -4,12 +4,12 @@
       <!-- Brand icon & title -->
       <div class="flex items-center justify-center gap-2.5 mb-2">
         <PonyLogo :size="40" />
-        <span class="font-bold text-xl tracking-tight text-slate-900">PonyLLM</span>
+        <span class="font-bold text-xl tracking-tight text-[var(--text-primary)]">PonyLLM</span>
       </div>
-      <h2 class="text-center text-xl font-bold tracking-tight text-slate-800">
+      <h2 class="text-center text-xl font-bold tracking-tight text-[var(--text-primary)]">
         连接网关
       </h2>
-      <p class="mt-1.5 text-center text-xs text-slate-500">
+      <p class="mt-1.5 text-center text-xs text-[var(--text-secondary)]">
         轻量高效的统一大模型代理与遥测控制台
       </p>
     </div>
@@ -17,18 +17,19 @@
     <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-[420px] px-4 sm:px-0 relative z-10">
       <UiCard class="p-6 sm:p-8">
         <div v-if="openMode" class="text-center py-4 space-y-4">
-          <div class="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-100">
+          <div class="w-12 h-12 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto border border-emerald-200/70 dark:border-emerald-800/60">
             <Icons name="check" size="22" />
           </div>
           <div>
-            <h3 class="text-sm font-semibold text-slate-800">网关处于免鉴权模式</h3>
-            <p class="mt-1 text-xs text-slate-500">
+            <h3 class="text-sm font-semibold text-[var(--text-primary)]">网关处于免鉴权模式</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]">
               当前网关未配置 API Key，无需验证即可直接管理与查看。
             </p>
           </div>
           <UiButton
             variant="default"
-            class="w-full mt-2"
+            size="lg"
+            class="w-full min-h-11 mt-2"
             @click="enterDashboard"
           >
             进入控制台
@@ -37,7 +38,7 @@
 
         <form v-else class="space-y-4" @submit.prevent="submit">
           <div>
-            <label for="username-input" class="block text-xs font-medium text-slate-700 mb-1.5">
+            <label for="username-input" class="block text-xs font-medium text-[var(--text-primary)] mb-1.5">
               用户名
             </label>
             <div class="relative">
@@ -58,7 +59,7 @@
           </div>
 
           <div>
-            <label for="password-input" class="block text-xs font-medium text-slate-700 mb-1.5">
+            <label for="password-input" class="block text-xs font-medium text-[var(--text-primary)] mb-1.5">
               密码
             </label>
             <div class="relative">
@@ -78,21 +79,21 @@
             </div>
           </div>
 
-          <div v-if="upgradedNotice" class="p-2.5 rounded-lg bg-amber-50 border border-amber-200/60 text-xs text-amber-700 flex items-start gap-2 animate-in fade-in duration-200">
-            <Icons name="info" size="14" class="mt-0.5 shrink-0 text-amber-500" />
+          <div v-if="upgradedNotice" class="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200/60 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2 animate-in fade-in duration-200">
+            <Icons name="info" size="14" class="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
             <span class="leading-relaxed">网关已发版，旧会话已清除，请重新登录。</span>
           </div>
 
-          <div v-if="error" class="p-2.5 rounded-lg bg-rose-50 border border-rose-200/60 text-xs text-rose-600 flex items-start gap-2 animate-in fade-in duration-200">
-            <Icons name="info" size="14" class="mt-0.5 shrink-0 text-rose-500" />
+          <div v-if="error" class="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200/60 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-200 flex items-start gap-2 animate-in fade-in duration-200">
+            <Icons name="info" size="14" class="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
             <span class="error leading-relaxed">{{ error }}</span>
           </div>
 
           <UiButton
             type="submit"
             variant="default"
-            size="default"
-            class="w-full h-10 text-sm font-medium gap-2 shadow-sm"
+            size="lg"
+            class="w-full min-h-11 text-sm font-medium gap-2 shadow-sm"
             :disabled="loading"
           >
             <Icons v-if="loading" name="refresh" size="14" class="animate-spin" />
@@ -101,7 +102,7 @@
           </UiButton>
         </form>
 
-        <div class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+        <div class="mt-6 pt-5 border-t border-[var(--border-subtle)] flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
           <span>PonyLLM Console</span>
           <span class="font-mono">Session Auth</span>
         </div>

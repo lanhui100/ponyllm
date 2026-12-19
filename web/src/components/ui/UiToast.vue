@@ -110,7 +110,7 @@ const typeConfig = computed(() => {
       </button>
 
       <div
-        class="glass-overlay relative overflow-hidden p-5 transition-[opacity,transform] text-slate-900"
+        class="glass-overlay relative overflow-hidden p-5 transition-[opacity,transform] text-[var(--text-primary)]"
       >
         <!-- 内部顶层高透微渐变光感 (增强毛玻璃流光与通透度) -->
         <div class="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-gradient-to-br from-white/30 to-transparent blur-lg pointer-events-none" />

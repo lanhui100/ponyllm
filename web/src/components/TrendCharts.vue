@@ -198,7 +198,7 @@ function updateCharts() {
             const time = params[0].axisValueLabel || '';
             let html = `<div style="font-weight:600;margin-bottom:4px">${time}</div>`;
             if (pt) {
-              html += `<div style="font-size:11px;color:#94a3b8;margin-bottom:6px">切片请求: ${pt.total_requests.toLocaleString()} 次</div>`;
+              html += `<div style="font-size:11px;color:var(--tooltip-muted);margin-bottom:6px">切片请求: ${pt.total_requests.toLocaleString()} 次</div>`;
             }
             let totalTokens = 0;
             for (const item of params) {
@@ -220,7 +220,7 @@ function updateCharts() {
               </div>`;
             }
             if (params.length > 1) {
-              html += `<div style="border-top:1px solid #334155;margin-top:4px;padding-top:4px;display:flex;justify-content:space-between;font-size:12px;font-weight:600">
+              html += `<div style="border-top:1px solid var(--tooltip-divider);margin-top:4px;padding-top:4px;display:flex;justify-content:space-between;font-size:12px;font-weight:600">
                 <span>合计</span>
                 <span style="font-family:var(--font-mono-family, monospace);font-variant-numeric:tabular-nums">${formatAxisNumber(totalTokens)} (${totalTokens.toLocaleString()} tok)</span>
               </div>`;
@@ -337,7 +337,7 @@ function updateCharts() {
             const time = params[0].axisValueLabel || '';
             let html = `<div style="font-weight:600;margin-bottom:4px">${time}</div>`;
             if (pt) {
-              html += `<div style="font-size:11px;color:#94a3b8;margin-bottom:6px">切片请求: ${pt.total_requests.toLocaleString()} 次</div>`;
+              html += `<div style="font-size:11px;color:var(--tooltip-muted);margin-bottom:6px">切片请求: ${pt.total_requests.toLocaleString()} 次</div>`;
             }
             let totalTokens = 0;
             for (const item of params) {
@@ -350,7 +350,7 @@ function updateCharts() {
               </div>`;
             }
             if (params.length > 1) {
-              html += `<div style="border-top:1px solid #334155;margin-top:4px;padding-top:4px;display:flex;justify-content:space-between;font-size:12px;font-weight:600">
+              html += `<div style="border-top:1px solid var(--tooltip-divider);margin-top:4px;padding-top:4px;display:flex;justify-content:space-between;font-size:12px;font-weight:600">
                 <span>合计</span>
                 <span style="font-family:var(--font-mono-family, monospace);font-variant-numeric:tabular-nums">${formatAxisNumber(totalTokens)} (${totalTokens.toLocaleString()} tok)</span>
               </div>`;
@@ -629,7 +629,7 @@ watch(
           v-for="opt in rangeOptions"
           :key="opt.key"
           type="button"
-          class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-all duration-150 cursor-pointer"
+          class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
           :class="[
             effectiveRange === opt.key
               ? 'bg-white text-slate-950 font-semibold'
@@ -691,7 +691,7 @@ watch(
           <div class="segment-track inline-flex items-center shrink-0">
             <button
               type="button"
-              class="px-2.5 py-1 text-[13px] font-medium rounded transition-all cursor-pointer"
+              class="px-2.5 py-1 text-[13px] font-medium rounded transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
               :class="tokenDimension === 'type' ? 'bg-white text-slate-900 font-semibold' : 'text-slate-600'"
               @click="tokenDimension = 'type'"
             >
@@ -699,7 +699,7 @@ watch(
             </button>
             <button
               type="button"
-              class="px-2.5 py-1 text-[13px] font-medium rounded transition-all cursor-pointer"
+              class="px-2.5 py-1 text-[13px] font-medium rounded transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
               :class="tokenDimension === 'provider' ? 'bg-white text-slate-900 font-semibold' : 'text-slate-600'"
               @click="tokenDimension = 'provider'"
             >
@@ -707,7 +707,7 @@ watch(
             </button>
             <button
               type="button"
-              class="px-2.5 py-1 text-[13px] font-medium rounded transition-all cursor-pointer"
+              class="px-2.5 py-1 text-[13px] font-medium rounded transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
               :class="tokenDimension === 'model' ? 'bg-white text-slate-900 font-semibold' : 'text-slate-600'"
               @click="tokenDimension = 'model'"
             >

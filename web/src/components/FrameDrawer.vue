@@ -855,7 +855,7 @@ const resModeOptions = [
   left: 0;
   width: 100vw;
   height: 100vh;
-  background: rgba(15, 23, 42, 0.35);
+  background: var(--drawer-backdrop);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   z-index: 999;
@@ -867,11 +867,11 @@ const resModeOptions = [
   width: 680px;
   max-width: 95vw;
   height: 100vh;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--drawer-bg);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border-left: 1px solid rgba(226, 232, 240, 0.9);
-  box-shadow: -10px 0 35px -5px rgba(15, 23, 42, 0.1);
+  border-left: 1px solid var(--drawer-border);
+  box-shadow: var(--shadow-drawer);
   display: flex;
   flex-direction: column;
 }
@@ -881,14 +881,14 @@ const resModeOptions = [
 }
 
 .status-ok {
-  background: rgba(220, 252, 231, 0.9);
-  color: #166534;
-  border: 1px solid #bbf7d0;
+  background: var(--status-ok-bg);
+  color: var(--status-ok-fg);
+  border: 1px solid var(--status-ok-border);
 }
 
 .status-err {
-  background: rgba(255, 228, 230, 0.9);
-  color: #9f1239;
-  border: 1px solid #fecdd3;
+  background: var(--status-err-bg);
+  color: var(--status-err-fg);
+  border: 1px solid var(--status-err-border);
 }
 </style>
