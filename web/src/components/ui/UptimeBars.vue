@@ -150,13 +150,13 @@ function getSlotTooltip(slot: ConnectivitySlot): string {
         :data-status="slot.status"
         :title="getSlotTooltip(slot)"
         tabindex="0"
-        class="shrink-0 transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-orange-500"
+        class="shrink-0 transition-[background-color,opacity,transform,filter] duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-orange-500"
         @mouseenter="hoveredIdx = idx"
         @focus="hoveredIdx = idx"
         @blur="hoveredIdx = null"
         :class="[
           barHeight,
-          'w-1 rounded-[1px]',
+          'w-1 rounded-xs',
           slot.status === 'ok'
             ? 'bg-emerald-500 hover:scale-y-125 hover:brightness-110'
             : slot.status === 'degraded'

@@ -6,7 +6,7 @@ defineProps<{
 
 <template>
   <div
-    class="swiss-card transition-all duration-200"
+    class="swiss-card transition-[box-shadow,border-color,transform] duration-200"
     :class="$props.class"
   >
     <slot />

@@ -1,0 +1,48 @@
+# PonyGo UI Dimension Declaration Contract (Schema v2)
+# Project: PonyLLM Web Console (Brownfield Governance Onboarding)
+schema_version: 2
+
+# Governance mode: brownfield (ratchet migration for legacy codebase)
+mode: brownfield
+
+# Frontend styling stack (Vue 3 + Tailwind CSS v4 + Vanilla CSS)
+stack:
+  styling:
+    - tailwind
+    - vanilla-css
+
+# Dark mode activation strategy: class (.dark on <html>)
+dark_mode:
+  strategy: class
+
+# Relative path to the project's three-layer Design Tokens CSS file
+tokens_file: web/src/styles/tokens.css
+
+# Brownfield initial phase: reference_page may be omitted until a golden showcase page is established.
+# reference_page:
+#   file: web/src/views/UiShowcaseView.vue
+#   route: /__ui-kit
+
+# Rendered URLs audited by ui2 (served via `vite preview` on 127.0.0.1:4173)
+targets:
+  - http://127.0.0.1:4173/connect
+
+# Audit matrix viewports ([desktop, mobile] x [light, dark])
+viewports:
+  desktop:
+    width: 1440
+    height: 900
+  mobile:
+    width: 390
+    height: 844
+
+# Ergonomic hit-target minimums (Fitts's Law & WCAG 2.5.8)
+hit_target:
+  mobile_min_px: 44
+  desktop_min_px: 24
+
+# Brownfield ratchet baseline path
+baseline_file: .agents/ui-baseline.json
+
+# Exemptions (empty at onboarding; any future exemption requires ADR + TTL <= 180d)
+exemptions: []

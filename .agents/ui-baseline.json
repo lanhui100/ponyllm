@@ -1,0 +1,9 @@
+{
+  "schema": "ponygo.ui-baseline/1",
+  "updated_at": "2026-12-19T03:21:45.400Z",
+  "total": 18,
+  "counts": {
+    "/connect|contrast": 16,
+    "/connect|hit-target": 2
+  }
+}

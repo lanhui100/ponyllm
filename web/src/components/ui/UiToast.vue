@@ -110,7 +110,7 @@ const typeConfig = computed(() => {
       </button>
 
       <div
-        class="glass-overlay relative overflow-hidden p-5 transition-all text-slate-900"
+        class="glass-overlay relative overflow-hidden p-5 transition-[opacity,transform] text-slate-900"
       >
         <!-- 内部顶层高透微渐变光感 (增强毛玻璃流光与通透度) -->
         <div class="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-gradient-to-br from-white/30 to-transparent blur-lg pointer-events-none" />
@@ -176,10 +176,10 @@ const typeConfig = computed(() => {
 <style scoped>
 /* 居中弹出与收缩动画：具有弹性与现代极简质感 */
 .pony-toast-center-enter-active {
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .pony-toast-center-leave-active {
-  transition: all 0.18s cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity 0.18s cubic-bezier(0.4, 0, 1, 1), transform 0.18s cubic-bezier(0.4, 0, 1, 1);
 }
 .pony-toast-center-enter-from {
   opacity: 0;
@@ -192,10 +192,10 @@ const typeConfig = computed(() => {
 
 /* 右下角 Toast：从右侧轻微滑入 */
 .pony-toast-corner-enter-active {
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .pony-toast-corner-leave-active {
-  transition: all 0.18s cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity 0.18s cubic-bezier(0.4, 0, 1, 1), transform 0.18s cubic-bezier(0.4, 0, 1, 1);
 }
 .pony-toast-corner-enter-from {
   opacity: 0;
