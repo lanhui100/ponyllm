@@ -226,10 +226,10 @@ const tierSections = computed(() => {
     sections.push({
       tier: 'hot',
       label: '核心配置 (Hot)',
-      dotClass: 'bg-orange-500',
-      labelClass: 'text-orange-700',
-      focusClass: 'focus:border-orange-400',
-      checkboxClass: 'text-orange-600 focus:ring-orange-500',
+      dotClass: 'bg-brand-500',
+      labelClass: 'text-brand-700',
+      focusClass: 'focus:border-brand-400',
+      checkboxClass: 'text-brand-600 focus:ring-brand-500',
       fields: hotFields.value,
     });
   }
@@ -285,7 +285,7 @@ const tierSections = computed(() => {
             class="flex items-center gap-1 text-xs font-medium text-slate-700"
           >
             <span>{{ field.title }}</span>
-            <span v-if="field.required" class="text-orange-600" aria-hidden="true">*</span>
+            <span v-if="field.required" class="text-brand-600" aria-hidden="true">*</span>
           </div>
           <label
             v-else
@@ -293,7 +293,7 @@ const tierSections = computed(() => {
             class="flex items-center gap-1 text-xs font-medium text-slate-700"
           >
             <span>{{ field.title }}</span>
-            <span v-if="field.required" class="text-orange-600" aria-hidden="true">*</span>
+            <span v-if="field.required" class="text-brand-600" aria-hidden="true">*</span>
           </label>
 
           <select
@@ -392,10 +392,10 @@ const tierSections = computed(() => {
         <span>专家配置 (Cold · {{ coldFields.length }} 项)</span>
         <span
           v-if="coldModifiedCount > 0"
-          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-orange-50 text-orange-700 text-[10px] font-semibold"
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[10px] font-semibold"
           data-testid="schema-cold-modified-dot"
         >
-          <span class="w-1.5 h-1.5 rounded-full bg-orange-500" />
+          <span class="w-1.5 h-1.5 rounded-full bg-brand-500" />
           {{ coldModifiedCount }} 已自定义
         </span>
       </button>
@@ -413,7 +413,7 @@ const tierSections = computed(() => {
               class="flex items-center gap-1 text-xs font-medium text-slate-700"
             >
               <span>{{ field.title }}</span>
-              <span v-if="field.required" class="text-orange-600" aria-hidden="true">*</span>
+              <span v-if="field.required" class="text-brand-600" aria-hidden="true">*</span>
             </div>
             <label
               v-else
@@ -421,7 +421,7 @@ const tierSections = computed(() => {
               class="flex items-center gap-1 text-xs font-medium text-slate-700"
             >
               <span>{{ field.title }}</span>
-              <span v-if="field.required" class="text-orange-600" aria-hidden="true">*</span>
+              <span v-if="field.required" class="text-brand-600" aria-hidden="true">*</span>
             </label>
 
             <select
@@ -429,7 +429,7 @@ const tierSections = computed(() => {
               :id="fieldDomId(field.key)"
               :value="stringDisplayValue(field)"
               :disabled="readonly"
-              class="w-full px-2.5 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-orange-400 disabled:bg-slate-50/70 disabled:text-slate-500"
+              class="w-full px-2.5 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400 disabled:bg-slate-50/70 disabled:text-slate-500"
               @change="updateFieldValue(field.key, ($event.target as HTMLSelectElement).value)"
             >
               <option
@@ -452,7 +452,7 @@ const tierSections = computed(() => {
                 type="checkbox"
                 :checked="booleanDisplayValue(field)"
                 :disabled="readonly"
-                class="rounded border-slate-300 text-orange-600 focus:ring-orange-500"
+                class="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
                 @change="updateFieldValue(field.key, ($event.target as HTMLInputElement).checked)"
               />
               <span>{{ booleanDisplayValue(field) ? '已开启' : '已关闭' }}</span>
@@ -465,7 +465,7 @@ const tierSections = computed(() => {
               :disabled="readonly"
               rows="2"
               placeholder="每行一项"
-              class="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-orange-400 disabled:bg-slate-50/70 disabled:text-slate-500"
+              class="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400 disabled:bg-slate-50/70 disabled:text-slate-500"
               @input="onArrayInput(field, $event)"
               @blur="onArrayBlur(field)"
             />
@@ -479,7 +479,7 @@ const tierSections = computed(() => {
               :max="field.maximum"
               :step="field.type === 'integer' ? '1' : 'any'"
               :disabled="readonly"
-              class="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-orange-400 disabled:bg-slate-50/70 disabled:text-slate-500"
+              class="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400 disabled:bg-slate-50/70 disabled:text-slate-500"
               @input="onNumberInput(field, $event)"
             />
 
@@ -491,7 +491,7 @@ const tierSections = computed(() => {
               :value="stringDisplayValue(field)"
               :disabled="readonly"
               :placeholder="field.secret ? '••••••••' : ''"
-              class="w-full px-2.5 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-orange-400 disabled:bg-slate-50/70 disabled:text-slate-500"
+              class="w-full px-2.5 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400 disabled:bg-slate-50/70 disabled:text-slate-500"
               @input="updateFieldValue(field.key, ($event.target as HTMLInputElement).value)"
             />
 

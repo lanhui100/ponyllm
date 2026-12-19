@@ -645,7 +645,7 @@ onUnmounted(() => {
                   type="text"
                   placeholder="例如: openai / deepseek"
                   required
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
+                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
                   data-testid="provider-name-input"
                 />
               </div>
@@ -657,7 +657,7 @@ onUnmounted(() => {
                   type="url"
                   placeholder="https://tokens.ponyjob.top/v1"
                   required
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
+                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
                   data-testid="provider-base-url-input"
                 />
               </div>
@@ -670,7 +670,7 @@ onUnmounted(() => {
                   v-model="newProviderForm.default_model"
                   type="text"
                   placeholder="gpt-4o"
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
+                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
                   data-testid="provider-default-model-input"
                 />
               </div>
@@ -679,7 +679,7 @@ onUnmounted(() => {
                 <label class="block text-[13px] font-medium text-slate-700 mb-1.5">路由调度算法</label>
                 <select
                   v-model="newProviderForm.strategy"
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
+                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
                 >
                   <option value="priority">主备优先级 (Priority)</option>
                   <option value="round_robin">轮询 (Round Robin)</option>
@@ -693,7 +693,7 @@ onUnmounted(() => {
               <label class="block text-[13px] font-medium text-slate-700 mb-1.5">计费模式</label>
               <select
                 v-model="newProviderForm.billing_mode"
-                class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
+                class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
                 data-testid="provider-billing-mode-select"
               >
                 <option value="metered">按量计费 (metered)</option>
@@ -806,7 +806,7 @@ onUnmounted(() => {
                   type="text"
                   placeholder="antigravity"
                   required
-                  class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
+                  class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
                   data-testid="ag-provider-input"
                 />
               </div>
@@ -899,7 +899,7 @@ onUnmounted(() => {
                   type="text"
                   placeholder="例如: http://localhost:51121/oauth2callback?code=4/0A... 或纯 Code"
                   required
-                  class="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
+                  class="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                   data-testid="ag-code-input"
                 />
               </div>
@@ -982,7 +982,7 @@ onUnmounted(() => {
             <div class="text-[11px] font-medium text-slate-500">服务商</div>
             <div class="font-mono text-lg font-semibold text-slate-900 tabular-nums mt-0.5">{{ providers.length }}</div>
           </div>
-          <div class="w-8 h-8 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
+          <div class="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center">
             <Icons name="server" size="16" />
           </div>
         </div>
@@ -1015,9 +1015,9 @@ onUnmounted(() => {
             <div class="flex items-center gap-1.5 mt-1">
               <span
                 class="w-2 h-2 rounded-full"
-                :class="alertKeysTotal > 0 ? 'bg-orange-500' : 'bg-emerald-500'"
+                :class="alertKeysTotal > 0 ? 'bg-brand-500' : 'bg-emerald-500'"
               />
-              <span class="text-xs font-semibold" :class="alertKeysTotal > 0 ? 'text-orange-700' : 'text-emerald-700'">
+              <span class="text-xs font-semibold" :class="alertKeysTotal > 0 ? 'text-brand-700' : 'text-emerald-700'">
                 {{ alertKeysTotal > 0 ? `${alertKeysTotal} 密钥异常` : '全部健康' }}
               </span>
             </div>
@@ -1026,7 +1026,7 @@ onUnmounted(() => {
             v-if="alertKeysTotal > 0 && currentTab === 'providers'"
             type="button"
             class="px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer"
-            :class="showOnlyAlertProviders ? 'bg-orange-600 text-white' : 'bg-orange-50 text-orange-700 hover:bg-orange-100'"
+            :class="showOnlyAlertProviders ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-700 hover:bg-brand-100'"
             :aria-pressed="showOnlyAlertProviders"
             data-testid="filter-alerts-btn"
             @click="showOnlyAlertProviders = !showOnlyAlertProviders"

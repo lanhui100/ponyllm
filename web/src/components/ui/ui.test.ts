@@ -348,14 +348,14 @@ describe('UI Primitives & Modern Design System', () => {
     await nextTick();
 
     const inp = container.querySelector('input') as HTMLInputElement;
-    expect(inp.className).toContain('focus:border-orange-500');
+    expect(inp.className).toContain('focus:border-brand-500');
     expect(inp.className).toContain('read-only:bg-slate-50/90');
     inp.value = 'sk-test';
     inp.dispatchEvent(new Event('input'));
     expect(inputVal).toBe('sk-test');
 
     const sel = container.querySelector('select') as HTMLSelectElement;
-    expect(sel.className).toContain('focus:border-orange-500');
+    expect(sel.className).toContain('focus:border-brand-500');
     expect(sel.className).toContain('font-mono');
     sel.value = 'b';
     sel.dispatchEvent(new Event('change'));

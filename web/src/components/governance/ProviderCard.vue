@@ -360,7 +360,7 @@ async function handleDeleteProvider() {
       <!-- 左侧：厂商标识与摘要 -->
       <div class="flex items-center gap-3.5 min-w-0">
         <!-- 暖橙色图标 (无边框极简风格) -->
-        <div class="w-10.5 h-10.5 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0 font-bold text-base shadow-2xs">
+        <div class="w-10.5 h-10.5 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0 font-bold text-base shadow-2xs">
           <Icons name="server" size="22" />
         </div>
 
@@ -381,10 +381,10 @@ async function handleDeleteProvider() {
             </UiTooltip>
             <UiTooltip v-if="expertOverridesCount > 0" :content="`已自定义 ${expertOverridesCount} 项高级端点/出口参数`">
               <span
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-orange-50/90 text-orange-700"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-brand-50/90 text-brand-700"
                 data-testid="provider-expert-modified-dot"
               >
-                <span class="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                <span class="w-1.5 h-1.5 rounded-full bg-brand-500" />
                 {{ expertOverridesCount }} 项自定义
               </span>
             </UiTooltip>
@@ -517,7 +517,7 @@ async function handleDeleteProvider() {
               <label class="block text-xs font-medium text-slate-700 mb-1">密钥池调度算法 (Routing Strategy)</label>
               <select
                 v-model="editStrategy"
-                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
+                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
                 data-testid="provider-strategy-select"
               >
                 <option value="priority">主备优先级 (Priority·推荐，一个耗尽再切下一个)</option>
@@ -531,7 +531,7 @@ async function handleDeleteProvider() {
                 v-model="customUrls.chat"
                 type="url"
                 placeholder="未单独覆盖时统一走 Base URL"
-                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
+                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
                 data-testid="chat-url-input"
               />
             </div>
@@ -541,7 +541,7 @@ async function handleDeleteProvider() {
                 v-model="customUrls.messages"
                 type="url"
                 placeholder="未单独覆盖时统一走 Base URL"
-                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
+                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
                 data-testid="messages-url-input"
               />
             </div>
@@ -551,7 +551,7 @@ async function handleDeleteProvider() {
                 v-model="customUrls.responses"
                 type="url"
                 placeholder="未单独覆盖时统一走 Base URL"
-                class="w-full bg-white/60 border border-white/50 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white/90"
+                class="w-full bg-white/60 border border-white/50 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
                 data-testid="responses-url-input"
               />
             </div>
@@ -569,7 +569,7 @@ async function handleDeleteProvider() {
                 <span>高级出口与代理池</span>
                 <span
                   v-if="hasEgressOverride || anyEgressTouched"
-                  class="w-1.5 h-1.5 rounded-full bg-orange-500"
+                  class="w-1.5 h-1.5 rounded-full bg-brand-500"
                   title="已自定义出口代理"
                 />
               </button>
@@ -582,7 +582,7 @@ async function handleDeleteProvider() {
                       v-model="editProxy"
                       type="text"
                       placeholder="留空清空并直连，如 http://127.0.0.1:7890"
-                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
+                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
                       data-testid="provider-proxy-input"
                       @input="proxyTouched = true"
                     />
@@ -593,7 +593,7 @@ async function handleDeleteProvider() {
                       v-model="editEgressPoolText"
                       rows="2"
                       placeholder="direct&#10;http://127.0.0.1:8899"
-                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white resize-y"
+                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white resize-y"
                       data-testid="provider-egress-pool-input"
                       @input="egressPoolTouched = true"
                     />
@@ -602,7 +602,7 @@ async function handleDeleteProvider() {
                     <label class="block text-xs font-medium text-slate-600 mb-1">出口轮询策略</label>
                     <select
                       v-model="editEgressStrategy"
-                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 focus:bg-white"
+                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
                       data-testid="provider-egress-strategy-select"
                       @change="egressStrategyTouched = true"
                     >

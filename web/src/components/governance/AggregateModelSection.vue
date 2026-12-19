@@ -291,7 +291,7 @@ async function handleSave() {
             data-testid="aggregate-model-name"
             placeholder="虚拟模型名，如 deepseek-free"
             :disabled="!adminWriteEnabled"
-            class="flex-1 min-w-[180px] bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
+            class="flex-1 min-w-[180px] bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
             @input="model.name = ($event.target as HTMLInputElement).value"
           />
           <label class="flex items-center gap-1 text-[11px] text-slate-600">
@@ -302,7 +302,7 @@ async function handleSave() {
               type="number"
               min="1"
               :disabled="!adminWriteEnabled"
-              class="w-20 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
+              class="w-20 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
               @input="setCooldown(modelIndex, ($event.target as HTMLInputElement).value)"
             />
             秒
@@ -347,7 +347,7 @@ async function handleSave() {
               :data-testid="`aggregate-chain-provider-${entryIndex}`"
               :disabled="!adminWriteEnabled"
               aria-label="链项 provider"
-              class="w-32 shrink-0 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
+              class="w-32 shrink-0 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
               @change="
                 setChainProvider(
                   modelIndex,
@@ -364,7 +364,7 @@ async function handleSave() {
               :data-testid="`aggregate-chain-entry-${entryIndex}`"
               :disabled="!adminWriteEnabled"
               aria-label="链项模型"
-              class="flex-1 min-w-0 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500"
+              class="flex-1 min-w-0 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
               @change="
                 setChainModel(modelIndex, entryIndex, ($event.target as HTMLSelectElement).value)
               "

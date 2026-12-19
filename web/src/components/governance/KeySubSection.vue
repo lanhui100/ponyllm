@@ -525,7 +525,7 @@ async function handleRefreshAllQuotas() {
                     type="text"
                     placeholder="例如: key-01"
                     required
-                    class="w-full bg-white border border-slate-200/80 rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                    class="w-full bg-white border border-slate-200/80 rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                     data-testid="key-id-input"
                   />
                 </div>
@@ -537,7 +537,7 @@ async function handleRefreshAllQuotas() {
                     type="password"
                     placeholder="sk-..."
                     required
-                    class="w-full bg-white border border-slate-200/80 rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                    class="w-full bg-white border border-slate-200/80 rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                     data-testid="key-secret-input"
                   />
                 </div>
@@ -852,7 +852,7 @@ async function handleRefreshAllQuotas() {
                       v-model.number="editPriority"
                       type="number"
                       min="0"
-                      class="w-full bg-white border border-slate-200 rounded px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500"
+                      class="w-full bg-white border border-slate-200 rounded px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-brand-500/30 focus:border-brand-500"
                       data-testid="edit-key-priority-input"
                     />
                   </div>
@@ -862,7 +862,7 @@ async function handleRefreshAllQuotas() {
                       v-model.number="editWeight"
                       type="number"
                       min="1"
-                      class="w-full bg-white border border-slate-200 rounded px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500"
+                      class="w-full bg-white border border-slate-200 rounded px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-brand-500/30 focus:border-brand-500"
                       data-testid="edit-key-weight-input"
                     />
                   </div>

@@ -357,7 +357,7 @@ onUnmounted(() => {
             v-model="filterEndpoint"
             type="text"
             placeholder="搜索 /v1/..."
-            class="input-search text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 w-36 sm:w-48"
+            class="input-search text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 w-36 sm:w-48"
           />
         </div>
 
@@ -365,7 +365,7 @@ onUnmounted(() => {
           <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">状态:</span>
           <select
             v-model="filterStatus"
-            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
+            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
           >
             <option value="all">全部状态</option>
             <option value="2xx">2xx 成功</option>
@@ -379,7 +379,7 @@ onUnmounted(() => {
           <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">Provider:</span>
           <select
             v-model="filterProvider"
-            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
+            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
           >
             <option value="all">全部 Provider</option>
             <option v-for="prov in availableProviders" :key="prov" :value="prov">
@@ -425,7 +425,7 @@ onUnmounted(() => {
                 :ref="(el) => { if (el) listRowsRef[idx] = el as HTMLTableRowElement; }"
                 class="table-row cursor-pointer transition-colors duration-100 select-none group"
                 :class="{
-                  'bg-orange-50/75! font-medium border-l-2 border-l-orange-500': selectedIndex === idx,
+                  'bg-brand-50/75! font-medium border-l-2 border-l-orange-500': selectedIndex === idx,
                   'hover:bg-slate-900/5': selectedIndex !== idx,
                   'bg-rose-50/40': isErrorFrame(frame) && selectedIndex !== idx,
                 }"
@@ -520,7 +520,7 @@ onUnmounted(() => {
             <span>每页显示:</span>
             <select
               v-model="pageSize"
-              class="bg-white/80 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 cursor-pointer"
+              class="bg-white/80 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 cursor-pointer"
             >
               <option v-for="opt in pageSizeOptions" :key="opt" :value="opt">
                 {{ opt }} 条

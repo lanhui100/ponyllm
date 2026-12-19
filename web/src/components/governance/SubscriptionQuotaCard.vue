@@ -119,7 +119,7 @@ function accountStateBadge(state: string): { label: string; cls: string } {
     <!-- L1 Glance Header -->
     <div class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
           <Icons name="zap" size="18" />
         </div>
         <div class="min-w-0">
@@ -234,7 +234,7 @@ function accountStateBadge(state: string): { label: string; cls: string } {
           v-if="coolingAccounts > 0 || disabledAccounts > 0"
           class="inline-flex items-center gap-1 ml-1 text-[11px] text-amber-700"
         >
-          <span class="w-1.5 h-1.5 rounded-full bg-orange-500" />
+          <span class="w-1.5 h-1.5 rounded-full bg-brand-500" />
           <template v-if="coolingAccounts > 0">{{ coolingAccounts }} 冷却</template>
           <template v-if="coolingAccounts > 0 && disabledAccounts > 0"> · </template>
           <template v-if="disabledAccounts > 0">{{ disabledAccounts }} 禁用</template>

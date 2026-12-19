@@ -57,7 +57,7 @@ const sizeClasses = computed(() => {
   <button
     :type="type"
     :disabled="disabled"
-    class="inline-flex items-center justify-center font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed select-none enabled:active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50 focus-visible:ring-offset-1"
+    class="inline-flex items-center justify-center font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed select-none enabled:active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 focus-visible:ring-offset-1"
     :class="[variantClasses, sizeClasses, props.class]"
     @click="emit('click', $event)"
   >
