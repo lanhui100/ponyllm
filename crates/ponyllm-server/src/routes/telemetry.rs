@@ -52,14 +52,23 @@ pub async fn handle_get_recorder(
     Json(state.flight_recorder.get_recent_summaries()).into_response()
 }
 
+#[derive(Debug, Deserialize, Default)]
+pub struct RecorderFrameQuery {
+    pub attempt: Option<u32>,
+}
+
 pub async fn handle_get_recorder_frame(
     Path(request_id): Path<String>,
+    Query(query): Query<RecorderFrameQuery>,
     State(state): State<Arc<AppState>>,
 ) -> impl IntoResponse {
     if let Err(resp) = require_full_telemetry(&state) {
         return resp;
     }
-    match state.flight_recorder.get_frame(&request_id) {
+    match state
+        .flight_recorder
+        .get_frame_by_attempt(&request_id, query.attempt)
+    {
         Some(frame) => (
             axum::http::StatusCode::OK,
             Json(serde_json::to_value(frame).unwrap()),

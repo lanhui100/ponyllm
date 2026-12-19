@@ -485,6 +485,7 @@ async fn run_images_request(
                     &ctx,
                     Some(provider_name.clone()),
                     GatewayEvent::RequestCompleted {
+                        key_id: Some(winning_key_id.clone()),
                         status_code: 200,
                         latency_ms: latency.as_secs_f64() * 1000.0,
                         prompt_tokens,

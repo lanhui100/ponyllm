@@ -1046,6 +1046,7 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                             &ctx,
                             Some(target.provider_name.clone()),
                             GatewayEvent::StreamStarted {
+                                key_id: Some(winning_key_id.clone()),
                                 request_snippet: req_snippet.clone(),
                             },
                         );
@@ -1683,6 +1684,7 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                         &ctx,
                         Some(target.provider_name.clone()),
                         GatewayEvent::RequestCompleted {
+                            key_id: winning_key_id.clone(),
                             status_code: 200,
                             latency_ms: latency.as_secs_f64() * 1000.0,
                             prompt_tokens,

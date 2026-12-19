@@ -62,6 +62,7 @@ fn test_timeseries_projection_aggregation_and_model_breakdown() {
         &ctx,
         Some("deepseek".to_string()),
         GatewayEvent::RequestCompleted {
+            key_id: None,
             status_code: 200,
             latency_ms: 250.0,
             prompt_tokens: 100,
@@ -81,6 +82,7 @@ fn test_timeseries_projection_aggregation_and_model_breakdown() {
         &ctx2,
         Some("openai".to_string()),
         GatewayEvent::RequestCompleted {
+            key_id: None,
             status_code: 200,
             latency_ms: 400.0,
             prompt_tokens: 200,
@@ -192,6 +194,7 @@ fn test_timeseries_float_safety_and_serialization() {
         &ctx,
         Some("prov".to_string()),
         GatewayEvent::RequestCompleted {
+            key_id: None,
             status_code: 200,
             latency_ms: f64::NAN,
             prompt_tokens: 10,
@@ -411,6 +414,7 @@ fn test_connectivity_sampler_records_stream_ttft_instead_of_ttlb() {
         model: Some("deepseek-chat".to_string()),
         provider: Some("deepseek".to_string()),
         event: GatewayEvent::StreamCompleted {
+     key_id: None,
             flow: StreamFlowSample {
                 ttft_ms: Some(800.0),
                 downstream_ttft_ms: Some(820.0),

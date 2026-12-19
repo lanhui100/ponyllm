@@ -824,6 +824,7 @@ mod tests {
         proj.apply(&envelope(
             "req-9",
             GatewayEvent::StreamCompleted {
+                key_id: None,
                 flow: flow(1_000.0, 100.0),
                 stages: Default::default(),
                 request_snippet: None,
@@ -858,6 +859,7 @@ mod tests {
         proj.apply(&envelope(
             "req-x",
             GatewayEvent::StreamFailed {
+                key_id: None,
                 error: "e".into(),
                 flow: None,
                 stages: Default::default(),

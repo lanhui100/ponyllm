@@ -21,6 +21,7 @@ async fn test_telemetry_history_and_stream_uptime_bars() {
         &ctx,
         Some("deepseek".to_string()),
         GatewayEvent::RequestCompleted {
+            key_id: None,
             status_code: 200,
             latency_ms: 150.0,
             prompt_tokens: 120,

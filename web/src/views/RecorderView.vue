@@ -18,8 +18,17 @@ const frames = ref<RecordedFrame[]>([]);
 const loading = ref(false);
 /** 首屏是否已完成过一次拉取：区分首屏骨架与 2s 轮询，避免轮询闪烁。 */
 const hasLoadedOnce = ref(false);
-const selectedIndex = ref<number>(-1);
+const selectedFrameKey = ref<string | null>(null);
+const fullFrameCache = new Map<string, RecordedFrame>();
 const activeFrame = ref<RecordedFrame | null>(null);
+
+function frameKey(frame: RecordedFrame): string {
+  return `${frame.request_id}#${frame.attempt ?? 'final'}`;
+}
+
+function isErrorFrame(frame: RecordedFrame): boolean {
+  return Boolean(frame.error) || frame.status_code === undefined || frame.status_code === null || frame.status_code >= 400;
+}
 const isDrawerOpen = ref(false);
 // H3: 只读部署下全文帧被门控（404 telemetry_full_disabled）时的显式提示。
 const fullDisabledNotice = ref<string | null>(null);
@@ -57,8 +66,26 @@ async function fetchFrames() {
     });
     if (res.ok) {
       const data = (await res.json()) as RecordedFrame[];
-      // Keep most recent first
-      frames.value = data.slice().reverse();
+      const reversed = data.slice().reverse();
+      const liveKeys = new Set<string>();
+      frames.value = reversed.map((item) => {
+        const key = frameKey(item);
+        liveKeys.add(key);
+        const cached = fullFrameCache.get(key);
+        if (cached && !item.request_snippet && !item.response_snippet) {
+          return {
+            ...item,
+            request_snippet: cached.request_snippet,
+            response_snippet: cached.response_snippet,
+          };
+        }
+        return item;
+      });
+      for (const cachedKey of Array.from(fullFrameCache.keys())) {
+        if (!liveKeys.has(cachedKey)) {
+          fullFrameCache.delete(cachedKey);
+        }
+      }
     }
   } catch {
     // network or backend failure
@@ -89,9 +116,10 @@ const filteredFrames = computed(() => {
     }
     if (filterStatus.value !== 'all') {
       const code = f.status_code ?? 0;
-      if (filterStatus.value === '2xx' && (code < 200 || code >= 300)) return false;
+      if (filterStatus.value === '2xx' && (code < 200 || code >= 300 || Boolean(f.error))) return false;
       if (filterStatus.value === '4xx' && (code < 400 || code >= 500)) return false;
       if (filterStatus.value === '5xx' && (code < 500 || code >= 600)) return false;
+      if (filterStatus.value === 'error' && !isErrorFrame(f)) return false;
     }
     return true;
   });
@@ -104,7 +132,11 @@ const paginatedFrames = computed(() => {
   return filteredFrames.value.slice(start, start + pageSize.value);
 });
 
-// 当筛选条件变化或每页条数变化时重置页码
+const selectedIndex = computed(() => {
+  if (!selectedFrameKey.value) return -1;
+  return paginatedFrames.value.findIndex((f) => frameKey(f) === selectedFrameKey.value);
+});
+
 watch([filteredFrames, pageSize], () => {
   if (currentPage.value > totalPages.value) {
     currentPage.value = totalPages.value;
@@ -112,38 +144,53 @@ watch([filteredFrames, pageSize], () => {
   if (currentPage.value < 1) {
     currentPage.value = 1;
   }
-  selectedIndex.value = -1;
 });
 
-async function openFrame(frame: RecordedFrame, idx: number) {
-  selectedIndex.value = idx;
+watch([filterEndpoint, filterStatus, filterProvider, pageSize], () => {
+  selectedFrameKey.value = null;
+});
+
+async function openFrame(frame: RecordedFrame, _idx: number) {
+  const key = frameKey(frame);
+  selectedFrameKey.value = key;
   activeFrame.value = frame;
   isDrawerOpen.value = true;
   fullDisabledNotice.value = null;
 
-  // 懒加载模式：如果当前只有摘要帧，异步按需拉取对应 request_id 的完整全量帧（含超大 payload 与全量 response）
   if (!frame.request_snippet && !frame.response_snippet) {
     try {
-      const res = await fetch(`/v1/telemetry/recorder/${encodeURIComponent(frame.request_id)}`, {
-        headers: getAuthHeaders(),
-      });
+      const attemptQuery =
+        frame.attempt !== undefined && frame.attempt !== null
+          ? `?attempt=${encodeURIComponent(String(frame.attempt))}`
+          : '';
+      const res = await fetch(
+        `/v1/telemetry/recorder/${encodeURIComponent(frame.request_id)}${attemptQuery}`,
+        {
+          headers: getAuthHeaders(),
+        },
+      );
       if (res.ok) {
         const full = (await res.json()) as RecordedFrame;
-        if (activeFrame.value?.request_id === frame.request_id) {
+        fullFrameCache.set(key, full);
+        if (activeFrame.value && frameKey(activeFrame.value) === key) {
           activeFrame.value = full;
         }
-        // 回写缓存
-        const listIdx = frames.value.findIndex((f) => f.request_id === frame.request_id);
+        const listIdx = frames.value.findIndex((f) => frameKey(f) === key);
         if (listIdx !== -1) {
           frames.value[listIdx] = full;
         }
       } else if (res.status === 404) {
-        // H3: 只读部署（admin_write_enabled=false）下全文帧被门控，
-        // 保留摘要并给出明确提示而非静默空白。
         const errBody = (await res.json().catch(() => ({}))) as { error?: { code?: string } };
         if (errBody?.error?.code === 'telemetry_full_disabled') {
-          fullDisabledNotice.value = '当前为只读部署，全文帧已禁用：仅展示摘要。如需取证全文，请在服务端显式开启 admin 写操作。';
+          fullDisabledNotice.value =
+            '当前为只读部署，全文帧已禁用：仅展示摘要。如需取证全文，请在服务端显式开启 admin 写操作。';
+        } else {
+          fullDisabledNotice.value =
+            '未找到该帧的完整载荷（可能已被内存环形缓冲淘汰，或在多副本部署下请求路由到了其他实例）。';
         }
+      } else if (res.status === 403) {
+        fullDisabledNotice.value =
+          '当前账号权限不足，无法查看完整请求/响应载荷（需要 admin 权限）。';
       }
     } catch {
       // 容错保留原有摘要
@@ -158,7 +205,7 @@ function closeDrawer() {
 function changePage(page: number) {
   if (page < 1 || page > totalPages.value || page === currentPage.value) return;
   currentPage.value = page;
-  selectedIndex.value = -1;
+  selectedFrameKey.value = null;
   if (tableContainerRef.value) {
     tableContainerRef.value.scrollTop = 0;
   }
@@ -204,26 +251,33 @@ function handleKeyDown(e: KeyboardEvent) {
 
   if (e.key === 'ArrowDown') {
     e.preventDefault();
-    if (selectedIndex.value < list.length - 1) {
-      selectedIndex.value += 1;
+    let nextIdx = selectedIndex.value;
+    if (nextIdx < list.length - 1) {
+      nextIdx += 1;
+      selectedFrameKey.value = frameKey(list[nextIdx]);
     } else if (currentPage.value < totalPages.value) {
-      // 跨页向下
       currentPage.value += 1;
-      selectedIndex.value = 0;
+      const nextList = paginatedFrames.value;
+      nextIdx = 0;
+      selectedFrameKey.value = nextList[0] ? frameKey(nextList[0]) : null;
     }
-    scrollToSelectedRow(selectedIndex.value);
+    if (nextIdx >= 0) scrollToSelectedRow(nextIdx);
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
-    if (selectedIndex.value > 0) {
-      selectedIndex.value -= 1;
-    } else if (selectedIndex.value === 0 && currentPage.value > 1) {
-      // 跨页向上
+    let nextIdx = selectedIndex.value;
+    if (nextIdx > 0) {
+      nextIdx -= 1;
+      selectedFrameKey.value = frameKey(list[nextIdx]);
+    } else if (nextIdx === 0 && currentPage.value > 1) {
       currentPage.value -= 1;
-      selectedIndex.value = pageSize.value - 1;
-    } else if (selectedIndex.value === -1) {
-      selectedIndex.value = 0;
+      const prevList = paginatedFrames.value;
+      nextIdx = Math.max(0, prevList.length - 1);
+      selectedFrameKey.value = prevList[nextIdx] ? frameKey(prevList[nextIdx]) : null;
+    } else if (nextIdx === -1) {
+      nextIdx = 0;
+      selectedFrameKey.value = frameKey(list[0]);
     }
-    scrollToSelectedRow(selectedIndex.value);
+    if (nextIdx >= 0) scrollToSelectedRow(nextIdx);
   } else if (e.key === 'Enter') {
     if (selectedIndex.value >= 0 && selectedIndex.value < list.length) {
       e.preventDefault();
@@ -267,7 +321,7 @@ onUnmounted(() => {
       <!-- 页面头部：统一使用 UiPageHeader 并展示轻量化键盘导航提示 -->
       <UiPageHeader
         title="轨迹"
-        description="保留 7 天端到端请求详情"
+        description="单实例实时内存环形缓冲轨迹（默认最近 100 帧）"
         class="mb-5! shrink-0"
       >
         <template #badge>
@@ -317,6 +371,7 @@ onUnmounted(() => {
             <option value="2xx">2xx 成功</option>
             <option value="4xx">4xx 客户端异常</option>
             <option value="5xx">5xx 服务端错误</option>
+            <option value="error">全部异常</option>
           </select>
         </div>
 
@@ -366,24 +421,32 @@ onUnmounted(() => {
             <tbody class="divide-y divide-slate-100/80">
               <tr
                 v-for="(frame, idx) in paginatedFrames"
-                :key="frame.request_id"
+                :key="frameKey(frame)"
                 :ref="(el) => { if (el) listRowsRef[idx] = el as HTMLTableRowElement; }"
                 class="table-row cursor-pointer transition-colors duration-100 select-none group"
                 :class="{
                   'bg-orange-50/75! font-medium border-l-2 border-l-orange-500': selectedIndex === idx,
                   'hover:bg-slate-900/5': selectedIndex !== idx,
-                  'bg-rose-50/40': (frame.status_code ?? 0) >= 400 && selectedIndex !== idx,
+                  'bg-rose-50/40': isErrorFrame(frame) && selectedIndex !== idx,
                 }"
                 @click="openFrame(frame, idx)"
               >
                 <!-- 状态 -->
                 <td class="py-3.5 pl-8 pr-4 whitespace-nowrap">
-                  <span
-                    class="badge inline-flex items-center px-2 py-0.5 rounded font-mono text-xs font-semibold"
-                    :class="(frame.status_code ?? 0) < 400 ? 'status-ok' : 'status-err'"
-                  >
-                    {{ frame.status_code ?? '--' }}
-                  </span>
+                  <div class="inline-flex items-center gap-1.5">
+                    <span
+                      class="badge inline-flex items-center px-2 py-0.5 rounded font-mono text-xs font-semibold"
+                      :class="isErrorFrame(frame) ? 'status-err' : 'status-ok'"
+                    >
+                      {{ frame.status_code ?? 'ERR' }}
+                    </span>
+                    <span
+                      v-if="frame.attempt !== undefined && frame.attempt !== null"
+                      class="px-1.5 py-0.5 rounded bg-amber-100/90 text-amber-800 font-mono text-[10px] font-semibold"
+                    >
+                      #{{ frame.attempt }}
+                    </span>
+                  </div>
                 </td>
 
                 <!-- 耗时 -->
@@ -500,25 +563,12 @@ onUnmounted(() => {
     </main>
 
     <!-- Frame Details Drawer -->
-    <div
-      v-if="fullDisabledNotice"
-      class="mx-8 mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
-      role="status"
-    >
-      <Icons name="info" size="14" class="shrink-0 opacity-70" />
-      <span>{{ fullDisabledNotice }}</span>
-      <button
-        type="button"
-        class="ml-auto shrink-0 underline underline-offset-2 hover:text-amber-900"
-        @click="fullDisabledNotice = null"
-      >
-        知道了
-      </button>
-    </div>
     <FrameDrawer
       :frame="activeFrame"
       :is-open="isDrawerOpen"
+      :notice="fullDisabledNotice"
       @close="closeDrawer"
+      @dismiss-notice="fullDisabledNotice = null"
     />
   </div>
 </template>

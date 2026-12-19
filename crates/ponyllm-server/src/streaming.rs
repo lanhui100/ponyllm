@@ -2693,6 +2693,7 @@ impl<S> TelemetryStream<S> {
         self.emit(
             None,
             GatewayEvent::StreamFailed {
+                key_id: self.failure_ctx.key_id.clone(),
                 error,
                 flow,
                 stages,
@@ -2766,6 +2767,7 @@ where
                         self.emit(
                             None,
                             GatewayEvent::StreamCompleted {
+                                key_id: self.failure_ctx.key_id.clone(),
                                 flow: sample,
                                 stages,
                                 request_snippet: self.failure_ctx.request_snippet.clone(),
@@ -2791,48 +2793,29 @@ impl<S> Drop for TelemetryStream<S> {
             // - transport error seen before drop, or
             // - stream died before the first chunk (never reached TTFT).
             // A client disconnect after chunks flowed is a cancel, not an error.
-            if self.has_error || self.chunks_emitted == 0 {
-                let (sample, _avg_gap) = self.build_flow(now);
-                let stages = self.finish_stages(sample.ttft_ms, sample.downstream_ttft_ms);
-                if let (Some(pool), Some(kid)) = (
-                    self.failure_ctx.key_pool.as_ref(),
-                    self.failure_ctx.key_id.as_deref(),
-                ) {
-                    let wall_ms = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_millis() as u64;
-                    let prompt = sample.prompt_tokens;
-                    let comp = if sample.completion_tokens > 0 {
-                        sample.completion_tokens
-                    } else {
-                        sample.chunks
-                    };
-                    if prompt > 0 || comp > 0 {
-                        pool.record_tokens(kid, wall_ms, prompt, comp, sample.cached_tokens);
-                    }
+            let (sample, _avg_gap) = self.build_flow(now);
+            if let (Some(pool), Some(kid)) = (
+                self.failure_ctx.key_pool.as_ref(),
+                self.failure_ctx.key_id.as_deref(),
+            ) {
+                let wall_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64;
+                let prompt = sample.prompt_tokens;
+                let comp = if sample.completion_tokens > 0 {
+                    sample.completion_tokens
+                } else {
+                    sample.chunks
+                };
+                if prompt > 0 || comp > 0 {
+                    pool.record_tokens(kid, wall_ms, prompt, comp, sample.cached_tokens);
                 }
+            }
+            if self.has_error || self.chunks_emitted == 0 {
+                let stages = self.finish_stages(sample.ttft_ms, sample.downstream_ttft_ms);
                 self.emit_failure("stream dropped before completion", Some(sample), stages);
             } else {
-                let (sample, _avg_gap) = self.build_flow(now);
-                if let (Some(pool), Some(kid)) = (
-                    self.failure_ctx.key_pool.as_ref(),
-                    self.failure_ctx.key_id.as_deref(),
-                ) {
-                    let wall_ms = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_millis() as u64;
-                    let prompt = sample.prompt_tokens;
-                    let comp = if sample.completion_tokens > 0 {
-                        sample.completion_tokens
-                    } else {
-                        sample.chunks
-                    };
-                    if prompt > 0 || comp > 0 {
-                        pool.record_tokens(kid, wall_ms, prompt, comp, sample.cached_tokens);
-                    }
-                }
                 let ttlb_ms = now
                     .saturating_duration_since(self.failure_ctx.ctx.start)
                     .as_secs_f64()
@@ -2840,9 +2823,11 @@ impl<S> Drop for TelemetryStream<S> {
                 self.emit(
                     None,
                     GatewayEvent::StreamCancelled {
+                        key_id: self.failure_ctx.key_id.clone(),
                         chunks: self.chunks_emitted,
                         bytes: self.bytes_emitted,
                         ttlb_ms,
+                        request_snippet: self.failure_ctx.request_snippet.clone(),
                     },
                 );
             }

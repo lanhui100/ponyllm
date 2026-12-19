@@ -169,6 +169,7 @@ pub async fn handle_systemone(
                     &ctx,
                     Some(provider),
                     GatewayEvent::RequestCompleted {
+                        key_id: Some(key_id.clone()),
                         status_code: 200,
                         latency_ms: latency.as_secs_f64() * 1000.0,
                         prompt_tokens,

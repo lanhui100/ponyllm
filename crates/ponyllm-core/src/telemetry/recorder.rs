@@ -413,7 +413,11 @@ impl FlightRecorder {
         };
 
         if let Some(pos) = existing_pos {
-            buf[pos] = recorded;
+            let mut updated = recorded;
+            if updated.request_snippet.is_none() {
+                updated.request_snippet = buf[pos].request_snippet.take();
+            }
+            buf[pos] = updated;
             return;
         }
 
@@ -442,8 +446,31 @@ impl FlightRecorder {
     }
 
     pub fn get_frame(&self, request_id: &str) -> Option<RecordedFrame> {
+        self.get_frame_by_attempt(request_id, None)
+    }
+
+    /// Look up a frame by `(request_id, attempt)`.
+    /// When `attempt` is `Some(n)`, returns the exact retry attempt frame.
+    /// When `attempt` is `None`, prefers the final top-level frame (`attempt.is_none()`)
+    /// and falls back to the latest frame for that `request_id` (never the oldest failed attempt).
+    pub fn get_frame_by_attempt(
+        &self,
+        request_id: &str,
+        attempt: Option<u32>,
+    ) -> Option<RecordedFrame> {
         let buf = self.buffer.read();
-        buf.iter().find(|f| f.request_id == request_id).cloned()
+        if let Some(target_attempt) = attempt {
+            return buf
+                .iter()
+                .rev()
+                .find(|f| f.request_id == request_id && f.attempt == Some(target_attempt))
+                .cloned();
+        }
+        buf.iter()
+            .rev()
+            .find(|f| f.request_id == request_id && f.attempt.is_none())
+            .or_else(|| buf.iter().rev().find(|f| f.request_id == request_id))
+            .cloned()
     }
 
     pub fn sanitize_key(key: &str) -> String {
@@ -601,5 +628,99 @@ mod scrub_tests {
             err.len()
         );
         assert!(err.chars().count() <= MAX_ERROR_CHARS + "...[TRUNCATED]".len());
+    }
+
+    #[test]
+    fn get_frame_by_attempt_distinguishes_retries_and_defaults_to_final() {
+        let rec = FlightRecorder::new(16);
+        let mk = |attempt: Option<u32>, status: Option<u16>, err: Option<&str>, req: Option<&str>, resp: Option<&str>| FlightFrame {
+            request_id: "req-retry-1".to_string(),
+            endpoint: "/v1/chat/completions".to_string(),
+            provider: Some("openai".to_string()),
+            model: Some("gpt-4o".to_string()),
+            key_id: format!("key-{}", attempt.map(|a| a.to_string()).unwrap_or_else(|| "final".into())),
+            raw_key: None,
+            attempt,
+            status_code: status,
+            latency: Duration::from_millis(50),
+            error: err.map(ToString::to_string),
+            request_snippet: req.map(ToString::to_string),
+            response_snippet: resp.map(ToString::to_string),
+            prompt_tokens: None,
+            completion_tokens: None,
+            cached_tokens: None,
+            ttft_ms: None,
+            downstream_ttft_ms: None,
+            stream_flow: None,
+        };
+
+        rec.record(mk(Some(0), Some(429), Some("rate limited"), Some(r#"{"m":1}"#), Some("err0")));
+        rec.record(mk(Some(1), Some(502), Some("bad gateway"), Some(r#"{"m":1}"#), Some("err1")));
+        rec.record(mk(None, Some(200), None, Some(r#"{"m":1}"#), Some("ok")));
+
+        let final_frame = rec.get_frame("req-retry-1").expect("final frame");
+        assert_eq!(final_frame.attempt, None);
+        assert_eq!(final_frame.status_code, Some(200));
+        assert_eq!(final_frame.response_snippet.as_deref(), Some("ok"));
+
+        let a0 = rec.get_frame_by_attempt("req-retry-1", Some(0)).expect("attempt 0");
+        assert_eq!(a0.attempt, Some(0));
+        assert_eq!(a0.status_code, Some(429));
+
+        let a1 = rec.get_frame_by_attempt("req-retry-1", Some(1)).expect("attempt 1");
+        assert_eq!(a1.attempt, Some(1));
+        assert_eq!(a1.status_code, Some(502));
+    }
+
+    #[test]
+    fn inplace_update_preserves_request_snippet_when_missing_in_terminal_frame() {
+        let rec = FlightRecorder::new(8);
+        rec.record(FlightFrame {
+            request_id: "req-stream-cancel".to_string(),
+            endpoint: "/v1/chat/completions".to_string(),
+            provider: Some("openai".to_string()),
+            model: Some("gpt-4o".to_string()),
+            key_id: "key-live-1".to_string(),
+            raw_key: None,
+            attempt: None,
+            status_code: Some(200),
+            latency: Duration::from_millis(10),
+            error: None,
+            request_snippet: Some(r#"{"messages":[{"role":"user","content":"hi"}]}"#.to_string()),
+            response_snippet: Some("[STREAM_STARTED]".to_string()),
+            prompt_tokens: None,
+            completion_tokens: None,
+            cached_tokens: None,
+            ttft_ms: None,
+            downstream_ttft_ms: None,
+            stream_flow: None,
+        });
+        rec.record(FlightFrame {
+            request_id: "req-stream-cancel".to_string(),
+            endpoint: "/v1/chat/completions".to_string(),
+            provider: Some("openai".to_string()),
+            model: Some("gpt-4o".to_string()),
+            key_id: "key-live-1".to_string(),
+            raw_key: None,
+            attempt: None,
+            status_code: Some(499),
+            latency: Duration::from_millis(320),
+            error: Some("client disconnected".to_string()),
+            request_snippet: None,
+            response_snippet: Some("[STREAM_CANCELLED]".to_string()),
+            prompt_tokens: None,
+            completion_tokens: None,
+            cached_tokens: None,
+            ttft_ms: None,
+            downstream_ttft_ms: None,
+            stream_flow: None,
+        });
+        let frames = rec.get_recent_frames();
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].status_code, Some(499));
+        assert_eq!(
+            frames[0].request_snippet.as_deref(),
+            Some(r#"{"messages":[{"role":"user","content":"hi"}]}"#)
+        );
     }
 }
