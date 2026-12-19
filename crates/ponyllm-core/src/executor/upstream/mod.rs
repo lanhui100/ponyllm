@@ -168,6 +168,15 @@ pub struct UpstreamExecutor {
     /// `Some(duration)` enforces response headers arrive within `duration`.
     /// `None` disables TTFB guard (call bounded only by total timeout).
     ttfb_timeout: Option<Duration>,
+    /// Optional request-level pre-commit wall-clock deadline shared across all
+    /// attempts inside this executor. Bounds each attempt's TTFB timeout to the
+    /// remaining budget and aborts retries once exhausted.
+    pre_commit_deadline: Option<tokio::time::Instant>,
+    /// When `true` (FIX-1), attempt 0 inside this executor keeps `ttfb_timeout`
+    /// verbatim so a slow-but-healthy first attempt is not truncated by
+    /// `budget / targets.len()`; subsequent retries are still bounded by
+    /// `pre_commit_deadline`.
+    preserve_first_attempt_ttfb: bool,
     /// Cross-call key exclusion (R2): key ids the outer empty-STOP retry loop
     /// already tried. Pre-seeds `attempted_keys` in the stream executors so a
     /// Priority pool cannot re-select the same key across retries.
@@ -468,6 +477,8 @@ impl UpstreamExecutor {
             gemini: false,
             rate_limits: None,
             ttfb_timeout: Some(DEFAULT_UPSTREAM_TTFB_TIMEOUT),
+            pre_commit_deadline: None,
+            preserve_first_attempt_ttfb: false,
             excluded_keys: Vec::new(),
             pinned_key: None,
             egress_pool: None,
@@ -556,6 +567,25 @@ impl UpstreamExecutor {
         self
     }
 
+    /// Enforce a request-level pre-commit wall-clock deadline across all
+    /// attempts inside this executor (borrowed from magpie's groupBudget cap).
+    pub fn with_pre_commit_deadline(mut self, deadline: Option<tokio::time::Instant>) -> Self {
+        self.pre_commit_deadline = deadline;
+        self
+    }
+
+    /// Preserve configured `ttfb_timeout` verbatim on `attempt == 0` (FIX-1)
+    /// while still enforcing `pre_commit_deadline` on retries.
+    pub fn with_preserve_first_attempt_ttfb(mut self, preserve: bool) -> Self {
+        self.preserve_first_attempt_ttfb = preserve;
+        self
+    }
+
+    fn remaining_pre_commit_budget(&self) -> Option<Duration> {
+        self.pre_commit_deadline
+            .map(|d| d.saturating_duration_since(tokio::time::Instant::now()))
+    }
+
     /// Adopt downstream session identity for upstream routing/caching.
     /// Extracts `x-opencode-session` (or affinity aliases) once, so every
     /// per-key retry inside this executor reuses the same session instead of
@@ -577,8 +607,30 @@ impl UpstreamExecutor {
     async fn send_guarded(
         &self,
         req: reqwest::RequestBuilder,
+        attempt: usize,
     ) -> std::result::Result<reqwest::Response, String> {
-        if let Some(timeout) = self.ttfb_timeout {
+        let keep_first_ttfb = attempt == 0 && self.preserve_first_attempt_ttfb;
+        let remaining = self.remaining_pre_commit_budget();
+        if !keep_first_ttfb {
+            if let Some(rem) = remaining {
+                if rem.is_zero() {
+                    return Err(
+                        "pre-commit wall-clock deadline exhausted before upstream send".to_string(),
+                    );
+                }
+            }
+        }
+        let effective_timeout = if keep_first_ttfb {
+            self.ttfb_timeout
+        } else {
+            match (self.ttfb_timeout, remaining) {
+                (Some(t), Some(rem)) => Some(t.min(rem)),
+                (Some(t), None) => Some(t),
+                (None, Some(rem)) => Some(rem),
+                (None, None) => None,
+            }
+        };
+        if let Some(timeout) = effective_timeout {
             match tokio::time::timeout(timeout, req.send()).await {
                 Ok(Ok(r)) => Ok(r),
                 Ok(Err(e)) => Err(e.to_string()),
@@ -1242,6 +1294,25 @@ impl UpstreamExecutor {
         let max_attempts = self.retry_policy.effective_max_attempts(self.max_retries, self.pool.total_key_count());
 
         for attempt in 0..max_attempts {
+            if !(attempt == 0 && self.preserve_first_attempt_ttfb) {
+                if let Some(rem) = self.remaining_pre_commit_budget() {
+                if rem.is_zero() {
+                    last_kind = GatewayErrorKind::UpstreamUnavailable;
+                    last_error = if last_error.is_empty() {
+                        "Pre-commit wall-clock deadline exhausted before upstream attempt"
+                            .to_string()
+                    } else {
+                        format!("Pre-commit wall-clock deadline exhausted: {}", last_error)
+                    };
+                    return Err(CoreError::AllRetriesFailed {
+                        retries: attempt,
+                        attempted_keys,
+                        last_error,
+                        kind: last_kind,
+                    });
+                }
+                }
+            }
             let attempt_start = Instant::now();
             let attempt_idx = attempt as u32;
             let select_start = Instant::now();
@@ -1506,19 +1577,35 @@ impl UpstreamExecutor {
                 },
             };
 
-            let resp = match self.send_guarded(req).await {
+            let resp = match self.send_guarded(req, attempt).await {
                 Ok(r) => r,
                 Err(err_str) => {
+                    if err_str.contains("pre-commit wall-clock deadline exhausted") {
+                        last_error = err_str;
+                        last_kind = GatewayErrorKind::UpstreamUnavailable;
+                        attempt_kinds.push(last_kind.clone());
+                        return Err(CoreError::AllRetriesFailed {
+                            retries: attempt,
+                            attempted_keys,
+                            last_error,
+                            kind: last_kind,
+                        });
+                    }
+                    let is_ttfb_timeout = err_str.contains("upstream TTFB timeout");
                     let is_transport_connect_err = is_network_transport_connect_error(&err_str);
                     last_error = format!("Network error with {}: {}", key.id, err_str);
                     last_kind = GatewayErrorKind::UpstreamUnavailable;
                     attempt_kinds.push(last_kind.clone());
 
-                    // Key state protection: if failure is purely network connect/transport,
-                    // record transient failure on the key without poisoning its cooldown status.
+                    // Key state protection: pure transport/connect errors and TTFB timeouts
+                    // record a transient failure without poisoning cooldown status. Only
+                    // true wire/connect errors advance the network circuit breaker.
                     if is_transport_connect_err {
                         self.pool.record_transient_failure(&key.id);
                         consecutive_network_failures += 1;
+                    } else if is_ttfb_timeout {
+                        self.pool.record_transient_failure(&key.id);
+                        consecutive_network_failures = 0;
                     } else {
                         self.pool.record_error(&key.id, PoolErrorType::NetworkError);
                         consecutive_network_failures = 0;
@@ -2010,6 +2097,25 @@ impl UpstreamExecutor {
         let max_attempts = self.retry_policy.effective_max_attempts(self.max_retries, self.pool.total_key_count());
 
         for attempt in 0..max_attempts {
+            if !(attempt == 0 && self.preserve_first_attempt_ttfb) {
+                if let Some(rem) = self.remaining_pre_commit_budget() {
+                if rem.is_zero() {
+                    last_kind = GatewayErrorKind::UpstreamUnavailable;
+                    last_error = if last_error.is_empty() {
+                        "Pre-commit wall-clock deadline exhausted before upstream attempt"
+                            .to_string()
+                    } else {
+                        format!("Pre-commit wall-clock deadline exhausted: {}", last_error)
+                    };
+                    return Err(CoreError::AllRetriesFailed {
+                        retries: attempt,
+                        attempted_keys,
+                        last_error,
+                        kind: last_kind,
+                    });
+                }
+                }
+            }
             let attempt_start = Instant::now();
             let attempt_idx = attempt as u32;
             let select_start = Instant::now();
@@ -2289,19 +2395,35 @@ impl UpstreamExecutor {
                 },
             };
 
-            let resp = match self.send_guarded(req).await {
+            let resp = match self.send_guarded(req, attempt).await {
                 Ok(r) => r,
                 Err(err_str) => {
+                    if err_str.contains("pre-commit wall-clock deadline exhausted") {
+                        last_error = err_str;
+                        last_kind = GatewayErrorKind::UpstreamUnavailable;
+                        attempt_kinds.push(last_kind.clone());
+                        return Err(CoreError::AllRetriesFailed {
+                            retries: attempt,
+                            attempted_keys,
+                            last_error,
+                            kind: last_kind,
+                        });
+                    }
+                    let is_ttfb_timeout = err_str.contains("upstream TTFB timeout");
                     let is_transport_connect_err = is_network_transport_connect_error(&err_str);
                     last_error = format!("Network error with {}: {}", key.id, err_str);
                     last_kind = GatewayErrorKind::UpstreamUnavailable;
                     attempt_kinds.push(last_kind.clone());
 
-                    // Key state protection: if failure is purely network connect/transport,
-                    // record transient failure on the key without poisoning its cooldown status.
+                    // Key state protection: pure transport/connect errors and TTFB timeouts
+                    // record a transient failure without poisoning cooldown status. Only
+                    // true wire/connect errors advance the network circuit breaker.
                     if is_transport_connect_err {
                         self.pool.record_transient_failure(&key.id);
                         consecutive_network_failures += 1;
+                    } else if is_ttfb_timeout {
+                        self.pool.record_transient_failure(&key.id);
+                        consecutive_network_failures = 0;
                     } else {
                         self.pool.record_error(&key.id, PoolErrorType::NetworkError);
                         consecutive_network_failures = 0;

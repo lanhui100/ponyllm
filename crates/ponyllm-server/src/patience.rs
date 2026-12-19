@@ -3,7 +3,7 @@
 //! When `patience_secs > 0` (opt-in; default `0` preserves legacy fast-fail)
 //! and all candidate providers fail a streaming request with a **transient**
 //! overload error (short-reset 429 rate-limit or 5xx `UpstreamUnavailable`),
-//! the gateway immediately opens an HTTP 200 SSE stream, emits `: keepalive\n\n`
+//! the gateway immediately opens an HTTP 200 SSE stream, emits `: keepalive\n`
 //! comments during bounded exponential backoff (`2s -> 4s -> 8s -> 16s -> 30s`),
 //! and seamlessly pipes the live upstream SSE stream once a candidate recovers.
 //!
@@ -18,12 +18,14 @@ use serde_json::json;
 use std::future::Future;
 use std::time::{Duration, Instant};
 
-/// Upper bound on configured `patience_secs` to prevent unbounded open streams.
-pub const MAX_PATIENCE_SECS: u64 = 300;
+/// Upper bound on configured `patience_secs` (240s, strictly below DSH's 300s
+/// stream idle watchdog and aligned with magpie's `PatienceLongest`).
+pub const MAX_PATIENCE_SECS: u64 = 240;
 /// Bounded exponential backoff schedule (seconds) between patience retry attempts.
 pub const PATIENCE_BACKOFF_SECS: &[u64] = &[2, 4, 8, 16, 30];
-/// SSE comment keepalive frame sent before each backoff sleep.
-pub const SSE_KEEPALIVE_BYTES: &[u8] = b": keepalive\n\n";
+/// SSE comment keepalive line (single newline, matching magpie's `sseWriter.comment`
+/// to avoid strict SSE parsers treating a trailing blank line as an empty event).
+pub const SSE_KEEPALIVE_BYTES: &[u8] = b": keepalive\n";
 
 /// Downstream wire protocol for formatting a patience-exhausted SSE error frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -340,7 +342,7 @@ pub fn extract_patience_eligible(resp: &axum::response::Response) -> Option<(Opt
     Some((marker.retry_after_secs, req_id))
 }
 
-/// Build an HTTP 200 SSE response that emits `: keepalive\n\n` during bounded
+/// Build an HTTP 200 SSE response that emits `: keepalive\n` during bounded
 /// exponential backoff while retrying `retry_fn` until recovery or budget expiry.
 pub fn build_patience_sse_response<F, Fut>(
     budget: Duration,
