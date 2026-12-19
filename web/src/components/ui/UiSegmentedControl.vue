@@ -59,7 +59,7 @@ function onKeydown(event: KeyboardEvent, idx: number) {
       type="button"
       :data-testid="opt.testid"
       :aria-pressed="modelValue === opt.value"
-      class="rounded-md font-medium transition-[color,background-color,box-shadow,transform] duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
+      class="rounded-md font-medium transition-[color,background-color,box-shadow,transform] duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
       :class="[
         size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1 text-xs',
         modelValue === opt.value

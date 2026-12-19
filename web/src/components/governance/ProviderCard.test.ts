@@ -64,9 +64,9 @@ describe('ProviderCard UI and Phase 2 Requirements', () => {
     await nextTick();
 
     // 1. Warm orange icon
-    const iconContainer = container.querySelector('.bg-orange-50');
+    const iconContainer = container.querySelector('.bg-brand-50');
     expect(iconContainer).not.toBeNull();
-    expect(iconContainer?.className).toContain('text-orange-600');
+    expect(iconContainer?.className).toContain('text-brand-600');
 
     // 2. Sensitive base_url stripped from text under name
     expect(container.textContent).not.toContain('secret123');

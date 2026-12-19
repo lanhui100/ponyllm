@@ -53,10 +53,13 @@
 
   /* sRGB Brand Primitives (Warm Solar Orange + Deep Slate Teal) */
   --raw-orange-50: #fff7ed;
+  --raw-orange-100: #ffedd5;
+  --raw-orange-200: #fed7aa;
   --raw-orange-400: #fb923c;
   --raw-orange-500: #f97316;
   --raw-orange-600: #ea580c;
   --raw-orange-700: #c2410c;
+  --raw-orange-800: #9a3412;
 
   --raw-teal-400: #2dd4bf;
   --raw-teal-500: #14b8a6;
@@ -169,6 +172,14 @@
   --accent-primary-hover: var(--raw-orange-700);
   --accent-secondary: var(--raw-teal-600);
   --focus-ring: var(--raw-orange-600);
+  --brand-50: var(--raw-orange-50);
+  --brand-100: var(--raw-orange-100);
+  --brand-200: var(--raw-orange-200);
+  --brand-400: var(--raw-orange-400);
+  --brand-500: var(--raw-orange-500);
+  --brand-600: var(--raw-orange-600);
+  --brand-700: var(--raw-orange-700);
+  --brand-800: var(--raw-orange-800);
 
   /* Layered Physical Shadows (Ambient + Contact) */
   --shadow-l1:
@@ -320,6 +331,14 @@
   --accent-primary-hover: var(--raw-orange-500);
   --accent-secondary: var(--raw-teal-400);
   --focus-ring: var(--raw-orange-400);
+  --brand-50: rgba(249, 115, 22, 0.14);
+  --brand-100: rgba(249, 115, 22, 0.22);
+  --brand-200: rgba(251, 146, 60, 0.32);
+  --brand-400: var(--raw-orange-400);
+  --brand-500: var(--raw-orange-500);
+  --brand-600: var(--raw-orange-600);
+  --brand-700: var(--raw-orange-400);
+  --brand-800: var(--raw-orange-200);
 
   --ambient-noise-overlay: linear-gradient(180deg, rgba(15, 23, 42, 0.35) 0%, rgba(11, 17, 32, 0.20) 100%);
   --shadow-l1:

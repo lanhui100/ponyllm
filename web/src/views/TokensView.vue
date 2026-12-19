@@ -431,7 +431,7 @@ function fmtModels(list: string[] | null): string {
                 <button
                   type="button"
                   class="w-full min-h-10 px-3 py-2 text-sm bg-slate-50/50 border rounded-lg text-left flex items-center justify-between gap-2 focus:outline-none focus:bg-white transition-[color,background-color,border-color,box-shadow,transform,opacity]"
-                  :class="modelPickerOpen ? 'border-orange-500 ring-3 ring-orange-500/15 bg-white' : 'border-slate-200/90 hover:border-slate-300'"
+                  :class="modelPickerOpen ? 'border-brand-500 ring-3 ring-brand-500/15 bg-white' : 'border-slate-200/90 hover:border-slate-300'"
                   data-testid="token-models-select"
                   aria-haspopup="listbox"
                   aria-labelledby="token-models-label"

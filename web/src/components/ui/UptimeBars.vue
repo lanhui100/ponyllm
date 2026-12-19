@@ -76,8 +76,8 @@ const latencyClasses = computed(() => {
       thresholdColor = 'text-amber-800';
       bgColor = 'bg-amber-100';
     } else if (ms < 60000) {
-      thresholdColor = 'text-orange-800';
-      bgColor = 'bg-orange-100';
+      thresholdColor = 'text-brand-800';
+      bgColor = 'bg-brand-100';
     } else {
       thresholdColor = 'text-rose-800';
       bgColor = 'bg-rose-100';
@@ -150,7 +150,7 @@ function getSlotTooltip(slot: ConnectivitySlot): string {
         :data-status="slot.status"
         :title="getSlotTooltip(slot)"
         tabindex="0"
-        class="shrink-0 transition-[background-color,opacity,transform,filter] duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-orange-500"
+        class="shrink-0 transition-[background-color,opacity,transform,filter] duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
         @mouseenter="hoveredIdx = idx"
         @focus="hoveredIdx = idx"
         @blur="hoveredIdx = null"
@@ -162,7 +162,7 @@ function getSlotTooltip(slot: ConnectivitySlot): string {
             : slot.status === 'degraded'
             ? 'bg-amber-400 hover:scale-y-125 hover:brightness-110'
             : slot.status === 'slow'
-            ? 'bg-orange-500 hover:scale-y-125 hover:brightness-110'
+            ? 'bg-brand-500 hover:scale-y-125 hover:brightness-110'
             : slot.status === 'down'
             ? 'bg-rose-500 hover:scale-y-125 hover:brightness-110'
             : 'bg-slate-400 hover:bg-slate-500',

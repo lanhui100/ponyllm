@@ -41,5 +41,9 @@ hit_target:
   mobile_min_px: 44
   desktop_min_px: 24
 
+# Enforce semantic brand utilities via @theme inline + tokens.css (prevents brand palette leaks)
+forbid_palette_utilities:
+  - orange
+
 # Exemptions (empty; any future exemption requires ADR + TTL <= 180d)
 exemptions: []

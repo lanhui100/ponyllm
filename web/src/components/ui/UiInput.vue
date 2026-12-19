@@ -55,7 +55,7 @@ function onInput(event: Event) {
       mono ? 'font-mono' : '',
       error
         ? 'border-rose-400 focus:border-rose-500 focus:ring-3 focus:ring-rose-500/15'
-        : 'border-slate-200/90 hover:border-slate-300 focus:border-orange-500 focus:ring-3 focus:ring-orange-500/15',
+        : 'border-slate-200/90 hover:border-slate-300 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15',
       props.class,
     ]"
     @input="onInput"

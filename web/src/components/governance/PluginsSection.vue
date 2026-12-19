@@ -248,7 +248,7 @@ onMounted(() => {
     <!-- 内联折叠注册外部 Sidecar 表单（严禁抽屉；仅写权限开启时挂载） -->
     <UiCollapsible v-if="adminWriteEnabled" :open="showRegisterForm">
       <form
-        class="swiss-card px-5 py-4 space-y-3 border border-orange-200/70"
+        class="swiss-card px-5 py-4 space-y-3 border border-brand-200/70"
         data-testid="plugins-register-form"
         @submit.prevent="handleRegisterSidecar"
       >
@@ -260,14 +260,14 @@ onMounted(() => {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div class="space-y-1">
             <label for="sidecar-endpoint-input" class="text-xs font-medium text-slate-700">
-              Sidecar 端点 URL <span class="text-orange-600" aria-hidden="true">*</span>
+              Sidecar 端点 URL <span class="text-brand-600" aria-hidden="true">*</span>
             </label>
             <input
               id="sidecar-endpoint-input"
               v-model="sidecarEndpoint"
               type="text"
               placeholder="http://127.0.0.1:9101"
-              class="w-full px-3 py-1.5 text-xs font-mono bg-white/85 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-orange-400"
+              class="w-full px-3 py-1.5 text-xs font-mono bg-white/85 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400"
               data-testid="sidecar-endpoint-input"
             />
           </div>
@@ -282,7 +282,7 @@ onMounted(() => {
               type="password"
               autocomplete="off"
               placeholder="留空则不附带鉴权头"
-              class="w-full px-3 py-1.5 text-xs bg-white/85 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-orange-400"
+              class="w-full px-3 py-1.5 text-xs bg-white/85 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400"
               data-testid="sidecar-secret-input"
             />
           </div>
@@ -360,7 +360,7 @@ onMounted(() => {
               <span class="font-mono text-[11px] text-slate-400">v{{ plugin.manifest.version }}</span>
               <span
                 class="px-2 py-0.5 rounded-full text-[11px] font-medium"
-                :class="plugin.manifest.kind === 'external_sidecar' ? 'bg-orange-50 text-orange-700' : 'bg-slate-100 text-slate-600'"
+                :class="plugin.manifest.kind === 'external_sidecar' ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-600'"
               >
                 {{ plugin.manifest.kind === 'external_sidecar' ? '外部 Sidecar' : '内置插件' }}
               </span>
