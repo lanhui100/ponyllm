@@ -31,12 +31,14 @@ fn script() -> Vec<(Option<String>, GatewayEvent)> {
         (
             Some("prov-a".to_string()),
             GatewayEvent::StreamStarted {
+                key_id: None,
                 request_snippet: None,
             },
         ),
         (
             Some("prov-a".to_string()),
             GatewayEvent::StreamCompleted {
+                key_id: None,
                 flow: StreamFlowSample {
                     ttft_ms: Some(200.0),
                     downstream_ttft_ms: Some(200.0),
@@ -94,6 +96,7 @@ fn script() -> Vec<(Option<String>, GatewayEvent)> {
         (
             Some("prov-b".to_string()),
             GatewayEvent::RequestCompleted {
+                key_id: None,
                 status_code: 200,
                 latency_ms: 300.0,
                 prompt_tokens: 100,

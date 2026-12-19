@@ -2693,6 +2693,7 @@ impl<S> TelemetryStream<S> {
         self.emit(
             None,
             GatewayEvent::StreamFailed {
+                key_id: self.failure_ctx.key_id.clone(),
                 error,
                 flow,
                 stages,
@@ -2766,6 +2767,7 @@ where
                         self.emit(
                             None,
                             GatewayEvent::StreamCompleted {
+                                key_id: self.failure_ctx.key_id.clone(),
                                 flow: sample,
                                 stages,
                                 request_snippet: self.failure_ctx.request_snippet.clone(),
@@ -2840,9 +2842,11 @@ impl<S> Drop for TelemetryStream<S> {
                 self.emit(
                     None,
                     GatewayEvent::StreamCancelled {
+                        key_id: self.failure_ctx.key_id.clone(),
                         chunks: self.chunks_emitted,
                         bytes: self.bytes_emitted,
                         ttlb_ms,
+                        request_snippet: self.failure_ctx.request_snippet.clone(),
                     },
                 );
             }

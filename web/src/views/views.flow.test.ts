@@ -238,7 +238,7 @@ describe('WEB-02 End-to-End User Flow (Connect -> Dashboard -> Recorder)', () =>
     await nextTick();
 
     expect(container.textContent).toContain('轨迹');
-    expect(container.textContent).toContain('保留 7 天');
+    expect(container.textContent).toContain('环形缓冲轨迹');
     expect(container.textContent).toContain('共 50 / 50 帧');
     // 模型列：表头 + 行内模型名
     expect(container.textContent).toContain('模型');
@@ -327,6 +327,95 @@ describe('WEB-02 End-to-End User Flow (Connect -> Dashboard -> Recorder)', () =>
     await nextTick();
 
     expect(container.textContent).toContain('全文帧已禁用');
+
+    app.unmount();
+  });
+
+  it('Flow 3c: multi-attempt frames query ?attempt=N separately and null-status errors render as error', async () => {
+    const retryFrames = [
+      {
+        request_id: 'req-multi-1',
+        timestamp: new Date().toISOString(),
+        endpoint: '/v1/chat/completions',
+        provider: 'openai',
+        key_id: 'key-attempt-0',
+        sanitized_key: 'sk-***0000',
+        attempt: 0,
+        status_code: 429,
+        latency_ms: 40,
+        error: 'rate limited',
+      },
+      {
+        request_id: 'req-multi-1',
+        timestamp: new Date().toISOString(),
+        endpoint: '/v1/chat/completions',
+        provider: 'openai',
+        key_id: 'key-final',
+        sanitized_key: 'sk-***1111',
+        status_code: 200,
+        latency_ms: 120,
+      },
+      {
+        request_id: 'req-stream-err',
+        timestamp: new Date().toISOString(),
+        endpoint: '/v1/chat/completions',
+        provider: 'openai',
+        key_id: 'key-final',
+        sanitized_key: 'sk-***1111',
+        latency_ms: 250,
+        error: 'connection reset by peer',
+      },
+    ];
+    const fetchedUrls: string[] = [];
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      fetchedUrls.push(url);
+      if (url === '/v1/telemetry/recorder') {
+        return Promise.resolve(new Response(JSON.stringify(retryFrames), { status: 200 }));
+      }
+      if (url === '/v1/telemetry/recorder/req-multi-1?attempt=0') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ ...retryFrames[0], request_snippet: '{"m":"retry0"}', response_snippet: 'retry0-err' }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url === '/v1/telemetry/recorder/req-multi-1') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ ...retryFrames[1], request_snippet: '{"m":"final"}', response_snippet: '{"ok":true}' }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response('{}', { status: 403 }));
+    });
+
+    const app = createApp(RecorderView);
+    app.use(router);
+    app.use(pinia);
+    app.mount(container);
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await nextTick();
+
+    const rows = container.querySelectorAll('tbody tr');
+    expect(rows.length).toBe(3);
+
+    const streamErrBadge = rows[0].querySelector('.badge');
+    expect(streamErrBadge?.classList.contains('status-err')).toBe(true);
+    expect(streamErrBadge?.classList.contains('status-ok')).toBe(false);
+
+    (rows[2] as HTMLElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await nextTick();
+    expect(fetchedUrls).toContain('/v1/telemetry/recorder/req-multi-1?attempt=0');
+    expect(container.textContent).toContain('重试 #0');
+
+    (rows[0] as HTMLElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await nextTick();
+    expect(container.textContent).toContain('权限不足');
 
     app.unmount();
   });

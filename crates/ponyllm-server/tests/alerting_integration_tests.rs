@@ -73,6 +73,7 @@ fn complete_stream(bus: &EventBus, request_id: &str, ttft: f64, gap: f64) {
         &ctx(request_id),
         Some("antigravity".to_string()),
         GatewayEvent::StreamCompleted {
+            key_id: None,
             flow: sample(ttft, gap),
             stages: Default::default(),
             request_snippet: None,
@@ -234,6 +235,7 @@ async fn alerting_does_not_mutate_flow_sample() {
         &ctx("req-immutable"),
         Some("antigravity".to_string()),
         GatewayEvent::StreamCompleted {
+            key_id: None,
             flow: expected.clone(),
             stages: Default::default(),
             request_snippet: None,

@@ -11,11 +11,19 @@ import UiSegmentedControl from './ui/UiSegmentedControl.vue';
 const props = defineProps<{
   frame: RecordedFrame | null;
   isOpen: boolean;
+  notice?: string | null;
 }>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
+  (e: 'dismiss-notice'): void;
 }>();
+
+const isErrorFrame = computed(() => {
+  const f = props.frame;
+  if (!f) return false;
+  return Boolean(f.error) || f.status_code === undefined || f.status_code === null || f.status_code >= 400;
+});
 
 const copiedCurl = ref(false);
 const copiedError = ref(false);
@@ -240,7 +248,7 @@ const latestResponseMessage = computed(() => {
   const res = responseJson.value;
   if (!res) {
     const raw = cleanResponseSnippet.value;
-    if (raw && !raw.startsWith('[STREAM_COMPLETED')) {
+    if (raw && !raw.startsWith('[STREAM_COMPLETED') && !raw.startsWith('[STREAM_CANCELLED')) {
       return { role: 'assistant', content: raw };
     }
     return null;
@@ -545,8 +553,14 @@ const resModeOptions = [
           <h2 id="drawer-title" class="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
             轨迹详情
           </h2>
-          <div class="text-xs font-mono text-slate-500 truncate mt-0.5" :title="frame.request_id">
-            ID: {{ frame.request_id }}
+          <div class="text-xs font-mono text-slate-500 truncate mt-0.5 flex items-center gap-2" :title="frame.request_id">
+            <span class="truncate">ID: {{ frame.request_id }}</span>
+            <span
+              v-if="frame.attempt !== undefined && frame.attempt !== null"
+              class="shrink-0 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold"
+            >
+              重试 #{{ frame.attempt }}
+            </span>
           </div>
         </div>
         <button
@@ -560,13 +574,30 @@ const resModeOptions = [
 
       <!-- 抽屉滚动正文 -->
       <div class="drawer-body flex-1 min-h-0 overflow-y-auto custom-scrollbar p-6 space-y-5">
+        <div
+          v-if="notice"
+          class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
+          role="status"
+          data-testid="drawer-notice"
+        >
+          <Icons name="info" size="14" class="shrink-0 opacity-70" />
+          <span>{{ notice }}</span>
+          <button
+            type="button"
+            class="ml-auto shrink-0 underline underline-offset-2 hover:text-amber-900 cursor-pointer"
+            @click="emit('dismiss-notice')"
+          >
+            知道了
+          </button>
+        </div>
+
         <!-- 元数据网格 -->
         <div class="swiss-card p-4 grid grid-cols-2 sm:grid-cols-3 gap-3.5 text-xs">
           <div>
             <span class="block text-slate-500 mb-1">状态码</span>
             <span
               class="badge inline-flex items-center px-2 py-0.5 rounded font-mono text-xs font-semibold"
-              :class="(frame.status_code ?? 0) < 400 ? 'status-ok' : 'status-err'"
+              :class="isErrorFrame ? 'status-err' : 'status-ok'"
             >
               {{ frame.status_code ?? '--' }}
             </span>

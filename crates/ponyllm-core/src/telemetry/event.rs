@@ -56,6 +56,8 @@ pub enum GatewayEvent {
         ttfb_ms: f64,
     },
     StreamStarted {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key_id: Option<String>,
         request_snippet: Option<String>,
     },
     StreamProgress {
@@ -63,6 +65,8 @@ pub enum GatewayEvent {
         bytes: u64,
     },
     StreamCompleted {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key_id: Option<String>,
         flow: StreamFlowSample,
         stages: StageTimings,
         request_snippet: Option<String>,
@@ -70,6 +74,8 @@ pub enum GatewayEvent {
         response_snippet: Option<String>,
     },
     StreamFailed {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key_id: Option<String>,
         error: String,
         flow: Option<StreamFlowSample>,
         stages: StageTimings,
@@ -78,11 +84,17 @@ pub enum GatewayEvent {
     /// Client disconnected after chunks flowed: counts as a failed request
     /// but never as a stream sample (not an upstream fault).
     StreamCancelled {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key_id: Option<String>,
         chunks: u64,
         bytes: u64,
         ttlb_ms: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        request_snippet: Option<String>,
     },
     RequestCompleted {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key_id: Option<String>,
         status_code: u16,
         latency_ms: f64,
         prompt_tokens: u64,
