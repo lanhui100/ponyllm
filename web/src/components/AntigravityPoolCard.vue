@@ -503,7 +503,7 @@ const slotMatrix = computed<HeatSlotItem[]>(() => {
         key: k,
         level: 'cooling',
         // 纯绿色阶体系中的冷冻态：清晰可见的柔青薄荷绿（加深，对比鲜明）
-        heatClass: 'bg-[#a3e4a8]',
+        heatClass: 'bg-[var(--heat-cooling)]',
         tooltipText: `账号: ${email}${tierBadge}\n状态: 冷却保护中\n重置: ${hint}${usageSummary}`,
         isCooling: true,
       };
@@ -537,7 +537,7 @@ const slotMatrix = computed<HeatSlotItem[]>(() => {
         level: 'low',
         // 账号存在但尚未探测/缓存过期/未持久化：极浅绿占位，表示"此槽位有账号，仅未拿到额度"，
         // 与"无账号空槽位"的灰阶 (#d0d7de) 语义严格区分（ADR 2026-10-07-pool-matrix-slot-presence）。
-        heatClass: 'bg-[#e6f4ea] hover:bg-[#d3edda]',
+        heatClass: 'bg-[var(--heat-pending)] hover:bg-[var(--heat-pending-hover)]',
         tooltipText: `账号: ${email}${tierBadge}\n状态: 等待刷新配额${staleNote}${usageSummary}`,
         isCooling: false,
       };
@@ -549,7 +549,7 @@ const slotMatrix = computed<HeatSlotItem[]>(() => {
       return {
         key: k,
         level: 'low',
-        heatClass: 'bg-[#e6f4ea] hover:bg-[#d3edda]',
+        heatClass: 'bg-[var(--heat-pending)] hover:bg-[var(--heat-pending-hover)]',
         tooltipText: `账号: ${email}${tierBadge}\n状态: 等待刷新配额${usageSummary}`,
         isCooling: false,
       };
@@ -564,7 +564,7 @@ const slotMatrix = computed<HeatSlotItem[]>(() => {
         key: k,
         level: 'full',
         // 绿阶最高级 (≥75%): 浓郁高饱和深翠绿
-        heatClass: 'bg-[#196127]',
+        heatClass: 'bg-[var(--heat-full)]',
         tooltipText: `${baseTooltip}\n状态: 额度充沛`,
         isCooling: false,
       };
@@ -573,7 +573,7 @@ const slotMatrix = computed<HeatSlotItem[]>(() => {
         key: k,
         level: 'high',
         // 绿阶第3级 (45%~75%): 茂盛纯正经典绿
-        heatClass: 'bg-[#239a3b]',
+        heatClass: 'bg-[var(--heat-high)]',
         tooltipText: `${baseTooltip}\n状态: 额度良好`,
         isCooling: false,
       };
@@ -582,7 +582,7 @@ const slotMatrix = computed<HeatSlotItem[]>(() => {
         key: k,
         level: 'medium',
         // 绿阶第2级 (15%~45%): 醒目草绿 (加深清晰度)
-        heatClass: 'bg-[#3cc15e]',
+        heatClass: 'bg-[var(--heat-medium)]',
         tooltipText: `${baseTooltip}\n状态: 额度中等`,
         isCooling: false,
       };
@@ -591,7 +591,7 @@ const slotMatrix = computed<HeatSlotItem[]>(() => {
         key: k,
         level: 'low',
         // 绿阶第1级 (<15%): 清新明朗浅绿 (提高辨识度，不发白)
-        heatClass: 'bg-[#7bc96f]',
+        heatClass: 'bg-[var(--heat-low)]',
         tooltipText: `${baseTooltip}\n状态: 额度偏低（Gemini 5h即将耗尽）`,
         isCooling: false,
       };
@@ -1045,7 +1045,7 @@ function waterBarWidth(percent: number | null): string {
 <template>
   <div
     v-if="totalAccounts > 0"
-    class="swiss-card p-4 transition-all duration-200 mb-6"
+    class="swiss-card p-4 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 mb-6"
     :class="{ 'border-rose-200/80 bg-rose-50/20': activeKeys.length === 0 }"
   >
     <!-- 卡片头部 -->
@@ -1148,7 +1148,7 @@ function waterBarWidth(percent: number | null): string {
                   role="button"
                   tabindex="0"
                   :aria-label="`查看账号 ${item.key.id}（${levelAriaLabel(item.level)}）测定画像`"
-                  class="w-3.5 h-3.5 rounded-[2px] transition-transform duration-150 hover:scale-125 hover:z-20 cursor-pointer shrink-0 focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+                  class="w-3.5 h-3.5 rounded-xs transition-transform duration-150 hover:scale-125 hover:z-20 cursor-pointer shrink-0 focus:outline-hidden focus:ring-2 focus:ring-amber-500"
                   :class="[
                     item.heatClass,
                     selectedKeyId === item.key.id ? 'ring-2 ring-amber-500 scale-110 z-30' : ''
@@ -1167,7 +1167,7 @@ function waterBarWidth(percent: number | null): string {
               >
                 <div
                   data-testid="slot-heatmap-empty"
-                  class="w-3.5 h-3.5 rounded-[2px] bg-[#d0d7de] transition-colors hover:bg-[#afb8c1] shrink-0"
+                  class="w-3.5 h-3.5 rounded-xs bg-[var(--heat-empty)] transition-colors hover:bg-[var(--heat-empty-hover)] shrink-0"
                 />
               </UiTooltip>
             </div>
@@ -1218,7 +1218,7 @@ function waterBarWidth(percent: number | null): string {
               <div class="space-y-1.5">
                 <div class="w-full bg-slate-200/80 rounded-full h-1.5 overflow-hidden">
                   <div
-                    class="h-full rounded-full transition-all duration-300"
+                    class="h-full rounded-full transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
                     :class="getProgressColor(aggregatedQuotas.gemini.h5Percent).bar"
                     :style="{ width: waterBarWidth(aggregatedQuotas.gemini.h5Percent) }"
                   />
@@ -1244,7 +1244,7 @@ function waterBarWidth(percent: number | null): string {
               <div class="space-y-1.5">
                 <div class="w-full bg-slate-200/80 rounded-full h-1.5 overflow-hidden">
                   <div
-                    class="h-full rounded-full transition-all duration-300"
+                    class="h-full rounded-full transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
                     :class="getProgressColor(aggregatedQuotas.gemini.weeklyPercent).bar"
                     :style="{ width: waterBarWidth(aggregatedQuotas.gemini.weeklyPercent) }"
                   />
@@ -1399,7 +1399,7 @@ function waterBarWidth(percent: number | null): string {
     <div
       v-if="selectedKeyData"
       data-testid="single-account-detail-card"
-      class="swiss-card mt-4 p-4 text-slate-800 transition-all duration-200"
+      class="swiss-card mt-4 p-4 text-slate-800 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
     >
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200/50">
         <div class="flex flex-wrap items-center gap-2">

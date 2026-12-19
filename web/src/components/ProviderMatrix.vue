@@ -110,7 +110,7 @@ function getProviderTps(p: any): string {
 </script>
 
 <template>
-  <div class="swiss-card p-6 mb-6 transition-all duration-200">
+  <div class="swiss-card p-6 mb-6 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
     <!-- 头部区域：标题与周期 Switch -->
     <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4">
       <div class="flex items-center gap-2.5">
@@ -143,7 +143,7 @@ function getProviderTps(p: any): string {
             v-for="opt in rangeOptions"
             :key="opt.key"
             type="button"
-            class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-all duration-150 cursor-pointer"
+            class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
             :class="[
               effectiveRange === opt.key
                 ? 'bg-white text-slate-950 font-semibold'

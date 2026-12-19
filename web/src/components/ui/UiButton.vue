@@ -25,16 +25,16 @@ const emit = defineEmits<{
 const variantClasses = computed(() => {
   switch (props.variant) {
     case 'outline':
-      return 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 shadow-2xs';
+      return 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:border-slate-700 shadow-2xs';
     case 'ghost':
-      return 'bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100/80';
+      return 'bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800/80';
     case 'destructive':
       return 'bg-rose-600 text-white hover:bg-rose-700 shadow-2xs border-0';
     case 'secondary':
-      return 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 border border-slate-200/50';
+      return 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 border border-slate-200/50 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/80 dark:border-slate-700/60';
     case 'default':
     default:
-      return 'bg-slate-900 text-white hover:bg-slate-800 shadow-2xs';
+      return 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white shadow-2xs';
   }
 });
 

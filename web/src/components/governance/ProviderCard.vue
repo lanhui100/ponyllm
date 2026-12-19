@@ -494,7 +494,7 @@ async function handleDeleteProvider() {
               type="button"
               :disabled="!isEditingProtocols"
               :data-testid="`protocol-pill-${proto.id}`"
-              class="px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all inline-flex items-center gap-2 border select-none"
+              class="px-3 py-1.5 rounded-lg text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] inline-flex items-center gap-2 border select-none"
               :class="[
                 activeProtocols.includes(proto.id)
                   ? 'bg-slate-900 text-white border-slate-900 shadow-2xs font-semibold'

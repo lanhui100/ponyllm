@@ -53,7 +53,7 @@ describe('AntigravityPoolCard Component', () => {
     expect(cells[0].className).toContain('bg-rose-600');
 
     // Soft cooling account: mint-green cooling block (unchanged).
-    expect(cells[1].className).toContain('bg-[#a3e4a8]');
+    expect(cells[1].className).toContain('bg-[var(--heat-cooling)]');
 
     // Hover the eligibility cell: tooltip names the freeze and the upstream reason.
     cells[0].dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
@@ -603,15 +603,15 @@ describe('AntigravityPoolCard Component', () => {
 
     // 账号存在但未拿到新鲜额度 -> 极浅绿占位（与"无账号"空槽位的灰阶 #d0d7de 语义区分）
     const cell = container.querySelector('[data-testid="slot-heatmap-cell"]');
-    expect(cell?.className).toContain('bg-[#e6f4ea]');
-    expect(cell?.className).not.toContain('bg-[#d0d7de]');
+    expect(cell?.className).toContain('bg-[var(--heat-pending)]');
+    expect(cell?.className).not.toContain('bg-[var(--heat-empty)]');
 
     // 无账号的预留空槽位仍为灰阶
     const emptySlots = container.querySelectorAll('[data-testid="slot-heatmap-empty"]');
     expect(emptySlots.length).toBeGreaterThan(0);
     for (const empty of emptySlots) {
-      expect((empty as HTMLElement).className).toContain('bg-[#d0d7de]');
-      expect((empty as HTMLElement).className).not.toContain('bg-[#e6f4ea]');
+      expect((empty as HTMLElement).className).toContain('bg-[var(--heat-empty)]');
+      expect((empty as HTMLElement).className).not.toContain('bg-[var(--heat-pending)]');
     }
 
     // Water level shows waiting placeholder "--" instead of stale 95%

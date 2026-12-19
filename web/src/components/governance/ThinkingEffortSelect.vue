@@ -50,7 +50,7 @@ function selectEffort(val: string) {
           type="button"
           :disabled="disabled"
           :data-testid="`thinking-btn-${t.value.toLowerCase()}`"
-          class="w-full py-1.5 px-1 rounded-md text-[13px] font-medium transition-all duration-150 flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          class="w-full py-1.5 px-1 rounded-md text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           :class="[
             defaultEffort === t.value
               ? 'bg-slate-900 text-white shadow-2xs font-semibold'

@@ -185,6 +185,66 @@
     0 20px 40px -12px rgba(15, 23, 42, 0.16),
     0 4px 12px -2px rgba(15, 23, 42, 0.06);
 
+  /* Panel, Table, Form & Drawer Surfaces (Light) */
+  --surface-panel: var(--raw-neutral-0);
+  --surface-table-header: #f8fafc;
+  --surface-subtle: #f1f5f9;
+  --surface-hover: var(--raw-neutral-200);
+  --border-row: #f1f5f9;
+  --border-strong: var(--raw-neutral-300);
+  --text-body: #334155;
+  --action-primary-bg: #2563eb;
+  --action-primary-fg: var(--raw-neutral-0);
+  --drawer-bg: rgba(255, 255, 255, 0.94);
+  --drawer-border: rgba(226, 232, 240, 0.9);
+  --drawer-backdrop: rgba(15, 23, 42, 0.35);
+  --drawer-backdrop-strong: rgba(15, 23, 42, 0.4);
+  --shadow-drawer: -10px 0 35px -5px rgba(15, 23, 42, 0.1);
+  --shadow-drawer-sm: -4px 0 15px rgba(0, 0, 0, 0.05);
+
+  /* Semantic Status, Badge & Indicator Tokens (Light) */
+  --status-success-dot: #10b981;
+  --status-success-bg: #ecfdf5;
+  --status-success-fg: #059669;
+  --status-ok-bg: rgba(220, 252, 231, 0.9);
+  --status-ok-fg: #166534;
+  --status-ok-border: #bbf7d0;
+
+  --status-danger-dot: #ef4444;
+  --status-danger-bg: #fef2f2;
+  --status-danger-fg: #dc2626;
+  --status-danger-strong: #b91c1c;
+  --status-danger-border: #fee2e2;
+  --status-err-bg: rgba(255, 228, 230, 0.9);
+  --status-err-fg: #9f1239;
+  --status-err-border: #fecdd3;
+
+  --status-warning-dot: #f59e0b;
+  --status-warning-fg: #b45309;
+
+  --status-info-bg: #eff6ff;
+  --status-info-fg: #2563eb;
+  --status-info-border: #dbeafe;
+  --status-sky-bg: #f0f9ff;
+  --status-sky-fg: #0284c7;
+  --status-sky-border: #bae6fd;
+
+  --status-purple-bg: #fdf4ff;
+  --status-purple-fg: #c026d3;
+
+  /* Chart Tooltip & Heatmap Scale Tokens (Light) */
+  --tooltip-muted: #94a3b8;
+  --tooltip-divider: #334155;
+  --heat-full: #196127;
+  --heat-high: #239a3b;
+  --heat-medium: #3cc15e;
+  --heat-low: #7bc96f;
+  --heat-cooling: #a3e4a8;
+  --heat-pending: #e6f4ea;
+  --heat-pending-hover: #d3edda;
+  --heat-empty: #d0d7de;
+  --heat-empty-hover: #afb8c1;
+
   /* ---------- 3. Component Layer ---------- */
   --hit-min: 44px;
   --hit-min-desktop: 24px;
@@ -275,4 +335,65 @@
     inset 0 1px 0 var(--surface-l3-highlight),
     0 24px 48px -12px rgba(0, 0, 0, 0.56),
     0 4px 12px -2px rgba(0, 0, 0, 0.32);
+
+
+  /* Panel, Table, Form & Drawer Surfaces (Dark) */
+  --surface-panel: var(--raw-neutral-900);
+  --surface-table-header: #162032;
+  --surface-subtle: var(--raw-neutral-800);
+  --surface-hover: #334155;
+  --border-row: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text-body: var(--raw-neutral-300);
+  --action-primary-bg: #3b82f6;
+  --action-primary-fg: var(--raw-neutral-0);
+  --drawer-bg: rgba(15, 23, 42, 0.94);
+  --drawer-border: rgba(255, 255, 255, 0.12);
+  --drawer-backdrop: rgba(2, 6, 23, 0.65);
+  --drawer-backdrop-strong: rgba(2, 6, 23, 0.72);
+  --shadow-drawer: -10px 0 35px -5px rgba(0, 0, 0, 0.45);
+  --shadow-drawer-sm: -4px 0 15px rgba(0, 0, 0, 0.35);
+
+  /* Semantic Status, Badge & Indicator Tokens (Dark) */
+  --status-success-dot: #34d399;
+  --status-success-bg: rgba(16, 185, 129, 0.16);
+  --status-success-fg: #34d399;
+  --status-ok-bg: rgba(22, 101, 52, 0.35);
+  --status-ok-fg: #86efac;
+  --status-ok-border: rgba(34, 197, 94, 0.35);
+
+  --status-danger-dot: #f87171;
+  --status-danger-bg: rgba(239, 68, 68, 0.16);
+  --status-danger-fg: #fca5a5;
+  --status-danger-strong: #fca5a5;
+  --status-danger-border: rgba(239, 68, 68, 0.3);
+  --status-err-bg: rgba(159, 18, 57, 0.35);
+  --status-err-fg: #fda4af;
+  --status-err-border: rgba(244, 63, 94, 0.35);
+
+  --status-warning-dot: #fbbf24;
+  --status-warning-fg: #fbbf24;
+
+  --status-info-bg: rgba(37, 99, 235, 0.18);
+  --status-info-fg: #93c5fd;
+  --status-info-border: rgba(59, 130, 246, 0.32);
+  --status-sky-bg: rgba(2, 132, 199, 0.18);
+  --status-sky-fg: #7dd3fc;
+  --status-sky-border: rgba(14, 165, 233, 0.32);
+
+  --status-purple-bg: rgba(192, 38, 211, 0.18);
+  --status-purple-fg: #e879f9;
+
+  /* Chart Tooltip & Heatmap Scale Tokens (Dark) */
+  --tooltip-muted: #94a3b8;
+  --tooltip-divider: #334155;
+  --heat-full: #15803d;
+  --heat-high: #22c55e;
+  --heat-medium: #4ade80;
+  --heat-low: #86efac;
+  --heat-cooling: #6ee7b7;
+  --heat-pending: #143527;
+  --heat-pending-hover: #1c4a36;
+  --heat-empty: #334155;
+  --heat-empty-hover: #475569;
 }

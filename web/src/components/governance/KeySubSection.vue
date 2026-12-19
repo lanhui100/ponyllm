@@ -739,7 +739,7 @@ async function handleRefreshAllQuotas() {
                         <span class="text-[10px] text-slate-500 font-mono">5h</span>
                         <div class="w-16 bg-slate-200 rounded-full h-1 overflow-hidden">
                           <div
-                            class="h-full rounded-full transition-all duration-300"
+                            class="h-full rounded-full transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
                             :class="getQuotaProgressColor(compactQuotasByKey.get(k.id)?.gemini?.h5?.fraction).bar"
                             :style="{ width: quotaBarWidth(compactQuotasByKey.get(k.id)?.gemini?.h5?.fraction) }"
                           />
@@ -764,7 +764,7 @@ async function handleRefreshAllQuotas() {
                         <span class="text-[10px] text-slate-500 font-mono">周</span>
                         <div class="w-16 bg-slate-200 rounded-full h-1 overflow-hidden">
                           <div
-                            class="h-full rounded-full transition-all duration-300"
+                            class="h-full rounded-full transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
                             :class="getQuotaProgressColor(compactQuotasByKey.get(k.id)?.gemini?.weekly?.fraction).bar"
                             :style="{ width: quotaBarWidth(compactQuotasByKey.get(k.id)?.gemini?.weekly?.fraction) }"
                           />

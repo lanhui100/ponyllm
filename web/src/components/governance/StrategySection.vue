@@ -267,7 +267,7 @@ async function handleSaveAutoModels() {
             :data-model="model"
             :data-draggable-disabled="canReorder ? 'false' : 'true'"
             :draggable="canReorder ? 'true' : 'false'"
-            class="flex items-center justify-between p-1.5 bg-white/70 border border-slate-200/80 rounded-lg hover:bg-white transition-all shadow-2xs"
+            class="flex items-center justify-between p-1.5 bg-white/70 border border-slate-200/80 rounded-lg hover:bg-white transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-2xs"
             :class="[
               canReorder ? 'cursor-grab active:cursor-grabbing' : 'cursor-default opacity-60',
               dragFromIndex === index ? 'opacity-40 bg-slate-50 border-dashed border-slate-300' : '',

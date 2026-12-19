@@ -582,7 +582,7 @@ onUnmounted(() => {
       <!-- 拨测进度条 -->
       <div v-if="batchTesting.running" class="h-1.5 w-full bg-slate-200/80 rounded-full mb-6 overflow-hidden">
         <div
-          class="h-full bg-teal-600 transition-all duration-200"
+          class="h-full bg-teal-600 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
           :style="{ width: `${(batchTesting.current / Math.max(1, batchTesting.total)) * 100}%` }"
         />
       </div>
@@ -616,7 +616,7 @@ onUnmounted(() => {
           <div class="flex items-center gap-2 p-1 bg-white/40 rounded-lg w-fit mb-5 border border-white/50 backdrop-blur-xs">
             <button
               type="button"
-              class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-all cursor-pointer"
+              class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
               :class="newProviderMode === 'standard' ? 'bg-white/80 text-slate-950 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
               data-testid="mode-standard-btn"
               @click="newProviderMode = 'standard'"
@@ -625,7 +625,7 @@ onUnmounted(() => {
             </button>
             <button
               type="button"
-              class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-all cursor-pointer"
+              class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
               :class="newProviderMode === 'antigravity' ? 'bg-white/80 text-slate-950 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
               data-testid="mode-antigravity-btn"
               @click="switchToAntigravityMode"
@@ -714,7 +714,7 @@ onUnmounted(() => {
                   ]"
                   :key="proto.id"
                   type="button"
-                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all border select-none cursor-pointer"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] border select-none cursor-pointer"
                   :class="newProviderProtocols.includes(proto.id)
                     ? 'bg-amber-100/90 text-amber-900 border-amber-300 font-semibold shadow-2xs'
                     : 'bg-white/60 text-slate-600 border-white/50 hover:bg-white/80'"

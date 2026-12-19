@@ -299,8 +299,8 @@ function handleTestBatch() {
 
 <style scoped>
 .section-container {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   padding: 20px;
 }
@@ -315,13 +315,13 @@ function handleTestBatch() {
 .section-title {
   font-size: 18px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-primary);
   margin: 0 0 4px 0;
 }
 
 .section-desc {
   font-size: 13px;
-  color: #64748b;
+  color: var(--text-muted);
   margin: 0;
 }
 
@@ -334,10 +334,10 @@ function handleTestBatch() {
   padding: 8px 16px;
   font-size: 13px;
   font-weight: 600;
-  background: #2563eb;
-  color: #ffffff;
+  background: var(--action-primary-bg);
+  color: var(--action-primary-fg);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--pony-radius-md);
   cursor: pointer;
 }
 
@@ -345,16 +345,16 @@ function handleTestBatch() {
   padding: 8px 16px;
   font-size: 13px;
   font-weight: 600;
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  color: #334155;
-  border-radius: 6px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  color: var(--text-body);
+  border-radius: var(--pony-radius-md);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 
 .test-batch-btn:hover:not(:disabled) {
-  background: #e2e8f0;
+  background: var(--surface-hover);
 }
 
 .add-btn:disabled, .test-batch-btn:disabled {
@@ -365,15 +365,15 @@ function handleTestBatch() {
 .progress-bar-container {
   height: 4px;
   width: 100%;
-  background: #e2e8f0;
-  border-radius: 2px;
+  background: var(--surface-hover);
+  border-radius: var(--pony-radius-sm);
   margin-bottom: 16px;
   overflow: hidden;
 }
 
 .progress-bar-fill {
   height: 100%;
-  background: #2563eb;
+  background: var(--action-primary-bg);
   transition: width 0.2s ease;
 }
 
@@ -389,22 +389,22 @@ function handleTestBatch() {
 }
 
 .data-table th {
-  background: #f8fafc;
+  background: var(--surface-table-header);
   padding: 10px 14px;
   font-weight: 600;
-  color: #475569;
-  border-bottom: 1px solid #e2e8f0;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .data-table td {
   padding: 12px 14px;
-  border-bottom: 1px solid #f1f5f9;
-  color: #334155;
+  border-bottom: 1px solid var(--border-row);
+  color: var(--text-body);
 }
 
 .font-bold {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-primary);
 }
 
 .badge {
@@ -412,14 +412,14 @@ function handleTestBatch() {
   border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
-  background: #eff6ff;
-  color: #2563eb;
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
 }
 
 .code-cell {
   font-family: monospace;
   font-size: 12px;
-  color: #475569;
+  color: var(--text-secondary);
 }
 
 .state-dot {
@@ -430,10 +430,10 @@ function handleTestBatch() {
   margin-right: 4px;
 }
 
-.state-active { background: #10b981; }
-.state-cooling_down { background: #f59e0b; }
-.state-disabled { background: #ef4444; }
-.state-exhausted { background: #ef4444; }
+.state-active { background: var(--status-success-dot); }
+.state-cooling_down { background: var(--status-warning-dot); }
+.state-disabled { background: var(--status-danger-dot); }
+.state-exhausted { background: var(--status-danger-dot); }
 
 .probe-badge {
   padding: 2px 8px;
@@ -443,22 +443,22 @@ function handleTestBatch() {
 }
 
 .probe-success {
-  background: #ecfdf5;
-  color: #059669;
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
 }
 
 .probe-fail {
-  background: #fef2f2;
-  color: #dc2626;
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
 }
 
 .probe-loading {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .text-muted {
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .actions-col {
@@ -468,9 +468,9 @@ function handleTestBatch() {
 .probe-btn {
   padding: 4px 10px;
   font-size: 12px;
-  color: #0284c7;
-  background: #f0f9ff;
-  border: 1px solid #bae6fd;
+  color: var(--status-sky-fg);
+  background: var(--status-sky-bg);
+  border: 1px solid var(--status-sky-border);
   border-radius: 4px;
   cursor: pointer;
   margin-right: 8px;
@@ -479,9 +479,9 @@ function handleTestBatch() {
 .del-btn {
   padding: 4px 10px;
   font-size: 12px;
-  color: #dc2626;
-  background: #fef2f2;
-  border: 1px solid #fee2e2;
+  color: var(--status-danger-fg);
+  background: var(--status-danger-bg);
+  border: 1px solid var(--status-danger-border);
   border-radius: 4px;
   cursor: pointer;
 }
@@ -494,14 +494,14 @@ function handleTestBatch() {
 .empty-cell {
   text-align: center;
   padding: 32px;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 /* 抽屉 */
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.4);
+  background: var(--drawer-backdrop-strong);
   display: flex;
   justify-content: flex-end;
   z-index: 900;
@@ -510,16 +510,16 @@ function handleTestBatch() {
 .drawer-panel {
   width: 100%;
   max-width: 440px;
-  background: #ffffff;
+  background: var(--surface-panel);
   height: 100%;
-  box-shadow: -4px 0 15px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--shadow-drawer-sm);
   display: flex;
   flex-direction: column;
 }
 
 .drawer-header {
   padding: 16px 20px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -536,7 +536,7 @@ function handleTestBatch() {
   border: none;
   font-size: 20px;
   cursor: pointer;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .drawer-body {
@@ -547,10 +547,10 @@ function handleTestBatch() {
 
 .form-alert {
   padding: 10px 12px;
-  background: #fef2f2;
-  border: 1px solid #fee2e2;
-  border-radius: 6px;
-  color: #b91c1c;
+  background: var(--status-danger-bg);
+  border: 1px solid var(--status-danger-border);
+  border-radius: var(--pony-radius-md);
+  color: var(--status-danger-strong);
   font-size: 13px;
   margin-bottom: 16px;
 }
@@ -563,15 +563,15 @@ function handleTestBatch() {
   display: block;
   font-size: 13px;
   font-weight: 600;
-  color: #334155;
+  color: var(--text-body);
   margin-bottom: 6px;
 }
 
 .form-group input, .form-group select {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--pony-radius-md);
   font-size: 13px;
   box-sizing: border-box;
 }
@@ -580,12 +580,12 @@ function handleTestBatch() {
   display: block;
   margin-top: 4px;
   font-size: 11px;
-  color: #b45309;
+  color: var(--status-warning-fg);
 }
 
 .drawer-footer {
   padding: 16px 20px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   justify-content: flex-end;
   gap: 12px;
@@ -594,18 +594,18 @@ function handleTestBatch() {
 .cancel-btn {
   padding: 8px 14px;
   background: transparent;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--pony-radius-md);
   font-size: 13px;
   cursor: pointer;
 }
 
 .submit-btn {
   padding: 8px 16px;
-  background: #2563eb;
-  color: #ffffff;
+  background: var(--action-primary-bg);
+  color: var(--action-primary-fg);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--pony-radius-md);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;

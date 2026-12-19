@@ -357,7 +357,7 @@ onUnmounted(() => {
             v-model="filterEndpoint"
             type="text"
             placeholder="搜索 /v1/..."
-            class="input-search text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-all duration-150 w-36 sm:w-48"
+            class="input-search text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 w-36 sm:w-48"
           />
         </div>
 
@@ -365,7 +365,7 @@ onUnmounted(() => {
           <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">状态:</span>
           <select
             v-model="filterStatus"
-            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-all duration-150 cursor-pointer"
+            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
           >
             <option value="all">全部状态</option>
             <option value="2xx">2xx 成功</option>
@@ -379,7 +379,7 @@ onUnmounted(() => {
           <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">Provider:</span>
           <select
             v-model="filterProvider"
-            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-all duration-150 cursor-pointer"
+            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-orange-500/15 focus:border-orange-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
           >
             <option value="all">全部 Provider</option>
             <option v-for="prov in availableProviders" :key="prov" :value="prov">
@@ -579,14 +579,14 @@ onUnmounted(() => {
 }
 
 .status-ok {
-  background: rgba(220, 252, 231, 0.9);
-  color: #166534;
-  border: 1px solid #bbf7d0;
+  background: var(--status-ok-bg);
+  color: var(--status-ok-fg);
+  border: 1px solid var(--status-ok-border);
 }
 
 .status-err {
-  background: rgba(255, 228, 230, 0.9);
-  color: #9f1239;
-  border: 1px solid #fecdd3;
+  background: var(--status-err-bg);
+  color: var(--status-err-fg);
+  border: 1px solid var(--status-err-border);
 }
 </style>
