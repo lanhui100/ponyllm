@@ -27,7 +27,7 @@
     "crates/ponyllm-server/src/routes/chat.rs": 2256,
     "crates/ponyllm-server/src/routes/messages.rs": 1866,
     "crates/ponyllm-server/src/state.rs": 3639,
-    "crates/ponyllm-server/src/streaming.rs": 4852,
+    "crates/ponyllm-server/src/streaming.rs": 5005,
     "web/src/components/AntigravityPoolCard.vue": 1556,
     "web/src/components/governance/ModelSubSection.vue": 2007
   }
