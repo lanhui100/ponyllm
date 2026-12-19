@@ -49,7 +49,7 @@ function onInput(event: Event) {
   <input
     v-bind="$attrs"
     :value="modelValue ?? ''"
-    class="w-full rounded-lg bg-white/80 read-only:bg-slate-50/90 text-slate-900 placeholder:text-slate-400 border transition-all duration-150 focus:outline-none focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
+    class="w-full rounded-lg bg-white/80 read-only:bg-slate-50/90 text-slate-900 placeholder:text-slate-400 border transition-[color,background-color,border-color,box-shadow] duration-150 focus:outline-none focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
     :class="[
       sizeClass,
       mono ? 'font-mono' : '',

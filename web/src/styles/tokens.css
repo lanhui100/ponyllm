@@ -1,0 +1,278 @@
+/* ============================================================
+ * PonyLLM UI Design Tokens — Three-Layer Architecture (PonyGo ui)
+ * Layers: Primitive -> Semantic -> Component
+ * Brand: Warm Solar Orange (Primary) + Deep Slate Teal (Secondary)
+ * Progressive Enhancement: sRGB fallback + @supports (color: oklch(0 0 0))
+ * Dark Mode: .dark class hook (Tailwind-aligned) + [data-theme="dark"]
+ * Note: Primitive scale tokens are namespaced (--pony-*) to avoid
+ *       shadowing Tailwind CSS v4's @layer theme variables.
+ * ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* ---------- 1. Primitive Layer (4px/8px Grid & sRGB Baseline) ---------- */
+  --pony-space-1: 4px;
+  --pony-space-2: 8px;
+  --pony-space-3: 12px;
+  --pony-space-4: 16px;
+  --pony-space-6: 24px;
+  --pony-space-8: 32px;
+
+  --pony-radius-sm: 4px;
+  --pony-radius-md: 8px;
+  --pony-radius-lg: 12px;
+  --pony-radius-xl: 16px;
+  --pony-radius-pill: 9999px;
+
+  --font-sans-family: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  --pony-text-xs: 0.75rem;
+  --pony-text-sm: 0.875rem;
+  --pony-text-base: 0.9375rem;
+  --pony-text-lg: 1.125rem;
+  --pony-text-xl: 1.5rem;
+  --pony-text-2xl: 2rem;
+
+  --pony-leading-tight: 1.2;
+  --pony-leading-normal: 1.6;
+
+  /* sRGB Neutral Primitives */
+  --raw-neutral-0: #ffffff;
+  --raw-neutral-50: #f6f8fb;
+  --raw-neutral-100: #eef2f7;
+  --raw-neutral-200: #e2e8f0;
+  --raw-neutral-300: #cbd5e1;
+  --raw-neutral-400: #94a3b8;
+  --raw-neutral-500: #64748b;
+  --raw-neutral-600: #475569;
+  --raw-neutral-800: #1e293b;
+  --raw-neutral-900: #0f172a;
+  --raw-neutral-950: #0b1120;
+
+  /* sRGB Brand Primitives (Warm Solar Orange + Deep Slate Teal) */
+  --raw-orange-50: #fff7ed;
+  --raw-orange-400: #fb923c;
+  --raw-orange-500: #f97316;
+  --raw-orange-600: #ea580c;
+  --raw-orange-700: #c2410c;
+
+  --raw-teal-400: #2dd4bf;
+  --raw-teal-500: #14b8a6;
+  --raw-teal-600: #0d9488;
+  --raw-teal-700: #0f766e;
+
+  --raw-danger-500: #e11d48;
+  --raw-danger-400: #fb7185;
+
+  /* Glass & Ambient Surfaces (Light) */
+  --raw-glass-l1-light: rgba(255, 255, 255, 0.72);
+  --raw-glass-l2-light: rgba(255, 255, 255, 0.80);
+  --raw-glass-l2-nav-light: rgba(255, 255, 255, 0.76);
+  --raw-glass-l3-light: rgba(255, 255, 255, 0.92);
+  --raw-border-l1-light: rgba(15, 23, 42, 0.07);
+  --raw-border-l3-light: rgba(15, 23, 42, 0.08);
+  --raw-highlight-l1-light: rgba(255, 255, 255, 0.85);
+  --raw-highlight-l3-light: rgba(255, 255, 255, 0.90);
+  --raw-inset-light: rgba(15, 23, 42, 0.035);
+  --raw-inset-border-light: rgba(15, 23, 42, 0.045);
+  --raw-segment-track-light: rgba(15, 23, 42, 0.05);
+  --raw-track-light: rgba(226, 232, 240, 0.75);
+  --raw-backdrop-light: rgba(15, 23, 42, 0.28);
+  --raw-rail-light: rgba(148, 163, 184, 0.35);
+  --raw-scrollbar-light: rgba(148, 163, 184, 0.35);
+  --raw-scrollbar-hover-light: rgba(100, 116, 139, 0.55);
+  --raw-shimmer-light: rgba(255, 255, 255, 0.78);
+
+  /* Glass & Ambient Surfaces (Dark Optical Elevation: L0 < L1 < L2 < L3) */
+  --raw-glass-l1-dark: rgba(30, 41, 59, 0.78);
+  --raw-glass-l2-dark: rgba(38, 51, 71, 0.84);
+  --raw-glass-l2-nav-dark: rgba(24, 34, 52, 0.82);
+  --raw-glass-l3-dark: rgba(51, 65, 85, 0.92);
+  --raw-border-l1-dark: rgba(255, 255, 255, 0.12);
+  --raw-border-l3-dark: rgba(255, 255, 255, 0.16);
+  --raw-highlight-l1-dark: rgba(255, 255, 255, 0.08);
+  --raw-highlight-l3-dark: rgba(255, 255, 255, 0.12);
+  --raw-inset-dark: rgba(255, 255, 255, 0.05);
+  --raw-inset-border-dark: rgba(255, 255, 255, 0.08);
+  --raw-segment-track-dark: rgba(255, 255, 255, 0.08);
+  --raw-track-dark: rgba(51, 65, 85, 0.75);
+  --raw-backdrop-dark: rgba(2, 6, 23, 0.62);
+  --raw-rail-dark: rgba(148, 163, 184, 0.28);
+  --raw-scrollbar-dark: rgba(148, 163, 184, 0.30);
+  --raw-scrollbar-hover-dark: rgba(203, 213, 225, 0.50);
+  --raw-shimmer-dark: rgba(255, 255, 255, 0.14);
+
+  /* Ambient Orb Gradients */
+  --orb-orange-main: radial-gradient(circle at 45% 45%, rgba(249, 115, 22, 0.25) 0%, rgba(251, 146, 60, 0.16) 42%, rgba(253, 186, 116, 0.06) 68%, transparent 82%);
+  --orb-teal-main: radial-gradient(circle at 55% 50%, rgba(13, 148, 136, 0.22) 0%, rgba(20, 184, 166, 0.14) 45%, rgba(45, 212, 191, 0.05) 70%, transparent 82%);
+  --orb-orange-soft: radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.18) 0%, rgba(249, 115, 22, 0.10) 45%, transparent 78%);
+  --orb-teal-deep: radial-gradient(circle at 45% 55%, rgba(15, 118, 110, 0.20) 0%, rgba(14, 165, 233, 0.10) 48%, transparent 80%);
+  --ambient-noise-overlay: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(246, 248, 251, 0.12) 100%);
+
+  /* ---------- 2. Semantic Layer (Light Default — 90-8-2 Ratio) ---------- */
+  --background: 216 33% 97%;
+  --foreground: 222 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --primary: 21 90% 48%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 175 84% 32%;
+  --secondary-foreground: 0 0% 100%;
+  --muted: 214 32% 94%;
+  --muted-foreground: 215 16% 47%;
+  --accent: 24 95% 96%;
+  --accent-foreground: 21 90% 40%;
+  --destructive: 347 77% 50%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 214 24% 89%;
+  --input: 214 24% 89%;
+  --ring: 21 90% 48%;
+  --radius: 0.5rem;
+
+  /* Four-Layer Glass Elevation System (L0 -> L3) */
+  --surface-canvas: var(--raw-neutral-50);
+  --surface-l1: var(--raw-glass-l1-light);
+  --surface-l1-border: var(--raw-border-l1-light);
+  --surface-l1-highlight: var(--raw-highlight-l1-light);
+  --surface-l2: var(--raw-glass-l2-light);
+  --surface-l2-nav: var(--raw-glass-l2-nav-light);
+  --surface-l3: var(--raw-glass-l3-light);
+  --surface-l3-border: var(--raw-border-l3-light);
+  --surface-l3-highlight: var(--raw-highlight-l3-light);
+  --surface-card: var(--surface-l1);
+  --surface-card-border: var(--surface-l1-border);
+  --surface-elevated: var(--raw-neutral-0);
+  --surface-glass-solid: var(--raw-neutral-0);
+  --surface-inset: var(--raw-inset-light);
+  --surface-inset-border: var(--raw-inset-border-light);
+  --surface-segment-track: var(--raw-segment-track-light);
+  --surface-track: var(--raw-track-light);
+  --backdrop-overlay: var(--raw-backdrop-light);
+
+  --text-primary: var(--raw-neutral-900);
+  --text-secondary: var(--raw-neutral-600);
+  --text-muted: var(--raw-neutral-500);
+  --text-on-accent: var(--raw-neutral-0);
+
+  --border-subtle: var(--raw-neutral-200);
+  --border-control: var(--raw-neutral-500);
+  --border-rail: var(--raw-rail-light);
+  --scrollbar-thumb: var(--raw-scrollbar-light);
+  --scrollbar-thumb-hover: var(--raw-scrollbar-hover-light);
+  --skeleton-shimmer-color: var(--raw-shimmer-light);
+
+  --accent-primary: var(--raw-orange-600);
+  --accent-primary-hover: var(--raw-orange-700);
+  --accent-secondary: var(--raw-teal-600);
+  --focus-ring: var(--raw-orange-600);
+
+  /* Layered Physical Shadows (Ambient + Contact) */
+  --shadow-l1:
+    inset 0 1px 0 var(--surface-l1-highlight),
+    0 4px 20px -4px rgba(15, 23, 42, 0.05),
+    0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-glass-panel:
+    inset 0 1px 0 var(--surface-l1-highlight),
+    0 6px 24px -4px rgba(15, 23, 42, 0.06),
+    0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-nav: 0 1px 0 var(--surface-l1-highlight);
+  --shadow-l3:
+    inset 0 1px 0 var(--surface-l3-highlight),
+    0 20px 40px -12px rgba(15, 23, 42, 0.16),
+    0 4px 12px -2px rgba(15, 23, 42, 0.06);
+
+  /* ---------- 3. Component Layer ---------- */
+  --hit-min: 44px;
+  --hit-min-desktop: 24px;
+  --card-radius: var(--pony-radius-xl);
+  --overlay-radius: var(--pony-radius-xl);
+  --inset-radius: var(--pony-radius-md);
+  --btn-radius: var(--pony-radius-md);
+  --input-radius: var(--pony-radius-md);
+
+  /* Motion Timing Tokens */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-instant: 120ms;
+  --dur-snappy: 180ms;
+  --dur-smooth: 220ms;
+  --dur-modal: 240ms;
+}
+
+/* Progressive Enhancement: Perceptually Uniform OKLCH Palette */
+@supports (color: oklch(0 0 0)) {
+  :root {
+    --raw-neutral-0: oklch(1 0 0);
+    --raw-neutral-50: oklch(0.978 0.005 248);
+    --raw-neutral-100: oklch(0.952 0.008 248);
+    --raw-neutral-200: oklch(0.918 0.012 248);
+    --raw-neutral-500: oklch(0.554 0.032 252);
+    --raw-neutral-600: oklch(0.446 0.034 252);
+    --raw-neutral-800: oklch(0.279 0.034 255);
+    --raw-neutral-900: oklch(0.208 0.036 258);
+    --raw-neutral-950: oklch(0.168 0.030 258);
+    --raw-orange-600: oklch(0.646 0.194 41.1);
+    --raw-orange-700: oklch(0.553 0.172 38.4);
+    --raw-teal-600: oklch(0.600 0.118 184.7);
+  }
+}
+
+/* Dark Mode (.dark class hook & [data-theme="dark"] attribute hook) */
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --surface-canvas: var(--raw-neutral-950);
+  --surface-l1: var(--raw-glass-l1-dark);
+  --surface-l1-border: var(--raw-border-l1-dark);
+  --surface-l1-highlight: var(--raw-highlight-l1-dark);
+  --surface-l2: var(--raw-glass-l2-dark);
+  --surface-l2-nav: var(--raw-glass-l2-nav-dark);
+  --surface-l3: var(--raw-glass-l3-dark);
+  --surface-l3-border: var(--raw-border-l3-dark);
+  --surface-l3-highlight: var(--raw-highlight-l3-dark);
+  --surface-card: var(--surface-l1);
+  --surface-card-border: var(--surface-l1-border);
+  --surface-elevated: var(--raw-neutral-800);
+  --surface-glass-solid: var(--raw-neutral-900);
+  --surface-inset: var(--raw-inset-dark);
+  --surface-inset-border: var(--raw-inset-border-dark);
+  --surface-segment-track: var(--raw-segment-track-dark);
+  --surface-track: var(--raw-track-dark);
+  --backdrop-overlay: var(--raw-backdrop-dark);
+
+  --text-primary: var(--raw-neutral-100);
+  --text-secondary: var(--raw-neutral-300);
+  --text-muted: var(--raw-neutral-400);
+  --text-on-accent: var(--raw-neutral-950);
+
+  --border-subtle: var(--raw-border-l1-dark);
+  --border-control: var(--raw-neutral-400);
+  --border-rail: var(--raw-rail-dark);
+  --scrollbar-thumb: var(--raw-scrollbar-dark);
+  --scrollbar-thumb-hover: var(--raw-scrollbar-hover-dark);
+  --skeleton-shimmer-color: var(--raw-shimmer-dark);
+
+  --accent-primary: var(--raw-orange-400);
+  --accent-primary-hover: var(--raw-orange-500);
+  --accent-secondary: var(--raw-teal-400);
+  --focus-ring: var(--raw-orange-400);
+
+  --ambient-noise-overlay: linear-gradient(180deg, rgba(15, 23, 42, 0.35) 0%, rgba(11, 17, 32, 0.20) 100%);
+  --shadow-l1:
+    inset 0 1px 0 var(--surface-l1-highlight),
+    0 6px 24px -4px rgba(0, 0, 0, 0.36),
+    0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-glass-panel:
+    inset 0 1px 0 var(--surface-l1-highlight),
+    0 8px 28px -4px rgba(0, 0, 0, 0.42),
+    0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-nav: 0 1px 0 var(--surface-l1-highlight);
+  --shadow-l3:
+    inset 0 1px 0 var(--surface-l3-highlight),
+    0 24px 48px -12px rgba(0, 0, 0, 0.56),
+    0 4px 12px -2px rgba(0, 0, 0, 0.32);
+}

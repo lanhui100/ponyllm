@@ -46,7 +46,7 @@ function onChange(event: Event) {
   <select
     v-bind="$attrs"
     :value="modelValue ?? ''"
-    class="w-full rounded-lg bg-white/80 text-slate-900 border transition-all duration-150 focus:outline-none focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+    class="w-full rounded-lg bg-white/80 text-slate-900 border transition-[color,background-color,border-color,box-shadow] duration-150 focus:outline-none focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
     :class="[
       sizeClass,
       mono ? 'font-mono' : '',
