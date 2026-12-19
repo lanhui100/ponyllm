@@ -13,21 +13,21 @@
     "crates/ponyllm-server/src/routes/models.rs": 1,
     "crates/ponyllm-server/src/routes/session.rs": 1,
     "crates/ponyllm-server/src/routes/telemetry.rs": 1,
-    "crates/ponyllm-server/src/routes/user.rs": 5,
+    "crates/ponyllm-server/src/routes/user.rs": 4,
     "crates/ponyllm-server/src/state.rs": 2,
     "crates/ponyllm-server/src/streaming.rs": 2
   },
   "giant_files": {
     "crates/ponyllm-cli/src/main.rs": 2577,
     "crates/ponyllm-cli/src/tui.rs": 3855,
-    "crates/ponyllm-config/src/config.rs": 2322,
-    "crates/ponyllm-core/src/executor/upstream/mod.rs": 2758,
+    "crates/ponyllm-config/src/config.rs": 2283,
+    "crates/ponyllm-core/src/executor/upstream/mod.rs": 2873,
     "crates/ponyllm-core/src/pool/antigravity.rs": 1853,
     "crates/ponyllm-protocol/src/translator/antigravity.rs": 2063,
     "crates/ponyllm-server/src/routes/chat.rs": 2241,
     "crates/ponyllm-server/src/routes/messages.rs": 1851,
-    "crates/ponyllm-server/src/state.rs": 3648,
-    "crates/ponyllm-server/src/streaming.rs": 4770,
+    "crates/ponyllm-server/src/state.rs": 3639,
+    "crates/ponyllm-server/src/streaming.rs": 4852,
     "web/src/components/AntigravityPoolCard.vue": 1556,
     "web/src/components/governance/ModelSubSection.vue": 2007
   }

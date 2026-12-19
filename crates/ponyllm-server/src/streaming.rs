@@ -344,6 +344,14 @@ where
                 } else {
                     if let Some(len) = find_sse_boundary(&buf) {
                         let frame_block = buf.split_to(len);
+                        if frame_block.len() > MAX_SSE_FRAME_BYTES {
+                            tracing::warn!(
+                                frame_bytes = frame_block.len(),
+                                limit_bytes = MAX_SSE_FRAME_BYTES,
+                                "Dropping oversized SSE frame exceeding MAX_SSE_FRAME_BYTES"
+                            );
+                            continue;
+                        }
                         let evt = parse_event_lines(&frame_block);
                         return Some((Ok(evt), (st, buf, false)));
                     }
