@@ -1294,7 +1294,8 @@ impl UpstreamExecutor {
         let max_attempts = self.retry_policy.effective_max_attempts(self.max_retries, self.pool.total_key_count());
 
         for attempt in 0..max_attempts {
-            if let Some(rem) = self.remaining_pre_commit_budget() {
+            if !(attempt == 0 && self.preserve_first_attempt_ttfb) {
+                if let Some(rem) = self.remaining_pre_commit_budget() {
                 if rem.is_zero() {
                     last_kind = GatewayErrorKind::UpstreamUnavailable;
                     last_error = if last_error.is_empty() {
@@ -1309,6 +1310,7 @@ impl UpstreamExecutor {
                         last_error,
                         kind: last_kind,
                     });
+                }
                 }
             }
             let attempt_start = Instant::now();
@@ -2095,7 +2097,8 @@ impl UpstreamExecutor {
         let max_attempts = self.retry_policy.effective_max_attempts(self.max_retries, self.pool.total_key_count());
 
         for attempt in 0..max_attempts {
-            if let Some(rem) = self.remaining_pre_commit_budget() {
+            if !(attempt == 0 && self.preserve_first_attempt_ttfb) {
+                if let Some(rem) = self.remaining_pre_commit_budget() {
                 if rem.is_zero() {
                     last_kind = GatewayErrorKind::UpstreamUnavailable;
                     last_error = if last_error.is_empty() {
@@ -2110,6 +2113,7 @@ impl UpstreamExecutor {
                         last_error,
                         kind: last_kind,
                     });
+                }
                 }
             }
             let attempt_start = Instant::now();

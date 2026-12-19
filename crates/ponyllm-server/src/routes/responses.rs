@@ -267,21 +267,26 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
     let per_target_budget = empty_stop_budget.map(|b| b / (targets.len().max(1) as u32));
 
     for target in targets {
-        // Pre-commit global wall-clock deadline check: if already exhausted, stop trying further targets
-        if let Some(deadline) = empty_stop_deadline {
-            if tokio::time::Instant::now() >= deadline {
-                tracing::warn!(
-                    provider = %target.provider_name,
-                    "Pre-commit global wall-clock budget exhausted before target attempt; aborting fallback chain"
-                );
-                last_kind = ponyllm_core::error::GatewayErrorKind::UpstreamUnavailable;
-                last_error = format!(
-                    "Pre-commit wall-clock budget ({}s) exhausted before attempting provider '{}'",
-                    empty_stop_budget.map(|b| b.as_secs()).unwrap_or(0),
-                    target.provider_name
-                );
-                last_retry_after = last_retry_after.or(Some(1));
-                break;
+        // Pre-commit global wall-clock deadline check: hard-abort further targets
+        // when `pre_commit_total_timeout_secs` is explicitly set; under the default
+        // empty-STOP budget (None), preserve guaranteed 1st dial per fallback
+        // while `with_pre_commit_deadline` still bounds retries inside the executor.
+        if state.config.read().pre_commit_total_timeout_secs.is_some() {
+            if let Some(deadline) = empty_stop_deadline {
+                if tokio::time::Instant::now() >= deadline {
+                    tracing::warn!(
+                        provider = %target.provider_name,
+                        "Pre-commit global wall-clock budget exhausted before target attempt; aborting fallback chain"
+                    );
+                    last_kind = ponyllm_core::error::GatewayErrorKind::UpstreamUnavailable;
+                    last_error = format!(
+                        "Pre-commit wall-clock budget ({}s) exhausted before attempting provider '{}'",
+                        empty_stop_budget.map(|b| b.as_secs()).unwrap_or(0),
+                        target.provider_name
+                    );
+                    last_retry_after = last_retry_after.or(Some(1));
+                    break;
+                }
             }
         }
         // If target is currently cooling down under the model circuit breaker, skip it
@@ -621,6 +626,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
             .with_event_sink(sink_ctx.clone(), state.event_sink(sink_ctx.clone()));
         // Handle streaming request: pass through upstream SSE unchanged
         if is_streaming {
+            if state.config.read().pre_commit_total_timeout_secs.is_some() {
             if let Some(deadline) = target_deadline {
                 if tokio::time::Instant::now() >= deadline {
                     tracing::warn!(
@@ -636,6 +642,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                     last_retry_after = last_retry_after.or(Some(1));
                     continue;
                 }
+            }
             }
             match executor
                 .execute_stream_request_with_timing_and_key(&target_url, &req_val)
