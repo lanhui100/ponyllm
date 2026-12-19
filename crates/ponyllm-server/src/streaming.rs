@@ -78,12 +78,12 @@ pub const DEFAULT_TAIL_STALL_IDLE: std::time::Duration = std::time::Duration::fr
 
 /// Default heartbeat interval for downstream SSE streams: if no chunk is emitted to the downstream
 /// client for this duration (e.g. during deep thinking or upstream model scheduling), an SSE comment
-/// (`: ping\n\n`) is sent to keep the downstream connection alive and reset client-side idle watchdogs.
+/// (`: ping\n`) is sent to keep the downstream connection alive (single newline matches magpie's `sseWriter.comment`).
 pub const DEFAULT_DOWNSTREAM_HEARTBEAT_INTERVAL: std::time::Duration =
     std::time::Duration::from_secs(15);
 
 /// Wrap a downstream byte stream so that if no chunk is emitted for longer than `interval`,
-/// an SSE comment keepalive line (`: ping\n\n`) is yielded to maintain connection activity
+/// an SSE comment keepalive line (`: ping\n`) is yielded to maintain connection activity
 /// without disturbing SSE JSON stream parsers.
 pub fn downstream_heartbeat_guard<S, E>(
     stream: S,
@@ -113,7 +113,7 @@ where
                     Err(_elapsed) => {
                         // Heartbeat deadline elapsed without any chunk from inner stream.
                         // Yield an SSE comment ping and re-arm the loop with the same inner stream.
-                        let ping = Bytes::from_static(b": ping\n\n");
+                        let ping = Bytes::from_static(b": ping\n");
                         return Some((Ok(ping), (inner, interval, false)));
                     }
                 }
@@ -123,10 +123,56 @@ where
     .boxed()
 }
 
+/// Zero-allocation byte state machine that tracks SSE comment lines across
+/// arbitrary TCP/HTTP chunk boundaries so a split `: keepalive\n` comment never
+/// resets the upstream stall watchdog.
+struct SsePayloadScanner {
+    at_line_start: bool,
+    in_comment_line: bool,
+}
+
+impl SsePayloadScanner {
+    fn new() -> Self {
+        Self {
+            at_line_start: true,
+            in_comment_line: false,
+        }
+    }
+
+    fn feed(&mut self, chunk: &[u8]) -> bool {
+        let mut saw_substantive = false;
+        for &b in chunk {
+            if b == b'\n' {
+                self.at_line_start = true;
+                self.in_comment_line = false;
+                continue;
+            }
+            if b == b'\r' {
+                continue;
+            }
+            if self.at_line_start {
+                if b == b' ' || b == b'\t' {
+                    continue;
+                }
+                self.at_line_start = false;
+                if b == b':' {
+                    self.in_comment_line = true;
+                } else {
+                    self.in_comment_line = false;
+                    saw_substantive = true;
+                }
+            } else if !self.in_comment_line {
+                saw_substantive = true;
+            }
+        }
+        saw_substantive
+    }
+}
+
 /// Wrap an upstream byte stream with a tail-stall watchdog and normalize its
-/// error type to [`StallError`]. The watchdog resets its deadline on every
-/// byte, so long thinking phases that keep emitting heartbeats stay alive;
-/// only a true silence of `idle` trips the stall error.
+/// error type to [`StallError`]. Only chunks containing substantive (non-comment,
+/// non-whitespace) payload reset the deadline, so a stalled upstream that only
+/// emits `: keepalive` comments still trips `StallError::Stall` within `idle`.
 pub fn stall_guard<S, E>(
     stream: S,
     idle: std::time::Duration,
@@ -136,22 +182,40 @@ where
     E: std::fmt::Display + Send + 'static,
 {
     futures_util::stream::unfold(
-        (stream, idle, tokio::time::Instant::now(), false),
-        |(mut inner, idle, mut last, done)| async move {
+        (
+            stream,
+            idle,
+            tokio::time::Instant::now(),
+            SsePayloadScanner::new(),
+            false,
+        ),
+        |(mut inner, idle, mut last_substantive, mut scanner, done)| async move {
             if done {
                 return None;
             }
-            match tokio::time::timeout(idle, inner.next()).await {
+            let remaining = idle.saturating_sub(last_substantive.elapsed());
+            if remaining.is_zero() {
+                return Some((
+                    Err(StallError::Stall { idle }),
+                    (inner, idle, last_substantive, scanner, true),
+                ));
+            }
+            match tokio::time::timeout(remaining, inner.next()).await {
                 Ok(Some(Ok(bytes))) => {
-                    last = tokio::time::Instant::now();
-                    Some((Ok(bytes), (inner, idle, last, false)))
+                    if scanner.feed(&bytes) {
+                        last_substantive = tokio::time::Instant::now();
+                    }
+                    Some((Ok(bytes), (inner, idle, last_substantive, scanner, false)))
                 }
                 Ok(Some(Err(e))) => Some((
                     Err(StallError::Transport(e.to_string())),
-                    (inner, idle, last, true),
+                    (inner, idle, last_substantive, scanner, true),
                 )),
                 Ok(None) => None,
-                Err(_elapsed) => Some((Err(StallError::Stall { idle }), (inner, idle, last, true))),
+                Err(_elapsed) => Some((
+                    Err(StallError::Stall { idle }),
+                    (inner, idle, last_substantive, scanner, true),
+                )),
             }
         },
     )
@@ -246,10 +310,10 @@ fn parse_event_lines(block: &[u8]) -> SseEvent {
     SseEvent { event, data }
 }
 
-/// Maximum buffered bytes for one SSE frame. A single legitimate delta frame
-/// is at most a few KB; anything larger is a pathological upstream, and the
-/// excess is shed to bound gateway memory instead of OOMing on it.
-pub const MAX_SSE_FRAME_BYTES: usize = 64 * 1024;
+/// Maximum buffered bytes for one SSE frame (16 MiB, aligned with magpie's
+/// multi-MB SSE scanner budget so large tool calls or long-session deltas are
+/// not silently dropped while still bounding gateway memory).
+pub const MAX_SSE_FRAME_BYTES: usize = 16 * 1024 * 1024;
 
 /// Convert a byte stream into a stream of parsed SSE frames, reassembling
 /// frames that are split across network chunks. Trailing bytes at EOF that
@@ -262,23 +326,47 @@ where
 {
     let buffer = BytesMut::new();
     let inner = Box::pin(stream);
-    futures_util::stream::unfold((inner, buffer), |(mut st, mut buf)| async move {
-        loop {
-            if let Some(len) = find_sse_boundary(&buf) {
-                let frame_block = buf.split_to(len);
-                let evt = parse_event_lines(&frame_block);
-                return Some((Ok(evt), (st, buf)));
+    futures_util::stream::unfold(
+        (inner, buffer, false),
+        |(mut st, mut buf, mut dropping_oversized)| async move {
+            loop {
+                if dropping_oversized {
+                    if let Some(len) = find_sse_boundary(&buf) {
+                        let _ = buf.split_to(len);
+                        dropping_oversized = false;
+                        continue;
+                    }
+                    if buf.len() > 4 {
+                        // Keep the last 3 bytes so a boundary split across chunks is still detected.
+                        let keep_from = buf.len() - 3;
+                        let _ = buf.split_to(keep_from);
+                    }
+                } else {
+                    if let Some(len) = find_sse_boundary(&buf) {
+                        let frame_block = buf.split_to(len);
+                        let evt = parse_event_lines(&frame_block);
+                        return Some((Ok(evt), (st, buf, false)));
+                    }
+                    if buf.len() > MAX_SSE_FRAME_BYTES {
+                        tracing::warn!(
+                            buffered_bytes = buf.len(),
+                            limit_bytes = MAX_SSE_FRAME_BYTES,
+                            "Dropping oversized SSE frame exceeding MAX_SSE_FRAME_BYTES; resyncing at next boundary"
+                        );
+                        dropping_oversized = true;
+                        let keep_from = buf.len().saturating_sub(3);
+                        let _ = buf.split_to(keep_from);
+                        continue;
+                    }
+                }
+                match st.next().await {
+                    Some(Ok(bytes)) => buf.extend_from_slice(&bytes),
+                    Some(Err(e)) => return Some((Err(e), (st, buf, dropping_oversized))),
+                    None => return None,
+                }
             }
-            if buf.len() > MAX_SSE_FRAME_BYTES {
-                buf.clear();
-            }
-            match st.next().await {
-                Some(Ok(bytes)) => buf.extend_from_slice(&bytes),
-                Some(Err(e)) => return Some((Err(e), (st, buf))),
-                None => return None,
-            }
-        }
-    })
+        },
+    )
 }
 
 /// Serialize an Anthropic `MessageStreamEvent` as an Anthropic SSE frame
@@ -3082,6 +3170,7 @@ mod tests {
         let big = vec![b'x'; MAX_SSE_FRAME_BYTES + 1024];
         let mut first = b"data: ".to_vec();
         first.extend_from_slice(&big);
+        first.extend_from_slice(b"\n\n");
         let s = bytes_stream(vec![
             Bytes::from(first),
             Bytes::from_static(b"data: ok\n\n"),
@@ -4743,7 +4832,7 @@ mod tests {
         assert!(
             collected
                 .iter()
-                .any(|b| b == &Bytes::from_static(b": ping\n\n")),
+                .any(|b| b == &Bytes::from_static(b": ping\n")),
             "must contain SSE comment ping"
         );
         assert_eq!(
