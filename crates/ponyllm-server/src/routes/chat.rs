@@ -1206,15 +1206,6 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                             err
                         );
                         last_kind = err.kind();
-                        if err.to_string().contains("pre-commit wall-clock deadline")
-                            || err.to_string().contains("Pre-commit wall-clock deadline")
-                        {
-                            last_retry_after = crate::extractors::retry_after_secs(
-                                &last_kind,
-                                retry_unlock_hint(&last_kind, &pool, rate_limits.as_ref()),
-                            )
-                            .or(Some(1));
-                        }
 
                         // Chain-entry breaker: aggregate chains, configured
                         // fallbacks, and `auto` all cool a failing entry down so
@@ -1276,6 +1267,14 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                             &last_kind,
                             retry_unlock_hint(&last_kind, &pool, rate_limits.as_ref()),
                         );
+                        if last_retry_after.is_none()
+                            && err
+                                .to_string()
+                                .to_ascii_lowercase()
+                                .contains("pre-commit wall-clock deadline")
+                        {
+                            last_retry_after = Some(1);
+                        }
                         last_error = err.to_string();
                         break;
                     }
