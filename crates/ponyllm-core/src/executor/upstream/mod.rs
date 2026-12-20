@@ -14,6 +14,8 @@ pub mod retry_rules;
 pub use retry_rules::{RetryCodeDecision, RetryPolicyConfig};
 use retry_rules::{pool_failover_backoff, transient_retry_delay};
 mod client;
+mod upload_stall;
+pub use upload_stall::{wrap_upload_body, UploadStallWatch, DEFAULT_UPLOAD_STALL_TIMEOUT};
 mod session_zen;
 #[cfg(test)]
 mod tests;
@@ -608,6 +610,7 @@ impl UpstreamExecutor {
         &self,
         req: reqwest::RequestBuilder,
         attempt: usize,
+        upload_watch: Option<UploadStallWatch>,
     ) -> std::result::Result<reqwest::Response, String> {
         let keep_first_ttfb = attempt == 0 && self.preserve_first_attempt_ttfb;
         let remaining = self.remaining_pre_commit_budget();
@@ -630,20 +633,26 @@ impl UpstreamExecutor {
                 (None, None) => None,
             }
         };
+        let send_fut = async {
+            if let Some(watch) = upload_watch {
+                tokio::select! {
+                    res = req.send() => res.map_err(|e| e.to_string()),
+                    stall_msg = watch.wait_for_stall(DEFAULT_UPLOAD_STALL_TIMEOUT) => Err(stall_msg),
+                }
+            } else {
+                req.send().await.map_err(|e| e.to_string())
+            }
+        };
         if let Some(timeout) = effective_timeout {
-            match tokio::time::timeout(timeout, req.send()).await {
-                Ok(Ok(r)) => Ok(r),
-                Ok(Err(e)) => Err(e.to_string()),
+            match tokio::time::timeout(timeout, send_fut).await {
+                Ok(res) => res,
                 Err(_elapsed) => Err(format!(
                     "upstream TTFB timeout after {:?} (no response headers)",
                     timeout
                 )),
             }
         } else {
-            match req.send().await {
-                Ok(r) => Ok(r),
-                Err(e) => Err(e.to_string()),
-            }
+            send_fut.await
         }
     }
 
@@ -1493,8 +1502,7 @@ impl UpstreamExecutor {
                 None => self
                     .client
                     .post(url)
-                    .headers(headers)
-                    .json(effective_body.as_ref()),
+                    .headers(headers),
                 Some(eg_pool) => match eg_pool.select_egress() {
                     Ok(entry) => {
                         // `direct` exits dial on the base client; proxy exits
@@ -1510,7 +1518,6 @@ impl UpstreamExecutor {
                         client
                             .post(url)
                             .headers(headers)
-                            .json(effective_body.as_ref())
                     }
                     Err(e) => {
                         // Every egress is cooling (quota-bound) or the pool is
@@ -1550,7 +1557,6 @@ impl UpstreamExecutor {
                                 client
                                     .post(url)
                                     .headers(headers)
-                                    .json(effective_body.as_ref())
                             }
                             Err(e) => {
                                 last_error = format!("No available egress for {}: {}", key.id, e);
@@ -1577,7 +1583,27 @@ impl UpstreamExecutor {
                 },
             };
 
-            let resp = match self.send_guarded(req, attempt).await {
+            let (req, upload_watch) = match serde_json::to_vec(effective_body.as_ref()) {
+                Ok(bytes) => {
+                    let len = bytes.len();
+                    let (body, watch) = wrap_upload_body(bytes);
+                    (
+                        req.header(reqwest::header::CONTENT_TYPE, "application/json")
+                            .header(reqwest::header::CONTENT_LENGTH, len)
+                            .body(body),
+                        watch,
+                    )
+                }
+                Err(e) => {
+                    return Err(CoreError::AllRetriesFailed {
+                        retries: attempt,
+                        attempted_keys,
+                        last_error: format!("failed to serialize upstream request body: {e}"),
+                        kind: GatewayErrorKind::UpstreamUnavailable,
+                    });
+                }
+            };
+            let resp = match self.send_guarded(req, attempt, upload_watch).await {
                 Ok(r) => r,
                 Err(err_str) => {
                     if err_str.contains("pre-commit wall-clock deadline exhausted") {
@@ -1592,18 +1618,20 @@ impl UpstreamExecutor {
                         });
                     }
                     let is_ttfb_timeout = err_str.contains("upstream TTFB timeout");
+                    let is_upload_stall = err_str.contains("request body stalled");
                     let is_transport_connect_err = is_network_transport_connect_error(&err_str);
                     last_error = format!("Network error with {}: {}", key.id, err_str);
                     last_kind = GatewayErrorKind::UpstreamUnavailable;
                     attempt_kinds.push(last_kind.clone());
 
-                    // Key state protection: pure transport/connect errors and TTFB timeouts
-                    // record a transient failure without poisoning cooldown status. Only
-                    // true wire/connect errors advance the network circuit breaker.
+                    // Key state protection: pure transport/connect errors, TTFB timeouts,
+                    // and HTTP/2 upload flow-control stalls record a transient failure without
+                    // poisoning cooldown status. Only true wire/connect errors advance the
+                    // network circuit breaker.
                     if is_transport_connect_err {
                         self.pool.record_transient_failure(&key.id);
                         consecutive_network_failures += 1;
-                    } else if is_ttfb_timeout {
+                    } else if is_ttfb_timeout || is_upload_stall {
                         self.pool.record_transient_failure(&key.id);
                         consecutive_network_failures = 0;
                     } else {
@@ -2311,8 +2339,7 @@ impl UpstreamExecutor {
                 None => self
                     .client
                     .post(url)
-                    .headers(headers)
-                    .json(effective_body.as_ref()),
+                    .headers(headers),
                 Some(eg_pool) => match eg_pool.select_egress() {
                     Ok(entry) => {
                         // `direct` exits dial on the base client; proxy exits
@@ -2328,7 +2355,6 @@ impl UpstreamExecutor {
                         client
                             .post(url)
                             .headers(headers)
-                            .json(effective_body.as_ref())
                     }
                     Err(e) => {
                         // Every egress is cooling (quota-bound) or the pool is
@@ -2368,7 +2394,6 @@ impl UpstreamExecutor {
                                 client
                                     .post(url)
                                     .headers(headers)
-                                    .json(effective_body.as_ref())
                             }
                             Err(e) => {
                                 last_error = format!("No available egress for {}: {}", key.id, e);
@@ -2395,7 +2420,27 @@ impl UpstreamExecutor {
                 },
             };
 
-            let resp = match self.send_guarded(req, attempt).await {
+            let (req, upload_watch) = match serde_json::to_vec(effective_body.as_ref()) {
+                Ok(bytes) => {
+                    let len = bytes.len();
+                    let (body, watch) = wrap_upload_body(bytes);
+                    (
+                        req.header(reqwest::header::CONTENT_TYPE, "application/json")
+                            .header(reqwest::header::CONTENT_LENGTH, len)
+                            .body(body),
+                        watch,
+                    )
+                }
+                Err(e) => {
+                    return Err(CoreError::AllRetriesFailed {
+                        retries: attempt,
+                        attempted_keys,
+                        last_error: format!("failed to serialize upstream request body: {e}"),
+                        kind: GatewayErrorKind::UpstreamUnavailable,
+                    });
+                }
+            };
+            let resp = match self.send_guarded(req, attempt, upload_watch).await {
                 Ok(r) => r,
                 Err(err_str) => {
                     if err_str.contains("pre-commit wall-clock deadline exhausted") {
@@ -2410,18 +2455,20 @@ impl UpstreamExecutor {
                         });
                     }
                     let is_ttfb_timeout = err_str.contains("upstream TTFB timeout");
+                    let is_upload_stall = err_str.contains("request body stalled");
                     let is_transport_connect_err = is_network_transport_connect_error(&err_str);
                     last_error = format!("Network error with {}: {}", key.id, err_str);
                     last_kind = GatewayErrorKind::UpstreamUnavailable;
                     attempt_kinds.push(last_kind.clone());
 
-                    // Key state protection: pure transport/connect errors and TTFB timeouts
-                    // record a transient failure without poisoning cooldown status. Only
-                    // true wire/connect errors advance the network circuit breaker.
+                    // Key state protection: pure transport/connect errors, TTFB timeouts,
+                    // and HTTP/2 upload flow-control stalls record a transient failure without
+                    // poisoning cooldown status. Only true wire/connect errors advance the
+                    // network circuit breaker.
                     if is_transport_connect_err {
                         self.pool.record_transient_failure(&key.id);
                         consecutive_network_failures += 1;
-                    } else if is_ttfb_timeout {
+                    } else if is_ttfb_timeout || is_upload_stall {
                         self.pool.record_transient_failure(&key.id);
                         consecutive_network_failures = 0;
                     } else {

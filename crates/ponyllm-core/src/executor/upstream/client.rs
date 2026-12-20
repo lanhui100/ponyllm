@@ -108,6 +108,9 @@ pub fn try_create_upstream_http_client_with_timeout(
         .connect_timeout(Duration::from_secs(10))
         .tcp_nodelay(true)
         .tcp_keepalive(Duration::from_secs(60))
+        .http2_keep_alive_interval(Duration::from_secs(30))
+        .http2_keep_alive_timeout(Duration::from_secs(20))
+        .http2_keep_alive_while_idle(false)
         .pool_idle_timeout(Duration::from_secs(90))
         .pool_max_idle_per_host(32)
         // VULN-07/F6: the data plane must never follow upstream redirects —
