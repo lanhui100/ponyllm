@@ -21,7 +21,7 @@
     "crates/ponyllm-cli/src/main.rs": 2577,
     "crates/ponyllm-cli/src/tui.rs": 3855,
     "crates/ponyllm-config/src/config.rs": 2283,
-    "crates/ponyllm-core/src/executor/upstream/mod.rs": 2877,
+    "crates/ponyllm-core/src/executor/upstream/mod.rs": 2924,
     "crates/ponyllm-core/src/pool/antigravity.rs": 1853,
     "crates/ponyllm-protocol/src/translator/antigravity.rs": 2063,
     "crates/ponyllm-server/src/routes/chat.rs": 2256,
