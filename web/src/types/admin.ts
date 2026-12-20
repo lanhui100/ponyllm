@@ -69,6 +69,7 @@ export interface ModelView {
   name: string;
   tier: string;
   context_window: string;
+  max_output: string;
   input_types?: string[];
   output_types?: string[];
   thinking_default: string;

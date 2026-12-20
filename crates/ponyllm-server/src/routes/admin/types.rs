@@ -212,6 +212,7 @@ pub struct ModelView {
     pub name: String,
     pub tier: String,
     pub context_window: String,
+    pub max_output: String,
     #[serde(default)]
     pub input_types: Vec<String>,
     #[serde(default)]

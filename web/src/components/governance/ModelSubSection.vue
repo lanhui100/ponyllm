@@ -13,6 +13,13 @@ import ThinkingEffortMapEditor from './ThinkingEffortMapEditor.vue';
 import UpstreamModelPicker from './UpstreamModelPicker.vue';
 import HourRangePicker from './HourRangePicker.vue';
 import { formatTierLabel, formatContextWindow } from '../../utils/format';
+import {
+  emptyRateLimits,
+  parseOptionalNumber,
+  parsePositiveInt,
+  buildRateLimitsPayload,
+} from './modelFormHelpers';
+import type { EditablePricingPeriod, EditableRateLimits } from './modelFormHelpers';
 import { toast } from '../../composables/useToast';
 
 const props = defineProps<{
@@ -118,30 +125,6 @@ const formError = ref<string | null>(null);
 const showAdvanced = ref(false);
 const isCustomContext = ref(false);
 
-interface EditablePricingPeriod {
-  name?: string;
-  start_time: string;
-  end_time: string;
-  input_price: string;
-  cached_price: string;
-  output_price: string;
-  include_weekends: boolean;
-}
-
-/** 短窗频率限额编辑态：数值字段以字符串承载，空串 = 未配置。 */
-interface EditableRateLimits {
-  rpm: string;
-  tpm: string;
-  window_secs: string;
-  concurrency: string;
-  count_cached: boolean;
-}
-
-function emptyRateLimits(): EditableRateLimits {
-  // count_cached 默认 true，与后端 RateLimits 默认口径一致（后端 None 视为按上游全计）。
-  return { rpm: '', tpm: '', window_secs: '', concurrency: '', count_cached: true };
-}
-
 /** 清除已配置的短窗限额（提交 rate_limits=null）。 */
 function clearRateLimits() {
   form.value.rate_limits = emptyRateLimits();
@@ -153,6 +136,7 @@ const form = ref({
   display_name: '',
   tier: 'Smart',
   context_window: '256k',
+  max_output: '128k',
   thinking_default: 'High',
   thinking_efforts: null as Record<string, string> | null,
   input_types: ['text', 'image'] as string[],
@@ -203,51 +187,6 @@ const pickerModels = ref<{ id: string }[]>([]);
 const pickerLoading = ref(false);
 const batchSubmitting = ref(false);
 const batchProgress = ref<string | null>(null);
-
-function parseOptionalNumber(raw: string): number | undefined {
-  const t = raw.trim();
-  if (!t) return undefined;
-  const v = Number(t);
-  return Number.isFinite(v) ? v : NaN;
-}
-
-/** 频率限额数值字段：非空时必须是 >= 1 的整数，返回 undefined 表示未配置。 */
-function parsePositiveInt(raw: string): number | undefined {
-  const t = raw.trim();
-  if (!t) return undefined;
-  const v = Number(t);
-  if (!Number.isInteger(v) || v < 1) return NaN;
-  return v;
-}
-
-/** 将编辑态频率限额收敛为提交 payload：空数值字段全部剔除；
-    全部未配置时返回 undefined（不覆盖 provider 级默认/既有值）。 */
-function buildRateLimitsPayload(): { rpm?: number; tpm?: number; window_secs?: number; concurrency?: number; count_cached?: boolean } | undefined {
-  const rpm = parsePositiveInt(form.value.rate_limits.rpm);
-  const tpm = parsePositiveInt(form.value.rate_limits.tpm);
-  const windowSecs = parsePositiveInt(form.value.rate_limits.window_secs);
-  const concurrency = parsePositiveInt(form.value.rate_limits.concurrency);
-  if (
-    (rpm !== undefined && !Number.isFinite(rpm)) ||
-    (tpm !== undefined && !Number.isFinite(tpm)) ||
-    (windowSecs !== undefined && !Number.isFinite(windowSecs)) ||
-    (concurrency !== undefined && !Number.isFinite(concurrency))
-  ) {
-    return undefined; // 标记非法，由调用方报错
-  }
-  const limits: { rpm?: number; tpm?: number; window_secs?: number; concurrency?: number; count_cached?: boolean } = {};
-  if (rpm !== undefined) limits.rpm = rpm;
-  if (tpm !== undefined) limits.tpm = tpm;
-  if (windowSecs !== undefined) limits.window_secs = windowSecs;
-  if (concurrency !== undefined) limits.concurrency = concurrency;
-  // count_cached 显式下发（true/false 均可表达），与后端默认 true 对齐；
-  // 仅当没有任何数值字段时视为未配置（undefined → 缺省不改动）。
-  if (Object.keys(limits).length > 0 || form.value.rate_limits.count_cached !== true) {
-    limits.count_cached = form.value.rate_limits.count_cached;
-  }
-  if (Object.keys(limits).length === 0) return undefined;
-  return limits;
-}
 
 function normalizeTier(tier?: string | null): 'Smart' | 'Large' | 'Fast' {
   if (!tier) return 'Smart';
@@ -331,6 +270,7 @@ function openAddInline() {
     display_name: '',
     tier: 'Smart',
     context_window: '256k',
+    max_output: '128k',
     thinking_default: 'High',
     thinking_efforts: null as Record<string, string> | null,
     input_types: ['text', 'image'],
@@ -390,6 +330,7 @@ function openEditInline(model: ModelView) {
     display_name: model.display_name || '',
     tier: normalizeTier(model.tier),
     context_window: cw,
+    max_output: model.max_output || '128k',
     thinking_default: model.thinking_default || 'High',
     thinking_efforts: model.thinking_efforts ? { ...model.thinking_efforts } : null,
     input_types: model.input_types && model.input_types.length > 0 ? [...model.input_types] : ['text'],
@@ -539,7 +480,7 @@ async function handleSubmit() {
       submitting.value = false;
       return;
     }
-    const rateLimits = buildRateLimitsPayload();
+    const rateLimits = buildRateLimitsPayload(form.value.rate_limits);
     if (rateLimits === undefined && (
       form.value.rate_limits.rpm.trim() ||
       form.value.rate_limits.tpm.trim() ||
@@ -575,6 +516,7 @@ async function handleSubmit() {
       provider: props.providerName,
       tier: form.value.tier,
       context_window: form.value.context_window,
+      max_output: form.value.max_output.trim() || '128k',
       thinking_default: form.value.thinking_default,
       thinking_max: form.value.thinking_default === 'Off' ? 'Off' : 'High',
       thinking_efforts: form.value.thinking_efforts,
@@ -855,6 +797,26 @@ async function handleDelete(name: string) {
                       data-testid="model-context-window-input"
                     />
                   </UiCollapsible>
+                </div>
+              </div>
+
+              <!-- 最大输出上限 (Max Output) -->
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
+                <label class="sm:col-span-3 text-slate-700 font-medium text-xs flex items-center gap-1">
+                  <span>最大输出上限</span>
+                  <UiTooltip content="模型单次输出 token 上限；思考 token 与正文/JSON 输出共用此预算">
+                    <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                  </UiTooltip>
+                </label>
+                <div class="sm:col-span-9">
+                  <input
+                    v-model="form.max_output"
+                    type="text"
+                    placeholder="例如: 128k"
+                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                    data-testid="model-max-output-input"
+                  />
+                  <div class="mt-1 text-[11px] text-slate-400">默认 128K，可按模型上限调整（思考与正文/JSON 共用输出预算）</div>
                 </div>
               </div>
 
@@ -1504,6 +1466,26 @@ async function handleDelete(name: string) {
                       data-testid="model-context-window-input"
                     />
                   </UiCollapsible>
+                </div>
+              </div>
+
+              <!-- 最大输出上限 (Max Output) -->
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
+                <label class="sm:col-span-3 text-slate-700 font-medium text-xs flex items-center gap-1">
+                  <span>最大输出上限</span>
+                  <UiTooltip content="模型单次输出 token 上限；思考 token 与正文/JSON 输出共用此预算">
+                    <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                  </UiTooltip>
+                </label>
+                <div class="sm:col-span-9">
+                  <input
+                    v-model="form.max_output"
+                    type="text"
+                    placeholder="例如: 128k"
+                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                    data-testid="model-max-output-input"
+                  />
+                  <div class="mt-1 text-[11px] text-slate-400">默认 128K，可按模型上限调整（思考与正文/JSON 共用输出预算）</div>
                 </div>
               </div>
 

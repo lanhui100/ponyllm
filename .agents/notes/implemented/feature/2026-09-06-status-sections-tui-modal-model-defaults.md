@@ -20,3 +20,4 @@ TUI 将提供商弹窗收窄至 72 列、模型弹窗收窄至 76 列、Key 弹�
 - `cargo test -p ponyllm-cli` 全绿；`cargo clippy -p ponyllm-cli --tests` 仅存量告警；`ponyllm status` 离线冒烟确认四节划线正常。
 - 存量显式 `128K/4K` 测试数据保持不动，仅 CLI 默认解析与配置默认回退改为 `1M/32K`；`cli_tests` 对应断言同步更新。
 - TUI 模态紧凑断言更新为 `[x]1:文Txt` 无空格格式，总字符预算 65 列保持。
+- 后续变更（2026-12-20）：模型 `max_output` 默认值由 `32K` 调整为 `128K`，并暴露模型编辑字段；见 `.agents/notes/implemented/feature/2026-12-20-default-max-output-128k-and-model-editor-field.md`。

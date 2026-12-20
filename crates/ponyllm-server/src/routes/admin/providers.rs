@@ -791,6 +791,7 @@ pub async fn handle_admin_provider_models(
                 name: m.name.clone(),
                 tier: format!("{:?}", m.tier),
                 context_window: m.context_window.clone(),
+                max_output: m.max_output.clone(),
                 input_types: m.input_types.clone(),
                 output_types: m.output_types.clone(),
                 protocol: m.protocol.as_ref().map(|p| match p {

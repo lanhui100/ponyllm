@@ -2352,6 +2352,7 @@
           "name",
           "tier",
           "context_window",
+          "max_output",
           "thinking_default",
           "thinking_max"
         ],
@@ -2398,6 +2399,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "max_output": {
+            "type": "string"
           },
           "name": {
             "type": "string"

@@ -27,7 +27,7 @@ use serde_json::Value;
 // Frozen numeric expectations (binary units, contract §4.3)
 // ─────────────────────────────────────────────────────────────────────────────
 const CTX_1M: u64 = 1_048_576;
-const OUT_32K: u64 = 32_768;
+const OUT_128K: u64 = 131_072;
 const CTX_2M: u64 = 2_097_152;
 const OUT_64K: u64 = 65_536;
 const CTX_200K: u64 = 204_800;
@@ -349,10 +349,10 @@ fn cap_04_empty_and_single_model_boundaries() {
     assert_eq!(models[0].id, "auto");
     assert_eq!(
         (models[0].context_window, models[0].max_output),
-        (CTX_1M, OUT_32K)
+        (CTX_1M, OUT_128K)
     );
 
-    // Single provider / single model without any spec: still default 1M/32K
+    // Single provider / single model without any spec: still default 1M/128K
     // and strictly positive (§4.2-3 B08/B01).
     let single = AppState::new(gateway_config(vec![(
         "solo",
@@ -372,7 +372,7 @@ fn cap_04_empty_and_single_model_boundaries() {
             model.id
         );
     }
-    assert_eq!(capacity_of(&single, "solo/solo-model"), (CTX_1M, OUT_32K));
+    assert_eq!(capacity_of(&single, "solo/solo-model"), (CTX_1M, OUT_128K));
 }
 
 /// CAP-05 — alias entries are covered by their canonical same-named group: never
@@ -426,11 +426,11 @@ fn cap_05_alias_entry_uses_canonical_group_max() {
     }
 
     // Explicit anti-regression: the alias entry must NOT fall back to the default
-    // ModelSpec (1M/32K) nor surface its own alias spec (128K/8K).
+    // ModelSpec (1M/128K) nor surface its own alias spec (128K/8K).
     let alias_cap = capacity_of(&state, "alpha/deepseek-v4.1-flash");
     assert_ne!(
         alias_cap,
-        (CTX_1M, OUT_32K),
+        (CTX_1M, OUT_128K),
         "alias entry fell back to ModelSpec::default()"
     );
     assert_ne!(
@@ -521,7 +521,7 @@ fn cap_07_multi_segment_model_strips_provider_prefix_once() {
     );
 }
 
-/// CAP-08 — a model with no spec contributes `ModelSpec::default()` (1M/32K) and
+/// CAP-08 — a model with no spec contributes `ModelSpec::default()` (1M/128K) and
 /// participates in the group max (B08, §4.1).
 #[test]
 fn cap_08_model_without_spec_contributes_default_capacity() {
@@ -537,11 +537,11 @@ fn cap_08_model_without_spec_contributes_default_capacity() {
         ),
     ]));
 
-    // max(default 1M, 128K) = 1M; max(default 32K, 16K) = 32K.
+    // max(default 1M, 128K) = 1M; max(default 128K, 16K) = 128K.
     for id in ["auto", "r/nospec-model", "s/nospec-model"] {
         assert_eq!(
             capacity_of(&state, id),
-            (CTX_1M, OUT_32K),
+            (CTX_1M, OUT_128K),
             "{id} must include the default-spec contribution"
         );
     }

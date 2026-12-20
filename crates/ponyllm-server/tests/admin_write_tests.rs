@@ -616,11 +616,32 @@ async fn test_model_cud() {
     let m: serde_json::Value = create_resp.json().await.unwrap();
     assert_eq!(m["name"], "gpt-4o-mini");
     assert_eq!(m["tier"], "Light");
+    assert_eq!(
+        m["max_output"], "128K",
+        "creating a model without max_output must default to 128K"
+    );
     assert_eq!(m["input_types"], serde_json::json!(["text", "image"]));
     assert_eq!(m["output_types"], serde_json::json!(["text"]));
     assert_eq!(m["protocol"], "chat");
     assert_eq!(m["base_url"], "https://custom-model.endpoint.com");
     assert_eq!(m["priority"], 7);
+
+    // 1b. Model list echoes max_output for the console editor
+    let list_resp = client
+        .get(format!("http://{}/api/admin/models", harness.addr))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let listed: Vec<serde_json::Value> = list_resp.json().await.unwrap();
+    assert_eq!(
+        listed
+            .iter()
+            .find(|row| row["name"] == "gpt-4o-mini")
+            .expect("created model must be listed")["max_output"],
+        "128K"
+    );
 
     // 2. Duplicate Model returns 409
     let dup_resp = client
@@ -647,6 +668,7 @@ async fn test_model_cud() {
         .json(&serde_json::json!({
             "provider": "openai",
             "context_window": "256K",
+            "max_output": "256K",
             "input_types": ["text", "image", "audio"],
             "output_types": ["text", "audio"],
             "base_url": "",
@@ -658,6 +680,7 @@ async fn test_model_cud() {
     assert_eq!(update_resp.status(), StatusCode::OK);
     let updated: serde_json::Value = update_resp.json().await.unwrap();
     assert_eq!(updated["context_window"], "256K");
+    assert_eq!(updated["max_output"], "256K");
     assert_eq!(
         updated["input_types"],
         serde_json::json!(["text", "image", "audio"])
@@ -668,6 +691,26 @@ async fn test_model_cud() {
     );
     assert!(updated["base_url"].is_null());
     assert_eq!(updated["priority"], 9);
+
+    // 3b. Provider model listing echoes max_output for the console editor.
+    let provider_list_resp = client
+        .get(format!(
+            "http://{}/api/admin/providers/openai/models",
+            harness.addr
+        ))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(provider_list_resp.status(), StatusCode::OK);
+    let provider_listed: Vec<serde_json::Value> = provider_list_resp.json().await.unwrap();
+    assert_eq!(
+        provider_listed
+            .iter()
+            .find(|row| row["name"] == "gpt-4o-mini")
+            .expect("updated model must be listed under provider")["max_output"],
+        "256K"
+    );
 
     // 4. Delete Model
     let del_resp = client

@@ -185,7 +185,7 @@ fn test_cli_provider_and_key_crud_commands_parsing() {
             assert_eq!(provider, "deepseek");
             assert_eq!(model, "deepseek-reasoner");
             assert_eq!(context, "1M");
-            assert_eq!(max_output, "32K");
+            assert_eq!(max_output, "128K");
         }
         _ => panic!("Expected Model Add"),
     }
@@ -284,7 +284,7 @@ fn test_model_config_crud_and_params() {
     let def_cfg = p.get_model_config("default-chat");
     assert_eq!(def_cfg.name, "default-chat");
     assert_eq!(def_cfg.context_window, "1M");
-    assert_eq!(def_cfg.max_output, "32K");
+    assert_eq!(def_cfg.max_output, "128K");
     assert_eq!(def_cfg.input_types, vec!["text".to_string()]);
     assert_eq!(def_cfg.output_types, vec!["text".to_string()]);
 
