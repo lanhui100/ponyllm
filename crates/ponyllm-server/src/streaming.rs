@@ -3032,6 +3032,105 @@ where
     )
 }
 
+/// Format a protocol-appropriate SSE error frame for a mid-stream stall error
+/// so downstream clients receive an explicit terminal error instead of an abrupt
+/// HTTP chunk truncation / RST_STREAM.
+pub fn format_stream_error_sse(endpoint: &str, message: &str) -> Bytes {
+    let body = if endpoint.contains("/messages") {
+        format!(
+            "event: error\ndata: {}\n\n",
+            serde_json::json!({
+                "type": "error",
+                "error": {
+                    "type": "overloaded_error",
+                    "message": message,
+                }
+            })
+        )
+    } else if endpoint.contains("/responses") {
+        format!(
+            "event: response.failed\ndata: {}\n\n",
+            serde_json::json!({
+                "type": "response.failed",
+                "response": {
+                    "status": "failed",
+                    "error": {
+                        "code": "upstream_stall",
+                        "message": message,
+                    }
+                }
+            })
+        )
+    } else {
+        format!(
+            "data: {}\n\ndata: [DONE]\n\n",
+            serde_json::json!({
+                "error": {
+                    "message": message,
+                    "type": "server_error",
+                    "code": "upstream_stall",
+                }
+            })
+        )
+    };
+    Bytes::from(body)
+}
+
+fn is_stall_error_message(msg: &str) -> bool {
+    msg.contains("stalled after") || msg.contains("stream stalled")
+}
+
+/// Convert mid-stream stall errors (`StallError::Stall`) into a terminal
+/// protocol-level SSE error frame and close the stream cleanly. Non-stall
+/// errors pass through untouched so existing error semantics are preserved.
+pub fn stall_error_to_sse<S, E>(
+    stream: S,
+    endpoint: impl Into<String>,
+) -> futures_util::stream::BoxStream<'static, Result<Bytes, E>>
+where
+    S: Stream<Item = Result<Bytes, E>> + Send + Unpin + 'static,
+    E: Send + std::fmt::Display + 'static,
+{
+    let endpoint = endpoint.into();
+    futures_util::stream::unfold(
+        (stream, endpoint, false),
+        |(mut inner, endpoint, done)| async move {
+            if done {
+                return None;
+            }
+            match inner.next().await {
+                Some(Ok(bytes)) => Some((Ok(bytes), (inner, endpoint, false))),
+                Some(Err(e)) => {
+                    let msg = e.to_string();
+                    if is_stall_error_message(&msg) {
+                        let frame = format_stream_error_sse(&endpoint, &msg);
+                        Some((Ok(frame), (inner, endpoint, true)))
+                    } else {
+                        Some((Err(e), (inner, endpoint, true)))
+                    }
+                }
+                None => None,
+            }
+        },
+    )
+    .boxed()
+}
+
+/// Like [`wrap_telemetry_stream`], but additionally translates mid-stream
+/// `StallError::Stall` items into a protocol-level SSE error frame at the
+/// outermost layer so `TelemetryStream` still records `StreamFailed`.
+pub fn wrap_telemetry_sse_stream<S, E>(
+    stream: S,
+    failure_ctx: StreamFailureContext,
+) -> impl Stream<Item = Result<Bytes, E>> + Send + 'static
+where
+    S: Stream<Item = Result<Bytes, E>> + Send + Unpin + 'static,
+    E: Send + std::fmt::Display + 'static,
+{
+    let endpoint = failure_ctx.ctx.endpoint.clone();
+    stall_error_to_sse(wrap_telemetry_stream(stream, failure_ctx), endpoint)
+}
+
 fn parse_lenient_u64(v: &serde_json::Value) -> Option<u64> {
     v.as_u64()
         .or_else(|| v.as_f64().map(|f| f as u64))
@@ -4847,5 +4946,59 @@ mod tests {
             *collected.last().unwrap(),
             Bytes::from_static(b"data: second\n\n")
         );
+    }
+
+    #[tokio::test]
+    async fn test_stall_error_to_sse_formats_protocol_frames() {
+        for (endpoint, expected_substrings) in [
+            (
+                "/v1/chat/completions",
+                vec!["\"code\":\"upstream_stall\"", "data: [DONE]\n\n"],
+            ),
+            (
+                "/v1/messages",
+                vec!["event: error\n", "\"type\":\"overloaded_error\""],
+            ),
+            (
+                "/v1/responses",
+                vec!["event: response.failed\n", "\"code\":\"upstream_stall\""],
+            ),
+        ] {
+            let s = futures_util::stream::iter(vec![
+                Ok::<Bytes, StallError>(Bytes::from_static(b"data: hello\n\n")),
+                Err(StallError::Stall {
+                    idle: std::time::Duration::from_secs(120),
+                }),
+            ]);
+            let out: Vec<Result<Bytes, StallError>> =
+                stall_error_to_sse(s, endpoint).collect().await;
+            assert_eq!(
+                out.len(),
+                2,
+                "expected data + SSE error frame for {endpoint}"
+            );
+            assert!(
+                out.iter().all(|r| r.is_ok()),
+                "stall error must not yield Err for {endpoint}"
+            );
+            let frame = String::from_utf8_lossy(out[1].as_ref().unwrap()).to_string();
+            for sub in expected_substrings {
+                assert!(
+                    frame.contains(sub),
+                    "expected {sub:?} in {frame:?} for {endpoint}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_stall_error_to_sse_passes_through_non_stall_errors() {
+        let s = futures_util::stream::iter(vec![Err::<Bytes, StallError>(
+            StallError::Transport("connection reset".to_string()),
+        )]);
+        let out: Vec<Result<Bytes, StallError>> =
+            stall_error_to_sse(s, "/v1/chat/completions").collect().await;
+        assert_eq!(out.len(), 1);
+        assert!(matches!(out[0], Err(StallError::Transport(_))));
     }
 }

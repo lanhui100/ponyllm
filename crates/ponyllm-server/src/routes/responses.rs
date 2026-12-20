@@ -6,7 +6,7 @@ use crate::streaming::{
     anthropic_sse_to_responses_stream, antigravity_sse_to_openai_stream,
     chat_sse_to_responses_stream, collect_antigravity_sse_to_json, extract_usage_tokens,
     gemini_sse_to_openai_stream, is_transient_empty_stop_error, passthrough_sse, stall_guard,
-    wrap_telemetry_stream, StreamFailureContext, DEFAULT_TAIL_STALL_IDLE,
+    wrap_telemetry_sse_stream, StreamFailureContext, DEFAULT_TAIL_STALL_IDLE,
 };
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
@@ -685,7 +685,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                                 stall_guard(upstream_resp.bytes_stream(), DEFAULT_TAIL_STALL_IDLE),
                                 &target.physical_model,
                             );
-                            let monitored = wrap_telemetry_stream(stream, failure_ctx);
+                            let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
                             axum::body::Body::from_stream(monitored)
                         }
                         ponyllm_core::pool::UpstreamProtocol::Anthropic => {
@@ -693,7 +693,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                                 stall_guard(upstream_resp.bytes_stream(), DEFAULT_TAIL_STALL_IDLE),
                                 &target.physical_model,
                             );
-                            let monitored = wrap_telemetry_stream(stream, failure_ctx);
+                            let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
                             axum::body::Body::from_stream(monitored)
                         }
                         ponyllm_core::pool::UpstreamProtocol::Responses => {
@@ -701,7 +701,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                                 upstream_resp.bytes_stream(),
                                 DEFAULT_TAIL_STALL_IDLE,
                             ));
-                            let monitored = wrap_telemetry_stream(stream, failure_ctx);
+                            let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
                             axum::body::Body::from_stream(monitored)
                         }
                         ponyllm_core::pool::UpstreamProtocol::Antigravity => {
@@ -711,7 +711,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                             );
                             let stream =
                                 chat_sse_to_responses_stream(chat_stream, &target.physical_model);
-                            let monitored = wrap_telemetry_stream(stream, failure_ctx);
+                            let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
                             axum::body::Body::from_stream(monitored)
                         }
                         ponyllm_core::pool::UpstreamProtocol::Gemini => {
@@ -721,7 +721,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                             );
                             let stream =
                                 chat_sse_to_responses_stream(chat_stream, &target.physical_model);
-                            let monitored = wrap_telemetry_stream(stream, failure_ctx);
+                            let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
                             axum::body::Body::from_stream(monitored)
                         }
                         ponyllm_core::pool::UpstreamProtocol::Systemone => {

@@ -6,7 +6,7 @@ use crate::streaming::{
     collect_antigravity_sse_to_json, empty_stop_retry_delay, extract_usage_tokens,
     gemini_sse_to_openai_stream, is_transient_empty_stop_error, passthrough_sse,
     responses_sse_to_chat_stream, stall_guard, verify_antigravity_stream_preamble_with_deadline,
-    wrap_telemetry_stream, AntigravityPreambleResult, StreamFailureContext,
+    wrap_telemetry_sse_stream, AntigravityPreambleResult, StreamFailureContext,
     DEFAULT_PREAMBLE_DEADLINE, DEFAULT_TAIL_STALL_IDLE,
 };
 use axum::extract::State;
@@ -1084,7 +1084,7 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                                     final_raw_stream,
                                     &target.physical_model,
                                 );
-                                let monitored = wrap_telemetry_stream(stream, failure_ctx);
+                                let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
                                 axum::body::Body::from_stream(monitored)
                             }
                             ponyllm_core::pool::UpstreamProtocol::Responses => {
@@ -1092,12 +1092,12 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                                     final_raw_stream,
                                     &target.physical_model,
                                 );
-                                let monitored = wrap_telemetry_stream(stream, failure_ctx);
+                                let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
                                 axum::body::Body::from_stream(monitored)
                             }
                             ponyllm_core::pool::UpstreamProtocol::Chat => {
                                 let stream = passthrough_sse(final_raw_stream);
-                                let monitored = wrap_telemetry_stream(stream, failure_ctx);
+                                let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
                                 axum::body::Body::from_stream(monitored)
                             }
                             ponyllm_core::pool::UpstreamProtocol::Antigravity => {
@@ -1105,7 +1105,7 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                                     final_raw_stream,
                                     &target.physical_model,
                                 );
-                                let monitored = wrap_telemetry_stream(stream, failure_ctx);
+                                let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
                                 axum::body::Body::from_stream(monitored)
                             }
                             ponyllm_core::pool::UpstreamProtocol::Gemini => {
@@ -1113,7 +1113,7 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                                     final_raw_stream,
                                     &target.physical_model,
                                 );
-                                let monitored = wrap_telemetry_stream(stream, failure_ctx);
+                                let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
                                 axum::body::Body::from_stream(monitored)
                             }
                             ponyllm_core::pool::UpstreamProtocol::Systemone => {
