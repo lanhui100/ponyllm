@@ -694,7 +694,7 @@ pub fn default_context_window() -> String {
     "1M".to_string()
 }
 pub fn default_max_output() -> String {
-    "32K".to_string()
+    "128K".to_string()
 }
 pub fn default_modalities() -> Vec<String> {
     vec!["text".to_string()]

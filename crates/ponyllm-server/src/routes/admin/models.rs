@@ -57,6 +57,7 @@ pub async fn handle_admin_models(State(state): State<Arc<AppState>>) -> impl Int
                 name: m.name.clone(),
                 tier: format!("{:?}", m.tier),
                 context_window: m.context_window.clone(),
+                max_output: m.max_output.clone(),
                 input_types: m.input_types.clone(),
                 output_types: m.output_types.clone(),
                 protocol: m.protocol.as_ref().map(|proto| match proto {
@@ -179,7 +180,7 @@ pub async fn handle_admin_create_model(
         .and_then(parse_effort_opt);
     let think_max = payload.thinking_max.as_deref().and_then(parse_effort_opt);
     let ctx_win = payload.context_window.unwrap_or_else(|| "128K".to_string());
-    let max_out = payload.max_output.unwrap_or_else(|| "16K".to_string());
+    let max_out = payload.max_output.unwrap_or_else(|| "128K".to_string());
 
     let input_types = payload
         .input_types
@@ -304,7 +305,7 @@ pub async fn handle_admin_create_model(
         tier,
         priority: payload.priority,
         context_window: ctx_win.clone(),
-        max_output: max_out,
+        max_output: max_out.clone(),
         input_types: input_types.clone(),
         output_types: output_types.clone(),
         billing_mode: None,
@@ -366,6 +367,7 @@ pub async fn handle_admin_create_model(
             name: model_name,
             tier: format!("{tier:?}"),
             context_window: ctx_win,
+            max_output: max_out,
             input_types,
             output_types,
             protocol: proto.map(|p| match p {
@@ -500,7 +502,7 @@ pub async fn handle_admin_update_model(
             priority: None,
             billing_mode: None,
             context_window: "128K".to_string(),
-            max_output: "16K".to_string(),
+            max_output: "128K".to_string(),
             input_types: vec!["text".to_string()],
             output_types: vec!["text".to_string()],
             input_price: None,
@@ -720,6 +722,7 @@ pub async fn handle_admin_update_model(
         name,
         tier: format!("{:?}", existing_config.tier),
         context_window: existing_config.context_window,
+        max_output: existing_config.max_output,
         input_types: existing_config.input_types,
         output_types: existing_config.output_types,
         protocol: existing_config.protocol.map(|p| match p {

@@ -117,6 +117,7 @@ async function batchCreateModels(
         provider,
         tier: 'Smart',
         context_window: '256k',
+        max_output: '128k',
         thinking_default: 'Off',
         thinking_max: 'High',
         input_types: ['text', 'image'],

@@ -30,6 +30,7 @@ describe('ProviderCard UI and Phase 2 Requirements', () => {
       name: 'gpt-4o',
       tier: 'Smart',
       context_window: '128k',
+      max_output: '128k',
       thinking_default: 'Off',
       thinking_max: 'High',
       provider: 'test-provider',

@@ -827,7 +827,7 @@ fn handle_key_event(app: &mut TuiApp, key: KeyCode, modifiers: KeyModifiers) {
                                 cached_price: "0".to_string(),
                                 output_price: "0".to_string(),
                                 context_window: "1M".to_string(),
-                                max_output: "32K".to_string(),
+                                max_output: "128K".to_string(),
                                 input_modalities: [true, false, false, false],
                                 output_modalities: [true, false, false, false],
                                 set_as_default: false,
@@ -1449,7 +1449,7 @@ fn handle_modal_key(app: &mut TuiApp, key: KeyCode, modifiers: KeyModifiers) {
                             name: m_name.clone(),
                             tier: tier_val,
                             context_window: if context_window.trim().is_empty() { "1M".to_string() } else { context_window.trim().to_string() },
-                            max_output: if max_output.trim().is_empty() { "32K".to_string() } else { max_output.trim().to_string() },
+                            max_output: if max_output.trim().is_empty() { "128K".to_string() } else { max_output.trim().to_string() },
                             input_types: if in_types.is_empty() { vec!["text".to_string()] } else { in_types },
                             output_types: if out_types.is_empty() { vec!["text".to_string()] } else { out_types },
                             billing_mode: mode_val,
@@ -1648,7 +1648,7 @@ fn handle_modal_key(app: &mut TuiApp, key: KeyCode, modifiers: KeyModifiers) {
                         name: model_name.clone(),
                         tier: tier_val,
                         context_window: if context_window.trim().is_empty() { "1M".to_string() } else { context_window.trim().to_string() },
-                        max_output: if max_output.trim().is_empty() { "32K".to_string() } else { max_output.trim().to_string() },
+                        max_output: if max_output.trim().is_empty() { "128K".to_string() } else { max_output.trim().to_string() },
                         input_types: if in_types.is_empty() { vec!["text".to_string()] } else { in_types },
                         output_types: if out_types.is_empty() { vec!["text".to_string()] } else { out_types },
                     billing_mode: mode_val,
@@ -3032,7 +3032,7 @@ fn render_modal(f: &mut Frame, area: Rect, app: &TuiApp) {
                 render_form_field("缓存单价 ($/1M,默认0)", cached_price, *active_field == 5),
                 render_form_field("输出单价 ($/1M,默认0)", output_price, *active_field == 6),
                 render_form_field("上下文 (默认1M)", context_window, *active_field == 7),
-                render_form_field("最大输出 (默认32K)", max_output, *active_field == 8),
+                render_form_field("最大输出 (默认128K)", max_output, *active_field == 8),
                 Line::from({
                     let mut spans = vec![
                         Span::styled(if *active_field == 9 { "› 输入: " } else { "  输入: " },
@@ -3113,7 +3113,7 @@ fn render_modal(f: &mut Frame, area: Rect, app: &TuiApp) {
                 render_form_field("缓存单价 ($/1M,默认0)", cached_price, *active_field == 4),
                 render_form_field("输出单价 ($/1M,默认0)", output_price, *active_field == 5),
                 render_form_field("上下文 (默认1M)", context_window, *active_field == 6),
-                render_form_field("最大输出 (默认32K)", max_output, *active_field == 7),
+                render_form_field("最大输出 (默认128K)", max_output, *active_field == 7),
                 Line::from({
                     let mut spans = vec![
                         Span::styled(if *active_field == 8 { "› 输入: " } else { "  输入: " },

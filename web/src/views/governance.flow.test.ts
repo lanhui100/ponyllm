@@ -56,6 +56,7 @@ describe('GovernanceView End-to-End User Flow (WEB-04)', () => {
       name: 'gpt-4o',
       tier: 'Smart',
       context_window: '128k',
+      max_output: '128k',
       thinking_default: 'Off',
       thinking_max: 'High',
     },

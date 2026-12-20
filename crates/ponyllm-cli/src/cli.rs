@@ -593,8 +593,8 @@ pub enum ModelCommands {
         #[arg(short = 'w', long, default_value = "1M")]
         context: String,
 
-        /// Maximum output token limit (e.g. 32K, 64K, 4K)
-        #[arg(short = 'o', long, default_value = "32K")]
+        /// Maximum output token limit (e.g. 128K, 64K, 4K)
+        #[arg(short = 'o', long, default_value = "128K")]
         max_output: String,
 
         /// Supported input modalities (comma-separated: text,image,video,audio)

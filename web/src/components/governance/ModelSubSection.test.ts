@@ -30,6 +30,7 @@ const mockModels: ModelView[] = [
     name: 'gpt-4o',
     tier: 'Smart',
     context_window: '128k',
+    max_output: '128k',
     thinking_default: 'Off',
     thinking_max: 'High',
     provider: 'openai',
@@ -143,6 +144,7 @@ describe('ModelSubSection model form', () => {
 
     expect(created).not.toBeNull();
     expect(created.name).toBe('gpt-4o-mini');
+    expect(created.max_output).toBe('128k');
     expect(created.display_name).toBe('GPT-4o Mini');
     expect(created.temperature).toBe(0.7);
     expect(created.top_p).toBe(0.9);
@@ -1011,6 +1013,37 @@ describe('ModelSubSection model update form (awaited emit contract)', () => {
       received[0].payload.protocol,
       '取消选择必须发送空字符串以表示「继承服务商默认协议」，不得发送 undefined/残留值',
     ).toBe('');
+
+    app.unmount();
+    document.body.removeChild(container);
+  });
+
+  it('B4: edits max_output and submits it in the update payload', async () => {
+    const received: Array<{ name: string; payload: any }> = [];
+    const models: ModelView[] = [{ ...mockModels[0], max_output: '64k' }];
+    const { container, app } = mountEditForm(
+      {
+        onUpdate: async (name: string, payload: any) => {
+          received.push({ name, payload });
+        },
+      },
+      models,
+    );
+    await flush();
+    await openEditForm(container);
+
+    const input = inEdit<HTMLInputElement>(container, '[data-testid="model-max-output-input"]');
+    expect(input.value, '编辑表单必须回显模型当前的 max_output').toBe('64k');
+
+    input.value = '256k';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+
+    await submitEditForm(container, true);
+
+    expect(received).toHaveLength(1);
+    expect(received[0].name).toBe(EDITED_MODEL);
+    expect(received[0].payload.max_output).toBe('256k');
 
     app.unmount();
     document.body.removeChild(container);
