@@ -1,6 +1,6 @@
 # Agent Note: Bidirectional Outbound Prompt Masking & Streaming Restoration
 
-- Status: implemented
+Status: implemented
 - Date: 2026-12-20
 - Scope: `crates/ponyllm-core/src/masking.rs`, `crates/ponyllm-config/src/config.rs`, `crates/ponyllm-server/src/{config,state}.rs`, `crates/ponyllm-cli/src/{main,wizard}.rs`, `crates/ponyllm-server/tests/masking_tests.rs`
 

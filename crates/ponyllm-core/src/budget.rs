@@ -114,7 +114,7 @@ impl BudgetPeriod {
                 let dt: DateTime<Utc> = Utc
                     .timestamp_opt(now_secs as i64, 0)
                     .single()
-                    .unwrap_or_else(|| Utc.timestamp_opt(0, 0).unwrap());
+                    .unwrap_or(DateTime::UNIX_EPOCH);
                 let year = dt.year();
                 let month = dt.month(); // 1..=12
                 let bucket = (year as u64).saturating_mul(12).saturating_add((month - 1) as u64);
