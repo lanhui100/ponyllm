@@ -610,7 +610,8 @@ fn build_pool_entry(
             ));
             attach_rotation_hook(state, provider_name, &mgr);
             return ApiKeyEntry::new_antigravity(&key.id, mgr, key.priority, key.weight)
-                .with_account_id(key.account_id.clone());
+                .with_account_id(key.account_id.clone())
+                .with_off_until(key.off_until);
         }
         tracing::warn!(
             provider = %provider_name,
@@ -620,6 +621,7 @@ fn build_pool_entry(
     }
     ApiKeyEntry::new(&key.id, &key.api_key, key.priority, key.weight)
         .with_account_id(key.account_id.clone())
+        .with_off_until(key.off_until)
 }
 
 // ---------- handlers ----------

@@ -174,6 +174,8 @@ pub fn run_interactive_init(output_path: &str) -> Result<(), Box<dyn std::error:
                 account_id: None,
                 priority,
                 weight,
+                spend_caps: Vec::new(),
+                off_until: None,
             });
 
             let add_another_key = Confirm::new("  是否为此提供商添加备用 Key (以启用故障无感倒换/池化)?")
@@ -228,6 +230,9 @@ pub fn run_interactive_init(output_path: &str) -> Result<(), Box<dyn std::error:
             egress_pool: Vec::new(),
             egress_strategy: ponyllm_config::default_egress_strategy(),
             retry_policy: Default::default(),
+            spend_caps: Vec::new(),
+            fallback_base_urls: Vec::new(),
+            off_until: None,
         });
 
         let add_another_provider = Confirm::new("是否继续配置其他大模型提供商?")
@@ -255,6 +260,15 @@ pub fn run_interactive_init(output_path: &str) -> Result<(), Box<dyn std::error:
             admin_write_enabled: false,
             telemetry_snapshot_path: None,
             auth_compat: ponyllm_config::AuthCompat::Dual,
+            gateway_id: None,
+            max_hops: None,
+            middlewares: Vec::new(),
+            masking: ponyllm_core::MaskingConfig::default(),
+            routing_groups: Vec::new(),
+            intent_routing: ponyllm_core::IntentRoutingConfig::default(),
+            responses_ws: ponyllm_core::ResponsesWsConfig::default(),
+            otlp: ponyllm_core::OtlpConfig::default(),
+            vision_bridge: ponyllm_core::VisionBridgeConfig::default(),
             gateway_keys: Vec::new(),
             antigravity_auto_refresh: true,
             antigravity_refresh_interval_secs: 86400,

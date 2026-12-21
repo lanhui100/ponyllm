@@ -118,6 +118,14 @@ pub struct GatewaySection {
     /// fail-fast at parse time (never silently fall back).
     #[serde(default = "default_auth_compat")]
     pub auth_compat: AuthCompat,
+    /// Optional explicit gateway node identifier used in outbound `Via` headers
+    /// for cascading gateway loop detection (`ponyllm/<gateway_id>`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_id: Option<String>,
+    /// Maximum allowed cascading gateway hops (`X-Pony-Hops`) before rejecting
+    /// with HTTP 508 Loop Detected (default: 8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_hops: Option<u32>,
     /// Scoped gateway keys (P1, task-21; contract `.agents/notes/auth-eval.md` §3.2).
     /// Empty = legacy single `api_key` (auto-mapped to `admin`, zero migration).
     /// Only password hashes are persisted, never plaintext.
@@ -187,6 +195,27 @@ pub struct GatewaySection {
     /// (legacy configs are byte-for-byte unaffected).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aggregate_models: Vec<AggregateModelSpec>,
+    /// Declarative data-plane middlewares (`[[gateway.middlewares]]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub middlewares: Vec<ponyllm_core::MiddlewareEntryConfig>,
+    /// Bidirectional outbound prompt masking & streaming restoration (`[gateway.masking]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::MaskingConfig::is_default")]
+    pub masking: ponyllm_core::MaskingConfig,
+    /// Declarative nested routing groups (`[[gateway.routing_groups]]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routing_groups: Vec<ponyllm_core::RoutingGroupSpec>,
+    /// System One intent-classification routing (`[gateway.intent_routing]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::IntentRoutingConfig::is_default")]
+    pub intent_routing: ponyllm_core::IntentRoutingConfig,
+    /// Responses API upstream WebSocket persistent pool (`[gateway.responses_ws]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::ResponsesWsConfig::is_default")]
+    pub responses_ws: ponyllm_core::ResponsesWsConfig,
+    /// Standard OpenTelemetry (OTLP/HTTP JSON) async batched trace exporter (`[gateway.otlp]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::OtlpConfig::is_default")]
+    pub otlp: ponyllm_core::OtlpConfig,
+    /// Vision side-model fallback bridge (`[gateway.vision_bridge]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::VisionBridgeConfig::is_default")]
+    pub vision_bridge: ponyllm_core::VisionBridgeConfig,
 }
 
 /// One aggregate (virtual) model: a client-visible name backed by an ordered
@@ -275,6 +304,14 @@ pub struct GatewayKeyEntry {
     /// `None` = operator/CLI issued.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_by: Option<String>,
+    /// Multi-window concurrency-aware budget rules (hourly/daily/weekly/monthly/total,
+    /// tokens and/or USD, optional model-subset glob patterns).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub budget_rules: Vec<ponyllm_core::BudgetRule>,
+    /// Force outbound prompt masking and response restoration for this gateway key
+    /// even when `[gateway.masking].enabled` is `false`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub force_masking: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -428,6 +465,8 @@ pub fn generate_scoped_gateway_key(
             quota: None,
             user_owned: false,
             created_by: None,
+            budget_rules: Vec::new(),
+            force_masking: false,
         },
     )
 }
@@ -593,6 +632,15 @@ impl Default for GatewaySection {
             admin_allow_wildcard_if_match: default_admin_allow_wildcard_if_match(),
             telemetry_snapshot_path: None,
             auth_compat: default_auth_compat(),
+            gateway_id: None,
+            max_hops: None,
+            middlewares: Vec::new(),
+            masking: ponyllm_core::MaskingConfig::default(),
+            routing_groups: Vec::new(),
+            intent_routing: ponyllm_core::IntentRoutingConfig::default(),
+            responses_ws: ponyllm_core::ResponsesWsConfig::default(),
+            otlp: ponyllm_core::OtlpConfig::default(),
+            vision_bridge: ponyllm_core::VisionBridgeConfig::default(),
             gateway_keys: Vec::new(),
             users: Vec::new(),
             antigravity_auto_refresh: default_antigravity_auto_refresh(),
@@ -773,7 +821,7 @@ impl ModelConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProviderSection {
     pub base_url: String,
     pub default_model: String,
@@ -831,6 +879,17 @@ pub struct ProviderSection {
     /// Only meaningful when `egress_pool` is non-empty.
     #[serde(default = "default_egress_strategy")]
     pub egress_strategy: String,
+    /// Optional upstream provider-level spend caps (hourly/daily/weekly/monthly/total).
+    /// When any cap is exhausted, routing skips this provider until the window rolls over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spend_caps: Vec<ponyllm_core::SpendCapConfig>,
+    /// Optional ordered backup base URLs for multi-base-URL transport failover.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback_base_urls: Vec<String>,
+    /// Optional UNIX-second pause timestamp (`off_until`). While `now < off_until`,
+    /// routing skips this provider; automatically wakes once `now >= off_until`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_until: Option<i64>,
 }
 
 impl ProviderSection {
@@ -972,6 +1031,14 @@ pub struct KeySection {
     pub priority: u32,
     #[serde(default = "default_weight")]
     pub weight: u32,
+    /// Optional upstream key-level spend caps (hourly/daily/weekly/monthly/total).
+    /// When any cap is exhausted, this key is excluded from selection until the window rolls over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spend_caps: Vec<ponyllm_core::SpendCapConfig>,
+    /// Optional UNIX-second pause timestamp (`off_until`). While `now < off_until`,
+    /// this key is treated as cooling down and auto-wakes once `now >= off_until`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_until: Option<i64>,
 }
 
 impl KeySection {
@@ -987,6 +1054,8 @@ impl KeySection {
             account_id: None,
             priority,
             weight,
+            spend_caps: Vec::new(),
+            off_until: None,
         }
     }
 
@@ -1279,6 +1348,9 @@ impl ConfigFile {
                 egress_pool: Vec::new(),
                 egress_strategy: default_egress_strategy(),
                 retry_policy: RetryPolicyConfig::default(),
+                spend_caps: Vec::new(),
+                fallback_base_urls: Vec::new(),
+                off_until: None,
             });
         entry.base_url = base_url.to_string();
         entry.default_model = default_model.to_string();
@@ -1412,6 +1484,8 @@ impl ConfigFile {
                 account_id: None,
                 priority,
                 weight,
+                spend_caps: Vec::new(),
+                off_until: None,
             });
         }
         Ok(())
@@ -1713,6 +1787,9 @@ mod tests {
             egress_pool: Vec::new(),
             egress_strategy: default_egress_strategy(),
                 retry_policy: RetryPolicyConfig::default(),
+            spend_caps: Vec::new(),
+            fallback_base_urls: Vec::new(),
+            off_until: None,
         };
         // No model override: full provider default.
         let resolved = prov.effective_rate_limits("m1").unwrap();
@@ -1769,6 +1846,9 @@ mod tests {
             egress_pool: Vec::new(),
             egress_strategy: default_egress_strategy(),
                 retry_policy: RetryPolicyConfig::default(),
+            spend_caps: Vec::new(),
+            fallback_base_urls: Vec::new(),
+            off_until: None,
         };
         assert_eq!(none_prov.effective_rate_limits("nope"), None);
     }

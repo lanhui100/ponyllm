@@ -24,6 +24,8 @@ fn full_token_entry() -> GatewayKeyEntry {
     entry.quota = Some(1_000_000);
     entry.user_owned = true;
     entry.created_by = Some("usr-007".to_string());
+    entry.budget_rules = Vec::new();
+    entry.force_masking = false;
     entry
 }
 

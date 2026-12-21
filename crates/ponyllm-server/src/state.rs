@@ -359,6 +359,28 @@ pub struct AppState {
     /// B002: per-token quota tracker (keyed by gateway key id), isomorphic to
     /// `user_tracker`; populated from `config.gateway_keys` at build/reload.
     pub token_tracker: Arc<ponyllm_core::TokenQuotaTracker>,
+    /// Concurrency-aware multi-window budget reservation & upstream spend-cap tracker.
+    pub budget_tracker: Arc<ponyllm_core::BudgetTracker>,
+    /// Per-base-URL transport health tracker for multi-base-URL provider failover.
+    pub base_url_health: Arc<ponyllm_core::BaseUrlHealthTracker>,
+    /// Per-host TTL registry for automatic HTTP/2 -> HTTP/1.1 downgrade on H2/TLS errors.
+    pub http1_fallback: Arc<ponyllm_core::Http1FallbackRegistry>,
+    /// Prebuilt HTTP/1.1-only direct client for transparent H2/TLS downgrade retries.
+    http1_direct_client: reqwest::Client,
+    /// Cached HTTP/1.1-only proxy/timeout clients keyed identically to `proxy_clients`.
+    http1_proxy_clients: RwLock<HashMap<String, reqwest::Client>>,
+    /// Stable node identifier for this gateway instance in `Via` loop-guard headers.
+    pub gateway_node_id: String,
+    /// Maximum allowed cascading gateway hops (`X-Pony-Hops`) before returning HTTP 508.
+    pub max_hops: u32,
+    /// Data-plane 5-stage middleware pipeline (hot-reloaded from `config.middlewares`).
+    pub middleware_pipeline: RwLock<Arc<ponyllm_core::MiddlewarePipeline>>,
+    /// Runtime counters for stateful routing group strategies (`RoundRobin` / `Weighted`).
+    pub routing_group_runtime: Arc<ponyllm_core::RoutingGroupRuntime>,
+    /// Persistent upstream WebSocket connection pool for `/v1/responses`.
+    pub responses_ws_pool: Arc<ponyllm_core::ResponsesWsPool>,
+    /// Async batched OTLP/HTTP JSON trace exporter with dual-watermark backpressure.
+    pub otlp_exporter: Arc<ponyllm_core::OtlpExporter>,
     /// B002: JWT signing secret (resolved from `PONYLLM_JWT_SECRET` env first,
     /// then `config.jwt_secret`; never persisted in TOML). `None` + enabled
     /// plane with login users fails closed at startup (see `AppState::new`).
@@ -501,6 +523,20 @@ pub fn provider_names_ordered(
     names
 }
 
+fn build_middleware_pipeline(config: &GatewayConfig) -> Arc<ponyllm_core::MiddlewarePipeline> {
+    let mut pipeline = ponyllm_core::MiddlewarePipeline::from_configs(&config.middlewares);
+    let force_mask_keys: HashSet<String> = config
+        .gateway_keys
+        .iter()
+        .filter(|k| k.force_masking && !k.revoked)
+        .map(|k| k.id.clone())
+        .collect();
+    if let Some(mask_mw) = ponyllm_core::build_masking_middleware(&config.masking, force_mask_keys) {
+        pipeline.push(mask_mw);
+    }
+    Arc::new(pipeline)
+}
+
 impl AppState {
     pub fn new(config: GatewayConfig) -> Self {
         let capacity = config.flight_recorder_capacity;
@@ -572,6 +608,9 @@ impl AppState {
         if let Some(alerts) = crate::alerts::build_projection(&config.alerts) {
             bus.add_projection(Arc::new(alerts));
         }
+        let otlp_exporter = ponyllm_core::OtlpExporter::new(config.otlp.clone());
+        otlp_exporter.spawn_worker();
+        bus.add_projection(otlp_exporter.clone());
         if let Some(dir) = config.event_log_dir.clone() {
             crate::segments::spawn_segment_drain(
                 &bus,
@@ -709,6 +748,26 @@ impl AppState {
                  but no JWT secret (set PONYLLM_JWT_SECRET env or config jwt_secret)"
             );
         }
+        let http1_direct_client =
+            ponyllm_core::executor::create_http1_only_upstream_http_client_with_timeout(
+                None,
+                config.use_system_proxy,
+                std::time::Duration::from_secs(config.upstream_timeout_secs),
+            );
+        let gateway_node_id = config
+            .gateway_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                let raw = uuid::Uuid::new_v4().simple().to_string();
+                format!("node-{}", &raw[..12])
+            });
+        let max_hops = config.max_hops.unwrap_or(ponyllm_core::DEFAULT_MAX_HOPS);
+        let middleware_pipeline = build_middleware_pipeline(&config);
+        let responses_ws_pool = Arc::new(ponyllm_core::ResponsesWsPool::new(config.responses_ws.clone()));
+
         Self {
             config: RwLock::new(config),
             pools,
@@ -777,6 +836,17 @@ impl AppState {
             model_breaker: Arc::new(parking_lot::RwLock::new(HashMap::new())),
             user_tracker,
             token_tracker,
+            budget_tracker: Arc::new(ponyllm_core::BudgetTracker::new()),
+            base_url_health: Arc::new(ponyllm_core::BaseUrlHealthTracker::new()),
+            http1_fallback: Arc::new(ponyllm_core::Http1FallbackRegistry::default()),
+            http1_direct_client,
+            http1_proxy_clients: RwLock::new(HashMap::new()),
+            gateway_node_id,
+            max_hops,
+            middleware_pipeline: RwLock::new(middleware_pipeline),
+            routing_group_runtime: Arc::new(ponyllm_core::RoutingGroupRuntime::new()),
+            responses_ws_pool,
+            otlp_exporter,
             jwt_secret,
             jwt_issuer: "ponyllm",
             user_plane_enabled,
@@ -846,6 +916,13 @@ impl AppState {
             .iter()
             .find(|a| a.name.eq_ignore_ascii_case(requested))
             .map(|a| std::time::Duration::from_secs(a.cooldown_secs.max(1)))
+            .or_else(|| {
+                config
+                    .routing_groups
+                    .iter()
+                    .find(|g| g.name.eq_ignore_ascii_case(requested))
+                    .map(|g| std::time::Duration::from_secs(g.cooldown_secs.max(1)))
+            })
     }
 
     /// Whether the request targets an explicitly configured routing ladder:
@@ -1026,6 +1103,149 @@ impl AppState {
     /// Return the HTTP client for the given provider (inherits provider default proxy).
     pub fn http_client_for_provider(&self, provider_name: &str) -> reqwest::Client {
         self.http_client_for_target(provider_name, "")
+    }
+
+    /// Dynamic gateway node identifier for `Via` loop protection (honors hot-reload).
+    pub fn effective_gateway_node_id(&self) -> String {
+        let cfg = self.config.read();
+        cfg.gateway_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| self.gateway_node_id.clone())
+    }
+
+    /// Snapshot the active data-plane middleware pipeline.
+    pub fn middleware_pipeline(&self) -> Arc<ponyllm_core::MiddlewarePipeline> {
+        self.middleware_pipeline.read().clone()
+    }
+
+    /// Replace the active data-plane middleware pipeline (used by hot-reload and tests).
+    pub fn set_middleware_pipeline(&self, pipeline: Arc<ponyllm_core::MiddlewarePipeline>) {
+        *self.middleware_pipeline.write() = pipeline;
+    }
+
+    /// Dynamic max cascading gateway hops (honors hot-reload).
+    pub fn effective_max_hops(&self) -> u32 {
+        self.config
+            .read()
+            .max_hops
+            .unwrap_or(self.max_hops)
+    }
+
+    /// Return a cached HTTP/1.1-only upstream client for `(provider_name, model_name)`
+    /// matching the same proxy and timeout settings as `http_client_for_target`.
+    pub fn http1_client_for_target(&self, provider_name: &str, model_name: &str) -> reqwest::Client {
+        let cfg = self.config.read();
+        let timeout_secs = cfg
+            .providers
+            .get(provider_name)
+            .and_then(|p| p.effective_timeout_secs_for_model(model_name))
+            .unwrap_or(cfg.upstream_timeout_secs);
+        let timeout = std::time::Duration::from_secs(timeout_secs);
+        let gw_timeout = std::time::Duration::from_secs(cfg.upstream_timeout_secs);
+        let use_sys = cfg.use_system_proxy;
+        let has_egress_pool = cfg
+            .providers
+            .get(provider_name)
+            .map(|p| !p.egress_pool.is_empty())
+            .unwrap_or(false);
+        let proxy_url: Option<String> = if has_egress_pool {
+            None
+        } else {
+            cfg.effective_proxy_url_for(provider_name, model_name)
+        };
+        drop(cfg);
+
+        let proxy_opt = proxy_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+
+        if timeout == gw_timeout && proxy_opt.is_none() {
+            return self.http1_direct_client.clone();
+        }
+        let cache_key = proxy_client_key(proxy_opt.unwrap_or(""), timeout);
+        if let Some(c) = self.http1_proxy_clients.read().get(&cache_key) {
+            return c.clone();
+        }
+        let mut write = self.http1_proxy_clients.write();
+        if let Some(c) = write.get(&cache_key) {
+            return c.clone();
+        }
+        let client = ponyllm_core::executor::create_http1_only_upstream_http_client_with_timeout(
+            proxy_opt,
+            use_sys,
+            timeout,
+        );
+        write.insert(cache_key, client.clone());
+        client
+    }
+
+    /// Attach Item 2 transport-resilience capabilities to an `UpstreamExecutor`:
+    /// 1. Multi-base-URL failover (`fallback_base_urls` + `base_url_health`) with
+    ///    full SSRF/egress-guard validation on every backup base URL,
+    /// 2. Automatic HTTP/2 -> HTTP/1.1 downgrade (`http1_client` + `http1_fallback`),
+    /// 3. Outbound `Via` / `X-Pony-Hops` loop-guard headers stamped by `loop_guard_middleware`.
+    pub async fn apply_transport_resilience(
+        &self,
+        mut executor: ponyllm_core::UpstreamExecutor,
+        provider_name: &str,
+        model_name: &str,
+        inbound_headers: Option<&axum::http::HeaderMap>,
+    ) -> ponyllm_core::UpstreamExecutor {
+        let (primary_base, fallbacks) = {
+            let cfg = self.config.read();
+            cfg.providers
+                .get(provider_name)
+                .map(|p| (p.base_url.clone(), p.fallback_base_urls.clone()))
+                .unwrap_or_default()
+        };
+        if !fallbacks.is_empty() && !primary_base.is_empty() {
+            let mut safe_fallbacks = Vec::with_capacity(fallbacks.len());
+            for fb in fallbacks {
+                match self
+                    .data_plane_egress_guard_for_target(provider_name, model_name, &fb)
+                    .await
+                {
+                    Ok(()) => safe_fallbacks.push(fb),
+                    Err(reason) => {
+                        tracing::warn!(
+                            provider = %provider_name,
+                            fallback_base_url = %fb,
+                            reason = %reason,
+                            "Skipping fallback_base_url blocked by data-plane egress guard"
+                        );
+                    }
+                }
+            }
+            if !safe_fallbacks.is_empty() {
+                executor = executor.with_fallback_base_urls(
+                    primary_base,
+                    safe_fallbacks,
+                    self.base_url_health.clone(),
+                );
+            }
+        }
+        executor = executor.with_http1_fallback(
+            self.http1_client_for_target(provider_name, model_name),
+            self.http1_fallback.clone(),
+        );
+        if let Some(hdrs) = inbound_headers {
+            let via = hdrs
+                .get("x-pony-outbound-via")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
+            let hops = hdrs
+                .get("x-pony-outbound-hops")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.parse::<u32>().ok());
+            if let (Some(v), Some(h)) = (via, hops) {
+                executor = executor.with_loop_guard_headers(v, h);
+            }
+        }
+        executor
     }
 
     /// Build per-provider egress pools from a runtime config (contract
@@ -1437,6 +1657,20 @@ impl AppState {
             pools_guard.clone()
         };
 
+        if let Err(err) = ponyllm_core::validate_routing_groups(&new_config.routing_groups) {
+            tracing::warn!(error = %err, "Invalid routing_groups configuration detected during reload");
+        }
+        let active_rg: HashSet<String> = new_config
+            .routing_groups
+            .iter()
+            .map(|g| g.name.trim().to_ascii_lowercase())
+            .collect();
+        self.routing_group_runtime.prune_except(&active_rg);
+        self.responses_ws_pool.update_config(new_config.responses_ws.clone());
+        self.otlp_exporter.update_config(new_config.otlp.clone());
+        self.otlp_exporter.spawn_worker();
+        let rebuilt_mw = build_middleware_pipeline(&new_config);
+        *self.middleware_pipeline.write() = rebuilt_mw;
         let mut config_guard = self.config.write();
         let mut pools_guard = self.pools.write();
 
@@ -2348,11 +2582,35 @@ impl AppState {
 
         let cached_provider = prompt.and_then(|p| self.hot_cache.probe_cached_provider(p));
 
-        // Aggregate (virtual) models: exact-name match, declared chain order.
-        // Checked before auto/pinned so the feature owns one branch only; a
-        // physical model name still wins (see `resolve_aggregate_targets`).
-        if !parsed.is_auto {
-            if let Some(resolved) = self.resolve_aggregate_targets(
+        // 0. System One intent-classification routing (when enabled & trigger model matches).
+        if let Some(intent_targets) = self.try_resolve_intent_targets(
+            parsed,
+            prompt,
+            strategy,
+            &config,
+            cached_provider.as_deref(),
+            proto_override,
+            inbound,
+            required_modalities,
+        ) {
+            return Ok(intent_targets);
+        }
+
+        // 1. Nested Routing Groups (`[[gateway.routing_groups]]`, with AutoStandIn)
+        // and Aggregate (virtual) models. Physical model names still win.
+        let mut resolved = if !parsed.is_auto {
+            if let Some(res) = self.resolve_routing_group_targets(
+                &parsed.clean_model_name,
+                parsed,
+                strategy,
+                &config,
+                cached_provider.as_deref(),
+                proto_override,
+                inbound,
+                required_modalities,
+            ) {
+                res?
+            } else if let Some(res) = self.resolve_aggregate_targets(
                 parsed,
                 strategy,
                 &config,
@@ -2360,11 +2618,18 @@ impl AppState {
                 inbound,
                 required_modalities,
             ) {
-                return resolved;
+                res?
+            } else {
+                self.resolve_pinned_targets(
+                    parsed,
+                    strategy,
+                    &config,
+                    cached_provider.as_deref(),
+                    proto_override,
+                    inbound,
+                )?
             }
-        }
-
-        if parsed.is_auto {
+        } else {
             self.resolve_auto_targets(
                 parsed,
                 strategy,
@@ -2373,17 +2638,97 @@ impl AppState {
                 proto_override,
                 inbound,
                 required_modalities,
-            )
-        } else {
-            self.resolve_pinned_targets(
-                parsed,
-                strategy,
-                &config,
-                cached_provider.as_deref(),
-                proto_override,
-                inbound,
-            )
+            )?
+        };
+
+        // Exclude providers whose upstream spend caps are exhausted (and
+        // providers where every configured upstream key is spend-capped).
+        let now = ponyllm_core::now_unix_secs();
+        let now_i64 = ponyllm_core::now_unix_secs_i64();
+        resolved.retain(|t| {
+            let paused = config
+                .providers
+                .get(&t.provider_name)
+                .is_some_and(|p| ponyllm_core::is_off_until_active(p.off_until, now_i64));
+            !paused && !self.is_provider_effectively_spend_capped(&t.provider_name, &config, now)
+        });
+
+        Ok(resolved)
+    }
+
+    /// Returns true if a provider has hit a provider-level spend cap, OR if it
+    /// has configured keys and EVERY key is currently spend-capped.
+    pub fn is_provider_effectively_spend_capped(
+        &self,
+        provider_name: &str,
+        config: &GatewayConfig,
+        now_secs: u64,
+    ) -> bool {
+        let Some(p) = config.providers.get(provider_name) else {
+            return false;
+        };
+        if !p.spend_caps.is_empty() {
+            let entity = crate::routes::gate::spend_cap_provider_entity(provider_name);
+            if self
+                .budget_tracker
+                .is_spend_capped(&entity, &p.spend_caps, now_secs)
+            {
+                return true;
+            }
         }
+        if !p.configured_key_ids.is_empty() && !p.key_spend_caps.is_empty() {
+            let all_keys_capped = p.configured_key_ids.iter().all(|kid| {
+                let Some(caps) = p.key_spend_caps.get(kid) else {
+                    return false;
+                };
+                let entity = crate::routes::gate::spend_cap_key_entity(provider_name, kid);
+                self.budget_tracker.is_spend_capped(&entity, caps, now_secs)
+            });
+            if all_keys_capped {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Return upstream key IDs for `provider_name` whose key-level spend caps
+    /// are currently exhausted, so `UpstreamExecutor::with_excluded_keys` skips them.
+    pub fn spend_capped_key_ids(&self, provider_name: &str) -> Vec<String> {
+        let cfg = self.config.read();
+        let Some(p) = cfg.providers.get(provider_name) else {
+            return Vec::new();
+        };
+        let now = ponyllm_core::now_unix_secs();
+        p.key_spend_caps
+            .iter()
+            .filter(|(kid, caps)| {
+                !caps.is_empty() && {
+                    let entity = crate::routes::gate::spend_cap_key_entity(provider_name, kid);
+                    self.budget_tracker.is_spend_capped(&entity, caps, now)
+                }
+            })
+            .map(|(kid, _)| kid.clone())
+            .collect()
+    }
+
+    /// Filter candidate targets by excluding any target whose model matches an
+    /// exhausted model-subset pattern for the caller's key.
+    pub fn filter_targets_for_spent_models(
+        &self,
+        targets: Vec<RoutedTarget>,
+        spent_patterns: &[String],
+    ) -> Vec<RoutedTarget> {
+        if spent_patterns.is_empty() {
+            return targets;
+        }
+        targets
+            .into_iter()
+            .filter(|t| {
+                !spent_patterns.iter().any(|pat| {
+                    ponyllm_core::user::model_matches_allowlist(pat, &t.physical_model)
+                })
+            })
+            .collect()
     }
 
     /// Resolve single best target
@@ -2507,6 +2852,288 @@ impl AppState {
     /// The chain is itself the authorization: whatever the operator selected
     /// is tried, free or paid; cost stays visible through `billing_mode` on
     /// every target and the `aggregate_fallback` event rather than a gate.
+    #[allow(clippy::too_many_arguments)]
+    fn try_resolve_intent_targets(
+        &self,
+        parsed: &ParsedRequestModel,
+        prompt: Option<&str>,
+        strategy: GatewayRoutingStrategy,
+        config: &GatewayConfig,
+        cached_provider: Option<&str>,
+        proto_override: Option<UpstreamProtocol>,
+        inbound: Option<UpstreamProtocol>,
+        required_modalities: &[&str],
+    ) -> Option<Vec<RoutedTarget>> {
+        let trigger_hit = config
+            .intent_routing
+            .matches_trigger_model(&parsed.clean_model_name)
+            || (parsed.is_auto && config.intent_routing.matches_trigger_model("auto"));
+        if !trigger_hit {
+            return None;
+        }
+        let prompt_str = prompt.unwrap_or("");
+        let cls = ponyllm_core::classify_prompt_heuristic(prompt_str, &config.intent_routing)?;
+        tracing::info!(
+            intent = %cls.intent,
+            target = %cls.target,
+            confidence = cls.confidence,
+            "System One intent classifier routed request"
+        );
+        let target_name = cls
+            .target
+            .strip_prefix(ponyllm_core::GROUP_TARGET_PREFIX)
+            .unwrap_or(&cls.target)
+            .trim();
+        let mut synthetic_parsed = ParsedRequestModel::parse(target_name);
+        synthetic_parsed.is_1m_context = synthetic_parsed.is_1m_context || parsed.is_1m_context;
+        let mut resolved = match self.resolve_routing_group_targets(
+            target_name,
+            &synthetic_parsed,
+            strategy,
+            config,
+            cached_provider,
+            proto_override,
+            inbound,
+            required_modalities,
+        ) {
+            Some(Ok(t)) => t,
+            Some(Err(_)) => return None,
+            None => match self.resolve_aggregate_targets(
+                &synthetic_parsed,
+                strategy,
+                config,
+                proto_override,
+                inbound,
+                required_modalities,
+            ) {
+                Some(Ok(t)) => t,
+                Some(Err(_)) => return None,
+                None => self
+                    .resolve_pinned_targets(
+                        &synthetic_parsed,
+                        strategy,
+                        config,
+                        cached_provider,
+                        proto_override,
+                        inbound,
+                    )
+                    .ok()?,
+            },
+        };
+
+        let now = ponyllm_core::now_unix_secs();
+        let now_i64 = ponyllm_core::now_unix_secs_i64();
+        resolved.retain(|t| {
+            let paused = config
+                .providers
+                .get(&t.provider_name)
+                .is_some_and(|p| ponyllm_core::is_off_until_active(p.off_until, now_i64));
+            let ctx_ok = !synthetic_parsed.is_1m_context
+                || is_context_capacity_compatible("1M", &t.context_window);
+            let mod_ok =
+                required_modalities.is_empty() || t.supports_modalities(required_modalities);
+            !paused
+                && !self.is_model_cooling_down(&t.provider_name, &t.physical_model)
+                && !self.is_provider_effectively_spend_capped(&t.provider_name, config, now)
+                && ctx_ok
+                && mod_ok
+        });
+        if resolved.is_empty() {
+            None
+        } else {
+            Some(resolved)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_routing_group_targets(
+        &self,
+        group_name: &str,
+        parsed: &ParsedRequestModel,
+        strategy: GatewayRoutingStrategy,
+        config: &GatewayConfig,
+        cached_provider: Option<&str>,
+        proto_override: Option<UpstreamProtocol>,
+        inbound: Option<UpstreamProtocol>,
+        required_modalities: &[&str],
+    ) -> Option<Result<Vec<RoutedTarget>>> {
+        if config.routing_groups.is_empty() {
+            return None;
+        }
+        let requested = group_name.trim();
+        // Physical model names always win over virtual group names.
+        let shadows_physical = config.providers.values().any(|p_cfg| {
+            p_cfg.default_model == requested || p_cfg.models.iter().any(|m| m == requested)
+        });
+        if shadows_physical {
+            return None;
+        }
+        let expanded = ponyllm_core::expand_routing_group(
+            requested,
+            &config.routing_groups,
+            &self.routing_group_runtime,
+        )?;
+
+        let ordered_pnames = provider_names_ordered(&config.providers);
+        let now = ponyllm_core::now_unix_secs();
+        let now_i64 = ponyllm_core::now_unix_secs_i64();
+        let mut targets: Vec<RoutedTarget> = Vec::new();
+        let mut seen_pairs: HashSet<(String, String)> = HashSet::new();
+
+        for entry in &expanded.targets {
+            let mut matched: Vec<(String, String)> = Vec::new();
+            match entry.split_once('/') {
+                Some((p_name, model_name)) => {
+                    let (p_name, model_name) = (p_name.trim(), model_name.trim());
+                    let known = config.providers.get(p_name).is_some_and(|p_cfg| {
+                        p_cfg.default_model == model_name
+                            || p_cfg.models.iter().any(|m| m == model_name)
+                    });
+                    if known {
+                        matched.push((p_name.to_string(), model_name.to_string()));
+                    }
+                }
+                None => {
+                    for p_name in &ordered_pnames {
+                        let p_cfg = &config.providers[p_name];
+                        if p_cfg.default_model == *entry || p_cfg.models.iter().any(|m| m == entry) {
+                            matched.push((p_name.clone(), entry.clone()));
+                        }
+                    }
+                }
+            }
+
+            for (p_name, model_name) in matched {
+                if !seen_pairs.insert((p_name.clone(), model_name.clone())) {
+                    continue;
+                }
+                if self.is_model_cooling_down(&p_name, &model_name) {
+                    continue;
+                }
+                let p_cfg = &config.providers[&p_name];
+                if ponyllm_core::is_off_until_active(p_cfg.off_until, now_i64)
+                    || self.is_provider_effectively_spend_capped(&p_name, config, now)
+                {
+                    continue;
+                }
+                let m_spec = p_cfg.get_model_spec(&model_name);
+                if parsed.is_1m_context
+                    && !is_context_capacity_compatible("1M", &m_spec.context_window)
+                {
+                    continue;
+                }
+                let billing_mode = p_cfg.get_model_billing_mode(&model_name);
+                let pricing = p_cfg.get_model_pricing(&model_name);
+                let (protocol, endpoint_base) =
+                    resolve_effective_protocol(&p_name, p_cfg, &model_name, proto_override, inbound);
+                let target = RoutedTarget {
+                    provider_name: p_name.clone(),
+                    base_url: m_spec
+                        .base_url
+                        .clone()
+                        .unwrap_or_else(|| p_cfg.base_url.clone()),
+                    physical_model: model_name.clone(),
+                    tier: m_spec.tier,
+                    priority: m_spec.priority,
+                    strategy,
+                    upstream_protocol: protocol,
+                    endpoint_base,
+                    context_window: m_spec.context_window.clone(),
+                    billing_mode,
+                    pricing,
+                    thinking_spec: m_spec.thinking_spec(),
+                    temperature: m_spec.temperature,
+                    top_p: m_spec.top_p,
+                    input_types: m_spec.input_types.clone(),
+                    max_output: m_spec.max_output.clone(),
+                    output_types: m_spec.output_types.clone(),
+                };
+                if !required_modalities.is_empty()
+                    && !target.supports_modalities(required_modalities)
+                {
+                    continue;
+                }
+                targets.push(target);
+            }
+        }
+
+        // AutoStandIn: append healthy stand-in candidates (custom `stand_in_models` or
+        // gateway `auto` candidates) so traffic seamlessly degrades when explicit targets
+        // are unavailable, paused, spend-capped, or fail at dispatch time.
+        if expanded.auto_stand_in {
+            if !expanded.stand_in_models.is_empty() {
+                for stand_in in &expanded.stand_in_models {
+                    let sp = ParsedRequestModel::parse(stand_in);
+                    if let Ok(cands) = self.resolve_pinned_targets(
+                        &sp,
+                        strategy,
+                        config,
+                        cached_provider,
+                        proto_override,
+                        inbound,
+                    ) {
+                        for t in cands {
+                            let paused = config.providers.get(&t.provider_name).is_some_and(|p| {
+                                ponyllm_core::is_off_until_active(p.off_until, now_i64)
+                            });
+                            let ctx_ok = !parsed.is_1m_context
+                                || is_context_capacity_compatible("1M", &t.context_window);
+                            let mod_ok = required_modalities.is_empty()
+                                || t.supports_modalities(required_modalities);
+                            if !paused
+                                && !self.is_model_cooling_down(&t.provider_name, &t.physical_model)
+                                && !self.is_provider_effectively_spend_capped(
+                                    &t.provider_name,
+                                    config,
+                                    now,
+                                )
+                                && ctx_ok
+                                && mod_ok
+                                && seen_pairs
+                                    .insert((t.provider_name.clone(), t.physical_model.clone()))
+                            {
+                                targets.push(t);
+                            }
+                        }
+                    }
+                }
+            } else if let Ok(auto_cands) = self.resolve_auto_targets(
+                parsed,
+                strategy,
+                config,
+                cached_provider,
+                proto_override,
+                inbound,
+                required_modalities,
+            ) {
+                for t in auto_cands {
+                    let paused = config.providers.get(&t.provider_name).is_some_and(|p| {
+                        ponyllm_core::is_off_until_active(p.off_until, now_i64)
+                    });
+                    if !paused
+                        && !self.is_provider_effectively_spend_capped(
+                            &t.provider_name,
+                            config,
+                            now,
+                        )
+                        && seen_pairs.insert((t.provider_name.clone(), t.physical_model.clone()))
+                    {
+                        targets.push(t);
+                    }
+                }
+            }
+        }
+
+        if targets.is_empty() {
+            return Some(Err(CoreError::Internal(format!(
+                "Routing group '{}' has no usable targets",
+                requested
+            ))));
+        }
+
+        Some(Ok(targets))
+    }
+
     fn resolve_aggregate_targets(
         &self,
         parsed: &ParsedRequestModel,
@@ -3569,6 +4196,23 @@ impl AppState {
                 protocol: "auto".to_string(),
                 context_window,
                 max_output,
+            });
+            seen.insert(name.to_string());
+        }
+
+        // 5. Routing Groups (virtual models, listed after physical & aggregate models).
+        for rg in &config.routing_groups {
+            let name = rg.name.trim();
+            if name.is_empty() || seen.contains(name) {
+                continue;
+            }
+            result.push(ListedModel {
+                id: name.to_string(),
+                provider: "ponyllm".to_string(),
+                display_name: Some(format!("RoutingGroup({:?})", rg.strategy)),
+                protocol: "auto".to_string(),
+                context_window: auto_cap.0,
+                max_output: auto_cap.1,
             });
             seen.insert(name.to_string());
         }

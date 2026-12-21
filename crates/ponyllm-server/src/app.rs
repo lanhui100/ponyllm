@@ -93,6 +93,94 @@ fn allowed_headers() -> Vec<axum::http::HeaderName> {
 pub const WEB_DIST_MISSING_WARN: &str =
     "[web] web/dist 缺失，Web 控制台未托管（网关转发不受影响）；用 `--no-web` 可显式关闭";
 
+
+/// Cascading gateway loop protection middleware (`Via` self-loop + `X-Pony-Hops` max-hop limit).
+/// Runs on `/v1/*` data-plane routes after authentication passes so unauthenticated
+/// callers cannot probe gateway node IDs or hop limits.
+async fn loop_guard_middleware(
+    State(state): State<Arc<AppState>>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    // Strip caller-supplied internal propagation headers to prevent spoofing.
+    req.headers_mut().remove("x-pony-outbound-via");
+    req.headers_mut().remove("x-pony-outbound-hops");
+
+    let path = req.uri().path().to_string();
+    if !path.starts_with("/v1/") {
+        return next.run(req).await;
+    }
+
+    // Join multiple `Via` headers per RFC 9110 §5.3.
+    let via_parts: Vec<&str> = req
+        .headers()
+        .get_all(axum::http::header::VIA)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    let incoming_via = if via_parts.is_empty() {
+        None
+    } else {
+        Some(via_parts.join(", "))
+    };
+    let incoming_hops = req
+        .headers()
+        .get("x-pony-hops")
+        .and_then(|v| v.to_str().ok());
+
+    let node_id = state.effective_gateway_node_id();
+    let max_hops = state.effective_max_hops();
+    match ponyllm_core::check_and_advance_loop_headers(
+        incoming_via.as_deref(),
+        incoming_hops,
+        &node_id,
+        max_hops,
+    ) {
+        Ok(fwd) => {
+            if let Ok(via_val) = axum::http::HeaderValue::from_str(&fwd.via) {
+                req.headers_mut().insert("x-pony-outbound-via", via_val);
+            }
+            if let Ok(hops_val) = axum::http::HeaderValue::from_str(&fwd.hops.to_string()) {
+                req.headers_mut().insert("x-pony-outbound-hops", hops_val);
+            }
+            next.run(req).await
+        }
+        Err(loop_err) => {
+            tracing::warn!(
+                path = %path,
+                node_id = %loop_err.node_id,
+                hops = loop_err.hops,
+                reason = %loop_err.reason,
+                "Cascading gateway loop detected; returning HTTP 508"
+            );
+            let body = if path == "/v1/messages" || path.starts_with("/v1/messages/") {
+                serde_json::json!({
+                    "type": "error",
+                    "error": {
+                        "type": "loop_detected",
+                        "message": "gateway loop detected"
+                    }
+                })
+            } else {
+                serde_json::json!({
+                    "error": {
+                        "message": "gateway loop detected",
+                        "type": "loop_detected",
+                        "code": "gateway_loop_detected"
+                    }
+                })
+            };
+            (
+                axum::http::StatusCode::LOOP_DETECTED,
+                axum::Json(body),
+            )
+                .into_response()
+        }
+    }
+}
+
 async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, next: Next) -> Response {
     use crate::auth::{authenticate, classify_resource, scope_allows, AuthVerdict, Resource};
     use ponyllm_config::AuthCompat;
@@ -821,6 +909,7 @@ pub fn create_app(state: Arc<AppState>) -> Router {
         // the middleware owns `/api/user/**` (JWT-only / disabled-404), so the
         // router itself needs no extra protection.
         .merge(crate::routes::user::user_routes())
+        .layer(from_fn_with_state(state.clone(), loop_guard_middleware))
         .layer(from_fn_with_state(state.clone(), auth_middleware));
 
     // Phase-3 (VULN-05): session API mounted AFTER the auth layer — the

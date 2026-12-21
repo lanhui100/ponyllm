@@ -44,6 +44,7 @@ fn image_provider(base_url: String) -> ProviderConfig {
         timeout_secs: None,
         ttfb_timeout_secs: None,
         rate_limits: None,
+        ..Default::default()
     }
 }
 

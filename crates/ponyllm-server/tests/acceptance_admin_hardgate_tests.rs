@@ -189,6 +189,10 @@ impl HardgateHarness {
             timeout_secs: None,
             ttfb_timeout_secs: None,
             retry_policy: Default::default(),
+            spend_caps: Vec::new(),
+            fallback_base_urls: Vec::new(),
+            off_until: None,
+            ..Default::default()
         };
 
         let mut providers = std::collections::HashMap::new();
@@ -265,6 +269,7 @@ impl HardgateHarness {
                 proxy: None,
                 timeout_secs: None,
                 ttfb_timeout_secs: None,
+                ..Default::default()
             },
         );
 

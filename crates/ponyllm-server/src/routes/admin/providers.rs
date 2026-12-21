@@ -326,6 +326,9 @@ pub async fn handle_admin_create_provider(
         egress_pool: egress_pool.clone(),
         egress_strategy: egress_strategy.clone(),
         retry_policy: Default::default(),
+        spend_caps: Vec::new(),
+        fallback_base_urls: Vec::new(),
+        off_until: None,
     };
     file.providers.insert(name.clone(), p_sec);
 
@@ -353,6 +356,11 @@ pub async fn handle_admin_create_provider(
         ttfb_timeout_secs: payload.ttfb_timeout_secs,
         egress_pool: egress_pool.clone(),
         egress_strategy: egress_strategy.clone(),
+        spend_caps: Vec::new(),
+        key_spend_caps: std::collections::HashMap::new(),
+        configured_key_ids: Vec::new(),
+        fallback_base_urls: Vec::new(),
+        off_until: None,
     };
     { let mut cfg = state.config.write(); cfg.providers.insert(name.clone(), p_cfg); cfg.provider_retry_policies.remove(&name); }
 

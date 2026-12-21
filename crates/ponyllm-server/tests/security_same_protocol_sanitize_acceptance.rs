@@ -98,6 +98,7 @@ async fn spawn_gateway(upstream_base: String) -> std::net::SocketAddr {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 

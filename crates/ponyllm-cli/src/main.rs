@@ -73,6 +73,15 @@ fn build_gateway_config_and_pools(
     gw_config.admin_write_enabled = config_file.gateway.admin_write_enabled;
     gw_config.telemetry_snapshot_path = config_file.gateway.telemetry_snapshot_path.clone();
     gw_config.auth_compat = config_file.gateway.auth_compat;
+    gw_config.gateway_id = config_file.gateway.gateway_id.clone();
+    gw_config.max_hops = config_file.gateway.max_hops;
+    gw_config.middlewares = config_file.gateway.middlewares.clone();
+    gw_config.masking = config_file.gateway.masking.clone();
+    gw_config.routing_groups = config_file.gateway.routing_groups.clone();
+    gw_config.intent_routing = config_file.gateway.intent_routing.clone();
+    gw_config.responses_ws = config_file.gateway.responses_ws.clone();
+    gw_config.otlp = config_file.gateway.otlp.clone();
+    gw_config.vision_bridge = config_file.gateway.vision_bridge.clone();
     gw_config.gateway_keys = config_file.gateway.gateway_keys.clone();
     gw_config.users = config_file.gateway.users.clone();
     gw_config.antigravity_auto_refresh = config_file.gateway.antigravity_auto_refresh;
@@ -177,6 +186,16 @@ fn build_gateway_config_and_pools(
                 rate_limits: p_sec.rate_limits,
                 egress_pool: p_sec.egress_pool.clone(),
                 egress_strategy: p_sec.egress_strategy.clone(),
+                spend_caps: p_sec.spend_caps.clone(),
+                key_spend_caps: p_sec
+                    .keys
+                    .iter()
+                    .filter(|k| !k.spend_caps.is_empty())
+                    .map(|k| (k.id.clone(), k.spend_caps.clone()))
+                    .collect(),
+                configured_key_ids: p_sec.keys.iter().map(|k| k.id.clone()).collect(),
+                fallback_base_urls: p_sec.fallback_base_urls.clone(),
+                off_until: p_sec.off_until,
             },
         );
         if !p_sec.retry_policy.is_empty() {
@@ -202,13 +221,17 @@ fn build_gateway_config_and_pools(
                         cred,
                         http_client,
                     ));
-                    pool.add_key(ApiKeyEntry::new_antigravity(
-                        &k.id, mgr, k.priority, k.weight,
-                    ));
+                    pool.add_key(
+                        ApiKeyEntry::new_antigravity(&k.id, mgr, k.priority, k.weight)
+                            .with_off_until(k.off_until),
+                    );
                     continue;
                 }
             }
-            pool.add_key(ApiKeyEntry::new(&k.id, &k.api_key, k.priority, k.weight));
+            pool.add_key(
+                ApiKeyEntry::new(&k.id, &k.api_key, k.priority, k.weight)
+                    .with_off_until(k.off_until),
+            );
         }
         pools.insert(p_name.clone(), pool);
     }

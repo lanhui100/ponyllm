@@ -99,6 +99,7 @@ async fn test_thinking_output_safeguard_chat_flooring() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -232,6 +233,7 @@ async fn test_thinking_output_safeguard_messages_flooring() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -347,6 +349,7 @@ async fn test_thinking_output_safeguard_max_completion_tokens_only() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -474,6 +477,7 @@ async fn test_thinking_output_safeguard_both_tokens_disambiguation() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 

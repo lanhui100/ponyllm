@@ -143,6 +143,7 @@ async fn test_model_echo_policy_and_auto_routing() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -178,6 +179,7 @@ async fn test_model_echo_policy_and_auto_routing() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -303,6 +305,7 @@ fn test_is_anthropic_upstream_heuristic_lock() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
     config.providers.insert(
@@ -327,6 +330,7 @@ fn test_is_anthropic_upstream_heuristic_lock() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
     let state = AppState::new(config);
@@ -397,6 +401,7 @@ fn test_protocol_resolution_priority_and_overrides() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         }
     }
 
@@ -520,6 +525,7 @@ fn test_models_listing_exposes_native_protocol() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
     let state = AppState::new(config);
@@ -567,6 +573,7 @@ fn test_native_protocol_wins_ties_for_passthrough_first() {
                 proxy: None,
                 timeout_secs: None,
                 ttfb_timeout_secs: None,
+                ..Default::default()
             },
         );
     }
@@ -632,6 +639,7 @@ fn test_inbound_native_endpoint_wins_over_provider_default() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
     let state = AppState::new(config);
@@ -771,6 +779,7 @@ async fn test_cross_provider_transparent_failover() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -806,6 +815,7 @@ async fn test_cross_provider_transparent_failover() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -988,6 +998,7 @@ async fn spawn_quota_failover_gateway(
                 proxy: None,
                 timeout_secs: None,
                 ttfb_timeout_secs: None,
+                ..Default::default()
             },
         );
     }
@@ -1343,6 +1354,7 @@ fn test_models_list_exposes_per_provider_aliases() {
                 proxy: None,
                 timeout_secs: None,
                 ttfb_timeout_secs: None,
+                ..Default::default()
             },
         );
     }
@@ -1534,6 +1546,7 @@ async fn test_anthropic_messages_routing_and_model_echo() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -1664,6 +1677,7 @@ async fn test_gateway_configuration_hot_reload() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -1725,6 +1739,7 @@ async fn test_gateway_configuration_hot_reload() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -1857,6 +1872,7 @@ async fn test_large_payload_handling_with_1m_context_support() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -1925,6 +1941,7 @@ async fn test_custom_request_body_limit_rejection_with_helpful_error() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -2026,6 +2043,7 @@ async fn test_responses_cross_provider_failover() {
                 proxy: None,
                 timeout_secs: None,
                 ttfb_timeout_secs: None,
+                ..Default::default()
             },
         );
     }
@@ -2086,6 +2104,7 @@ fn cross_protocol_provider(
         proxy: None,
         timeout_secs: None,
         ttfb_timeout_secs: None,
+        ..Default::default()
     }
 }
 
@@ -2859,6 +2878,7 @@ fn priority_provider(
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     )
 }

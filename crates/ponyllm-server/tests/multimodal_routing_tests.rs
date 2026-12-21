@@ -45,6 +45,7 @@ fn make_multimodal_provider(
         proxy: None,
         timeout_secs: None,
         ttfb_timeout_secs: None,
+        ..Default::default()
     }
 }
 

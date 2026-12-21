@@ -174,6 +174,21 @@ pub struct ProviderConfig {
     /// of `ProviderSection::egress_strategy`. Only meaningful with a pool.
     #[serde(default = "default_egress_strategy")]
     pub egress_strategy: String,
+    /// Optional provider-level upstream spend caps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spend_caps: Vec<ponyllm_core::SpendCapConfig>,
+    /// Optional per-upstream-key spend caps (`key_id -> caps`).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub key_spend_caps: HashMap<String, Vec<ponyllm_core::SpendCapConfig>>,
+    /// Known upstream key IDs for this provider (used to detect when all keys are spend-capped).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub configured_key_ids: Vec<String>,
+    /// Ordered backup base URLs for multi-base-URL transport failover.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback_base_urls: Vec<String>,
+    /// Optional UNIX-second pause timestamp (`off_until`) with automatic wake-up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_until: Option<i64>,
 }
 
 fn default_strategy() -> String {
@@ -206,6 +221,11 @@ impl Default for ProviderConfig {
             rate_limits: None,
             egress_pool: Vec::new(),
             egress_strategy: default_egress_strategy(),
+            spend_caps: Vec::new(),
+            key_spend_caps: HashMap::new(),
+            configured_key_ids: Vec::new(),
+            fallback_base_urls: Vec::new(),
+            off_until: None,
         }
     }
 }
@@ -524,6 +544,12 @@ pub struct GatewayConfig {
     /// runtime config. Old configs without the field deserialize to `dual`.
     #[serde(default = "default_auth_compat")]
     pub auth_compat: ponyllm_config::AuthCompat,
+    /// Optional explicit gateway node identifier for `Via` loop protection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_id: Option<String>,
+    /// Maximum allowed cascading gateway hops (`X-Pony-Hops`, default 8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_hops: Option<u32>,
     /// Scoped gateway keys (P1, task-21): verified by `auth::authenticate`
     /// (salted SHA-256, never plaintext). Empty = legacy single `api_key`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -598,6 +624,27 @@ pub struct GatewayConfig {
     pub provider_retry_policies: HashMap<String, ponyllm_core::executor::RetryPolicyConfig>,
     #[serde(default)]
     pub patience_secs: u64,
+    /// Declarative data-plane middlewares (`[[gateway.middlewares]]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub middlewares: Vec<ponyllm_core::MiddlewareEntryConfig>,
+    /// Bidirectional outbound prompt masking & streaming restoration (`[gateway.masking]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::MaskingConfig::is_default")]
+    pub masking: ponyllm_core::MaskingConfig,
+    /// Declarative nested routing groups (`[[gateway.routing_groups]]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routing_groups: Vec<ponyllm_core::RoutingGroupSpec>,
+    /// System One intent-classification routing (`[gateway.intent_routing]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::IntentRoutingConfig::is_default")]
+    pub intent_routing: ponyllm_core::IntentRoutingConfig,
+    /// Responses API upstream WebSocket persistent pool (`[gateway.responses_ws]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::ResponsesWsConfig::is_default")]
+    pub responses_ws: ponyllm_core::ResponsesWsConfig,
+    /// Standard OpenTelemetry (OTLP/HTTP JSON) async batched trace exporter (`[gateway.otlp]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::OtlpConfig::is_default")]
+    pub otlp: ponyllm_core::OtlpConfig,
+    /// Vision side-model fallback bridge (`[gateway.vision_bridge]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::VisionBridgeConfig::is_default")]
+    pub vision_bridge: ponyllm_core::VisionBridgeConfig,
 }
 
 fn default_admin_session_enabled() -> bool {
@@ -663,6 +710,15 @@ impl Default for GatewayConfig {
             admin_write_enabled: false,
             telemetry_snapshot_path: None,
             auth_compat: default_auth_compat(),
+            gateway_id: None,
+            max_hops: None,
+            middlewares: Vec::new(),
+            masking: ponyllm_core::MaskingConfig::default(),
+            routing_groups: Vec::new(),
+            intent_routing: ponyllm_core::IntentRoutingConfig::default(),
+            responses_ws: ponyllm_core::ResponsesWsConfig::default(),
+            otlp: ponyllm_core::OtlpConfig::default(),
+            vision_bridge: ponyllm_core::VisionBridgeConfig::default(),
             gateway_keys: Vec::new(),
             users: Vec::new(),
             antigravity_auto_refresh: true,

@@ -100,6 +100,7 @@ async fn test_thinking_efforts_wire_mapping_chat_completions() {
             ttfb_timeout_secs: None,
             egress_pool: Vec::new(),
             egress_strategy: "round_robin".to_string(),
+            ..Default::default()
         },
     );
 

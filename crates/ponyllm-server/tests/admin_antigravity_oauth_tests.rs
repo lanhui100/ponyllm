@@ -700,6 +700,10 @@ async fn test_admin_test_key_lock_busy_returns_429() {
             timeout_secs: None,
             ttfb_timeout_secs: None,
             retry_policy: Default::default(),
+            spend_caps: Vec::new(),
+            fallback_base_urls: Vec::new(),
+            off_until: None,
+            ..Default::default()
         };
         file.providers.insert("antigravity".to_string(), p_sec);
         store.save(&file, &ver).await.unwrap();

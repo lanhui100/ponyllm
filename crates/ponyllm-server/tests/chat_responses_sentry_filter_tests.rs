@@ -134,6 +134,7 @@ async fn spawn_route_gateway_with_pool(
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
