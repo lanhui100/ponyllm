@@ -6,6 +6,7 @@ pub mod endpoints;
 pub mod error;
 pub mod executor;
 pub mod jwt;
+pub mod middleware;
 pub mod password;
 pub mod pool;
 pub mod sentry;
@@ -28,6 +29,12 @@ pub use endpoints::{
 pub use error::{CoreError, GatewayErrorKind, Result};
 pub use executor::*;
 pub use jwt::{Claims, JwtError};
+pub use middleware::{
+    ContentFilterMiddleware, DataPlaneMiddleware, HeaderInjectMiddleware, HookFuture,
+    MaxTokensClampMiddleware, MiddlewareAction, MiddlewareContext, MiddlewareEntryConfig,
+    MiddlewarePipeline, RequestAuditTagMiddleware, SystemPromptInjectMiddleware,
+    DEFAULT_HOOK_TIMEOUT, DEFAULT_SSE_HOOK_TIMEOUT,
+};
 pub use pool::*;
 pub use telemetry::*;
 pub use token_quota::{TokenQuotaError, TokenQuotaTracker};

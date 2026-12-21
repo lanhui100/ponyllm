@@ -57,9 +57,44 @@ pub async fn handle_messages(State(state): State<Arc<AppState>>, headers: Header
     let is_s = req.stream == Some(true);
     crate::patience::run_with_patience(state, headers, req, is_s, crate::patience::PatienceProtocol::AnthropicMessages, |s, h, r| async move { handle_messages_inner(State(s), h, AppJson(r)).await.into_response() }).await
 }
-async fn handle_messages_inner(State(state): State<Arc<AppState>>, headers: HeaderMap, AppJson(req): AppJson<MessageRequest>) -> impl IntoResponse {
+async fn handle_messages_inner(State(state): State<Arc<AppState>>, headers: HeaderMap, AppJson(mut req): AppJson<MessageRequest>) -> impl IntoResponse {
     let start_time = Instant::now();
     let request_id = format!("req_{}", uuid_simple());
+    let mw_pipeline = state.middleware_pipeline();
+    let mut mw_ctx = crate::routes::gate::build_middleware_context(
+        &request_id,
+        "/v1/messages",
+        &req.model,
+        req.stream.unwrap_or(false),
+        &headers,
+    );
+    if !mw_pipeline.is_empty() {
+        if let Ok(mut req_json) = serde_json::to_value(&req) {
+            if let ponyllm_core::MiddlewareAction::Reject { status, code, message } =
+                mw_pipeline.run_on_request(&mut mw_ctx, &mut req_json).await
+            {
+                return crate::routes::gate::middleware_reject_response(
+                    status,
+                    &code,
+                    &message,
+                    crate::routes::gate::BudgetErrorFormat::Anthropic,
+                );
+            }
+            if let Ok(updated) = serde_json::from_value::<MessageRequest>(req_json) {
+                req = updated;
+            }
+        }
+        if let ponyllm_core::MiddlewareAction::Reject { status, code, message } =
+            mw_pipeline.run_on_account(&mut mw_ctx).await
+        {
+            return crate::routes::gate::middleware_reject_response(
+                status,
+                &code,
+                &message,
+                crate::routes::gate::BudgetErrorFormat::Anthropic,
+            );
+        }
+    }
     let endpoint = "/v1/messages".to_string();
     let ctx = EventCtx {
         request_id: request_id.clone(),
@@ -426,7 +461,7 @@ async fn handle_messages_inner(State(state): State<Arc<AppState>>, headers: Head
             target_req.extra.remove("reasoning_effort");
         }
 
-        let (target_url, req_val) = match target.upstream_protocol {
+        let (target_url, mut req_val) = match target.upstream_protocol {
             ponyllm_core::pool::UpstreamProtocol::Responses => {
                 let url = target.responses_url();
                 let mut resp_req = match anthropic_to_responses_request(&target_req) {
@@ -742,6 +777,23 @@ async fn handle_messages_inner(State(state): State<Arc<AppState>>, headers: Head
             Ok(r) => r,
             Err(_) => continue,
         };
+        mw_ctx.provider_name = Some(target.provider_name.clone());
+        mw_ctx.physical_model = Some(target.physical_model.clone());
+        mw_ctx.target_url = Some(target_url.clone());
+        mw_ctx.upstream_headers.clear();
+        mw_ctx.response_headers.clear();
+        if !mw_pipeline.is_empty() {
+            if let ponyllm_core::MiddlewareAction::Reject { status, code, message } =
+                mw_pipeline.run_on_provider(&mut mw_ctx, &mut req_val).await
+            {
+                return crate::routes::gate::middleware_reject_response(
+                    status,
+                    &code,
+                    &message,
+                    crate::routes::gate::BudgetErrorFormat::Anthropic,
+                );
+            }
+        }
         let spend_capped_keys = state.spend_capped_key_ids(&target.provider_name);
         let executor = state.apply_transport_resilience(
             UpstreamExecutor::with_client(pool.clone(), http_client, max_retries),
@@ -750,6 +802,7 @@ async fn handle_messages_inner(State(state): State<Arc<AppState>>, headers: Head
             Some(&headers),
         ).await
             .with_excluded_keys(&spend_capped_keys)
+            .with_extra_headers(mw_ctx.upstream_headers.clone())
             .with_downstream_headers(&headers)
             .with_opencode_zen(is_opencode_zen_target(&target.provider_name, &target_url))
             .with_gemini_app2api(is_gemini_app2api_target(&target.provider_name, &target_url))
@@ -836,6 +889,7 @@ async fn handle_messages_inner(State(state): State<Arc<AppState>>, headers: Head
                     &target.physical_model,
                     Some(&headers),
                 ).await
+                .with_extra_headers(mw_ctx.upstream_headers.clone())
                 .with_downstream_headers(&headers)
                 .with_opencode_zen(is_opencode_zen_target(&target.provider_name, &target_url))
                 .with_gemini_app2api(is_gemini_app2api_target(&target.provider_name, &target_url))
@@ -1206,7 +1260,21 @@ async fn handle_messages_inner(State(state): State<Arc<AppState>>, headers: Head
                             }
                         };
 
+                        if !mw_pipeline.is_empty() {
+                            let mut null_val = serde_json::Value::Null;
+                            let _ = mw_pipeline.run_on_response(&mut mw_ctx, &mut null_val).await;
+                        }
+                        if !mw_pipeline.is_empty() {
+                        let mut null_val = serde_json::Value::Null;
+                        let _ = mw_pipeline.run_on_response(&mut mw_ctx, &mut null_val).await;
+                    }
+                    let body = crate::routes::gate::wrap_sse_body_with_middleware(
+                            body,
+                            mw_pipeline.clone(),
+                            mw_ctx.clone(),
+                        );
                         let mut resp = axum::response::Response::new(body);
+                        crate::routes::gate::attach_middleware_response_headers(&mut resp, &mw_ctx);
                         resp.headers_mut().insert(
                             axum::http::header::CONTENT_TYPE,
                             HeaderValue::from_static("text/event-stream"),
@@ -1405,6 +1473,7 @@ async fn handle_messages_inner(State(state): State<Arc<AppState>>, headers: Head
                         &target.physical_model,
                         Some(&headers),
                     ).await
+                    .with_extra_headers(mw_ctx.upstream_headers.clone())
                     .with_downstream_headers(&headers)
                     .with_opencode_zen(is_opencode_zen_target(&target.provider_name, &target_url))
                     .with_gemini_app2api(is_gemini_app2api_target(
@@ -1784,7 +1853,26 @@ async fn handle_messages_inner(State(state): State<Arc<AppState>>, headers: Head
                         },
                     );
 
-                    let mut response = (StatusCode::OK, Json(ant_resp)).into_response();
+                    let mut response = if !mw_pipeline.is_empty() {
+                        if let Ok(mut ant_json) = serde_json::to_value(&ant_resp) {
+                            if let ponyllm_core::MiddlewareAction::Reject { status, code, message } =
+                                mw_pipeline.run_on_response(&mut mw_ctx, &mut ant_json).await
+                            {
+                                return crate::routes::gate::middleware_reject_response(
+                                    status,
+                                    &code,
+                                    &message,
+                                    crate::routes::gate::BudgetErrorFormat::Anthropic,
+                                );
+                            }
+                            (StatusCode::OK, Json(ant_json)).into_response()
+                        } else {
+                            (StatusCode::OK, Json(ant_resp)).into_response()
+                        }
+                    } else {
+                        (StatusCode::OK, Json(ant_resp)).into_response()
+                    };
+                    crate::routes::gate::attach_middleware_response_headers(&mut response, &mw_ctx);
                     inject_routing_headers(&mut response, &target);
                     inject_telemetry_headers(&mut response, &request_id, &stages);
                     if target.physical_model != parsed.clean_model_name {

@@ -213,6 +213,8 @@ pub struct UpstreamExecutor {
     outbound_via: Option<String>,
     /// Optional outbound `X-Pony-Hops` counter for cascading gateway loop detection.
     outbound_hops: Option<u32>,
+    /// Safe custom headers injected by data-plane middleware (`on_provider`).
+    extra_headers: Vec<(String, String)>,
 }
 
 impl std::fmt::Debug for UpstreamExecutor {
@@ -507,7 +509,14 @@ impl UpstreamExecutor {
             http1_fallback: None,
             outbound_via: None,
             outbound_hops: None,
+            extra_headers: Vec::new(),
         }
+    }
+
+    /// Attach safe extra upstream headers produced by data-plane middleware (`on_provider`).
+    pub fn with_extra_headers(mut self, headers: Vec<(String, String)>) -> Self {
+        self.extra_headers = headers;
+        self
     }
 
     /// Configure backup base URLs and a shared health tracker for multi-base-URL failover.
@@ -1307,6 +1316,17 @@ impl UpstreamExecutor {
         if let Some(hops) = self.outbound_hops {
             if let Ok(val) = HeaderValue::from_str(&hops.to_string()) {
                 headers.insert("x-pony-hops", val);
+            }
+        }
+        for (name, val) in &self.extra_headers {
+            if let (Ok(hn), Ok(hv)) = (
+                reqwest::header::HeaderName::from_bytes(name.as_bytes()),
+                HeaderValue::from_str(val),
+            ) {
+                let lower = hn.as_str();
+                if !crate::middleware::FORBIDDEN_UPSTREAM_HEADERS.contains(&lower) {
+                    headers.insert(hn, hv);
+                }
             }
         }
         Ok(headers)

@@ -413,3 +413,212 @@ pub fn token_record_tokens(state: &Arc<AppState>, headers: &HeaderMap, tokens: u
         state.token_tracker.record_tokens(&key_id, tokens);
     }
 }
+
+
+// ============================================================================
+// Data-Plane Middleware Pipeline Helpers (Item 3 / P1)
+// ============================================================================
+
+/// Construct an initial `MiddlewareContext` populated with request + auth identity.
+pub fn build_middleware_context(
+    request_id: &str,
+    endpoint: &str,
+    model: &str,
+    stream: bool,
+    headers: &HeaderMap,
+) -> ponyllm_core::MiddlewareContext {
+    let mut ctx = ponyllm_core::MiddlewareContext::new(request_id, endpoint, model, stream);
+    ctx.gateway_key_id = extract_key_id(headers);
+    ctx.user_id = headers
+        .get("x-user-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    ctx
+}
+
+/// Format a `MiddlewareAction::Reject` verdict in OpenAI or Anthropic error envelope.
+pub fn middleware_reject_response(
+    status: u16,
+    code: &str,
+    message: &str,
+    format: BudgetErrorFormat,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let status_code =
+        axum::http::StatusCode::from_u16(status).unwrap_or(axum::http::StatusCode::BAD_REQUEST);
+    let body = match format {
+        BudgetErrorFormat::Anthropic => serde_json::json!({
+            "type": "error",
+            "error": {
+                "type": code,
+                "message": message,
+            }
+        }),
+        BudgetErrorFormat::OpenAI => serde_json::json!({
+            "error": {
+                "message": message,
+                "type": "invalid_request_error",
+                "code": code,
+            }
+        }),
+    };
+    (status_code, axum::Json(body)).into_response()
+}
+
+/// Attach middleware-produced response headers onto a downstream HTTP response,
+/// enforcing `FORBIDDEN_RESPONSE_HEADERS` defense-in-depth.
+pub fn attach_middleware_response_headers(
+    resp: &mut axum::response::Response,
+    ctx: &ponyllm_core::MiddlewareContext,
+) {
+    for (name, val) in &ctx.response_headers {
+        let lower = name.trim().to_ascii_lowercase();
+        if ponyllm_core::middleware::FORBIDDEN_RESPONSE_HEADERS.contains(&lower.as_str()) {
+            continue;
+        }
+        if let (Ok(hn), Ok(hv)) = (
+            axum::http::header::HeaderName::from_bytes(lower.as_bytes()),
+            axum::http::header::HeaderValue::from_str(val),
+        ) {
+            resp.headers_mut().insert(hn, hv);
+        }
+    }
+}
+
+fn find_sse_delimiter(buf: &[u8]) -> Option<(usize, usize)> {
+    let lf = buf.windows(2).position(|w| w == b"\n\n").map(|i| (i, 2));
+    let crlf = buf
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map(|i| (i, 4));
+    match (lf, crlf) {
+        (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    }
+}
+
+/// Wrap an SSE `axum::body::Body` so every `data:` frame passes through
+/// `MiddlewarePipeline::run_on_sse_event` with Fail-Open timeout protection.
+/// Buffers raw bytes until full frame delimiters so multi-byte UTF-8 characters
+/// split across TCP chunks are never corrupted, and exits promptly on disconnect.
+pub fn wrap_sse_body_with_middleware(
+    body: axum::body::Body,
+    pipeline: Arc<ponyllm_core::MiddlewarePipeline>,
+    ctx: ponyllm_core::MiddlewareContext,
+) -> axum::body::Body {
+    if pipeline.is_empty() {
+        return body;
+    }
+    use futures_util::StreamExt;
+    const MAX_SSE_FRAME_BUF: usize = 1024 * 1024;
+
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<bytes::Bytes, std::io::Error>>(32);
+    tokio::spawn(async move {
+        let mut data_stream = body.into_data_stream();
+        let mut ctx = ctx;
+        let mut raw_buf: Vec<u8> = Vec::new();
+        loop {
+            let next_chunk = tokio::select! {
+                _ = tx.closed() => return,
+                item = data_stream.next() => item,
+            };
+            let Some(chunk_res) = next_chunk else {
+                break;
+            };
+            match chunk_res {
+                Ok(bytes) => {
+                    raw_buf.extend_from_slice(&bytes);
+
+                    while let Some((pos, delim_len)) = find_sse_delimiter(&raw_buf) {
+                        let frame_bytes: Vec<u8> = raw_buf.drain(..pos + delim_len).collect();
+                        let frame_str = String::from_utf8_lossy(&frame_bytes);
+                        match transform_sse_frame(&pipeline, &mut ctx, &frame_str).await {
+                            Ok(out_frame) => {
+                                if tx.send(Ok(bytes::Bytes::from(out_frame))).await.is_err() {
+                                    return;
+                                }
+                            }
+                            Err(err_frame) => {
+                                let _ = tx.send(Ok(bytes::Bytes::from(err_frame))).await;
+                                return;
+                            }
+                        }
+                    }
+
+                    if raw_buf.len() > MAX_SSE_FRAME_BUF {
+                        tracing::warn!(
+                            buffered_bytes = raw_buf.len(),
+                            "SSE middleware frame buffer exceeded 1 MiB; failing open"
+                        );
+                        let drained = std::mem::take(&mut raw_buf);
+                        if tx.send(Ok(bytes::Bytes::from(drained))).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+                Err(e) => {
+                    let _ = tx
+                        .send(Err(std::io::Error::new(
+                            std::io::ErrorKind::Other,
+                            e.to_string(),
+                        )))
+                        .await;
+                    return;
+                }
+            }
+        }
+        if !raw_buf.is_empty() {
+            let frame_str = String::from_utf8_lossy(&raw_buf);
+            let final_frame = match transform_sse_frame(&pipeline, &mut ctx, &frame_str).await {
+                Ok(f) | Err(f) => f,
+            };
+            let _ = tx.send(Ok(bytes::Bytes::from(final_frame))).await;
+        }
+    });
+
+    let out_stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    });
+    axum::body::Body::from_stream(out_stream)
+}
+
+async fn transform_sse_frame(
+    pipeline: &ponyllm_core::MiddlewarePipeline,
+    ctx: &mut ponyllm_core::MiddlewareContext,
+    frame: &str,
+) -> Result<String, String> {
+    let mut out = String::with_capacity(frame.len());
+    for line in frame.split_inclusive('\n') {
+        let trimmed_end = line.trim_end_matches(|c| c == '\r' || c == '\n');
+        let line_ending = &line[trimmed_end.len()..];
+        if let Some(payload) = trimmed_end.strip_prefix("data:") {
+            let trimmed_payload = payload.trim_start();
+            if !trimmed_payload.is_empty() && trimmed_payload != "[DONE]" {
+                let mut mutable_payload = trimmed_payload.to_string();
+                match pipeline.run_on_sse_event(ctx, &mut mutable_payload).await {
+                    ponyllm_core::MiddlewareAction::Continue => {
+                        out.push_str("data: ");
+                        out.push_str(&mutable_payload);
+                        out.push_str(line_ending);
+                        continue;
+                    }
+                    ponyllm_core::MiddlewareAction::Reject { code, message, .. } => {
+                        let err_payload = serde_json::json!({
+                            "error": {
+                                "type": code,
+                                "message": message
+                            }
+                        });
+                        return Err(format!("event: error\ndata: {err_payload}\n\n"));
+                    }
+                }
+            }
+        }
+        out.push_str(line);
+    }
+    Ok(out)
+}

@@ -126,6 +126,9 @@ pub struct GatewaySection {
     /// with HTTP 508 Loop Detected (default: 8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_hops: Option<u32>,
+    /// Declarative data-plane middlewares (`[[gateway.middlewares]]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub middlewares: Vec<ponyllm_core::MiddlewareEntryConfig>,
     /// Scoped gateway keys (P1, task-21; contract `.agents/notes/auth-eval.md` §3.2).
     /// Empty = legacy single `api_key` (auto-mapped to `admin`, zero migration).
     /// Only password hashes are persisted, never plaintext.
@@ -608,6 +611,7 @@ impl Default for GatewaySection {
             auth_compat: default_auth_compat(),
             gateway_id: None,
             max_hops: None,
+            middlewares: Vec::new(),
             gateway_keys: Vec::new(),
             users: Vec::new(),
             antigravity_auto_refresh: default_antigravity_auto_refresh(),

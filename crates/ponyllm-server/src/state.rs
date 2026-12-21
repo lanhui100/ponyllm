@@ -373,6 +373,8 @@ pub struct AppState {
     pub gateway_node_id: String,
     /// Maximum allowed cascading gateway hops (`X-Pony-Hops`) before returning HTTP 508.
     pub max_hops: u32,
+    /// Data-plane 5-stage middleware pipeline (hot-reloaded from `config.middlewares`).
+    pub middleware_pipeline: RwLock<Arc<ponyllm_core::MiddlewarePipeline>>,
     /// B002: JWT signing secret (resolved from `PONYLLM_JWT_SECRET` env first,
     /// then `config.jwt_secret`; never persisted in TOML). `None` + enabled
     /// plane with login users fails closed at startup (see `AppState::new`).
@@ -740,6 +742,7 @@ impl AppState {
                 format!("node-{}", &raw[..12])
             });
         let max_hops = config.max_hops.unwrap_or(ponyllm_core::DEFAULT_MAX_HOPS);
+        let middleware_pipeline = Arc::new(ponyllm_core::MiddlewarePipeline::from_configs(&config.middlewares));
 
         Self {
             config: RwLock::new(config),
@@ -816,6 +819,7 @@ impl AppState {
             http1_proxy_clients: RwLock::new(HashMap::new()),
             gateway_node_id,
             max_hops,
+            middleware_pipeline: RwLock::new(middleware_pipeline),
             jwt_secret,
             jwt_issuer: "ponyllm",
             user_plane_enabled,
@@ -1076,6 +1080,16 @@ impl AppState {
             .filter(|s| !s.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| self.gateway_node_id.clone())
+    }
+
+    /// Snapshot the active data-plane middleware pipeline.
+    pub fn middleware_pipeline(&self) -> Arc<ponyllm_core::MiddlewarePipeline> {
+        self.middleware_pipeline.read().clone()
+    }
+
+    /// Replace the active data-plane middleware pipeline (used by hot-reload and tests).
+    pub fn set_middleware_pipeline(&self, pipeline: Arc<ponyllm_core::MiddlewarePipeline>) {
+        *self.middleware_pipeline.write() = pipeline;
     }
 
     /// Dynamic max cascading gateway hops (honors hot-reload).
@@ -1609,6 +1623,10 @@ impl AppState {
             pools_guard.clone()
         };
 
+        let rebuilt_mw = Arc::new(ponyllm_core::MiddlewarePipeline::from_configs(
+            &new_config.middlewares,
+        ));
+        *self.middleware_pipeline.write() = rebuilt_mw;
         let mut config_guard = self.config.write();
         let mut pools_guard = self.pools.write();
 
