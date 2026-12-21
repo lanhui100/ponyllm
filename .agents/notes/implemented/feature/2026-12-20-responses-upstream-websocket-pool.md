@@ -1,6 +1,6 @@
 # Agent Note: Responses API Upstream WebSocket Persistent Pool & Incremental Delta Forwarding
 
-- Status: implemented
+Status: implemented
 - Date: 2026-12-20
 - Scope: `crates/ponyllm-core/src/responses_ws.rs`, `crates/ponyllm-core/Cargo.toml`, `crates/ponyllm-config/src/config.rs`, `crates/ponyllm-server/src/{config,state}.rs`, `crates/ponyllm-server/src/routes/responses.rs`, `crates/ponyllm-cli/src/{main,wizard}.rs`, `crates/ponyllm-server/tests/responses_ws_tests.rs`
 

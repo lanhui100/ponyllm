@@ -1,6 +1,6 @@
 # Agent Note: Nested Routing Groups (`AutoStandIn`) & System One Intent Classification Routing
 
-- Status: implemented
+Status: implemented
 - Date: 2026-12-20
 - Scope: `crates/ponyllm-core/src/routing_group.rs`, `crates/ponyllm-config/src/config.rs`, `crates/ponyllm-server/src/{config,state}.rs`, `crates/ponyllm-cli/src/{main,wizard}.rs`, `crates/ponyllm-server/tests/routing_group_tests.rs`
 
