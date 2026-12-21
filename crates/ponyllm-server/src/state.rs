@@ -375,6 +375,8 @@ pub struct AppState {
     pub max_hops: u32,
     /// Data-plane 5-stage middleware pipeline (hot-reloaded from `config.middlewares`).
     pub middleware_pipeline: RwLock<Arc<ponyllm_core::MiddlewarePipeline>>,
+    /// Runtime counters for stateful routing group strategies (`RoundRobin` / `Weighted`).
+    pub routing_group_runtime: Arc<ponyllm_core::RoutingGroupRuntime>,
     /// B002: JWT signing secret (resolved from `PONYLLM_JWT_SECRET` env first,
     /// then `config.jwt_secret`; never persisted in TOML). `None` + enabled
     /// plane with login users fails closed at startup (see `AppState::new`).
@@ -834,6 +836,7 @@ impl AppState {
             gateway_node_id,
             max_hops,
             middleware_pipeline: RwLock::new(middleware_pipeline),
+            routing_group_runtime: Arc::new(ponyllm_core::RoutingGroupRuntime::new()),
             jwt_secret,
             jwt_issuer: "ponyllm",
             user_plane_enabled,
@@ -903,6 +906,13 @@ impl AppState {
             .iter()
             .find(|a| a.name.eq_ignore_ascii_case(requested))
             .map(|a| std::time::Duration::from_secs(a.cooldown_secs.max(1)))
+            .or_else(|| {
+                config
+                    .routing_groups
+                    .iter()
+                    .find(|g| g.name.eq_ignore_ascii_case(requested))
+                    .map(|g| std::time::Duration::from_secs(g.cooldown_secs.max(1)))
+            })
     }
 
     /// Whether the request targets an explicitly configured routing ladder:
@@ -1637,6 +1647,15 @@ impl AppState {
             pools_guard.clone()
         };
 
+        if let Err(err) = ponyllm_core::validate_routing_groups(&new_config.routing_groups) {
+            tracing::warn!(error = %err, "Invalid routing_groups configuration detected during reload");
+        }
+        let active_rg: HashSet<String> = new_config
+            .routing_groups
+            .iter()
+            .map(|g| g.name.trim().to_ascii_lowercase())
+            .collect();
+        self.routing_group_runtime.prune_except(&active_rg);
         let rebuilt_mw = build_middleware_pipeline(&new_config);
         *self.middleware_pipeline.write() = rebuilt_mw;
         let mut config_guard = self.config.write();
@@ -2550,11 +2569,35 @@ impl AppState {
 
         let cached_provider = prompt.and_then(|p| self.hot_cache.probe_cached_provider(p));
 
-        // Aggregate (virtual) models: exact-name match, declared chain order.
-        // Checked before auto/pinned so the feature owns one branch only; a
-        // physical model name still wins (see `resolve_aggregate_targets`).
+        // 0. System One intent-classification routing (when enabled & trigger model matches).
+        if let Some(intent_targets) = self.try_resolve_intent_targets(
+            parsed,
+            prompt,
+            strategy,
+            &config,
+            cached_provider.as_deref(),
+            proto_override,
+            inbound,
+            required_modalities,
+        ) {
+            return Ok(intent_targets);
+        }
+
+        // 1. Nested Routing Groups (`[[gateway.routing_groups]]`, with AutoStandIn)
+        // and Aggregate (virtual) models. Physical model names still win.
         let mut resolved = if !parsed.is_auto {
-            if let Some(res) = self.resolve_aggregate_targets(
+            if let Some(res) = self.resolve_routing_group_targets(
+                &parsed.clean_model_name,
+                parsed,
+                strategy,
+                &config,
+                cached_provider.as_deref(),
+                proto_override,
+                inbound,
+                required_modalities,
+            ) {
+                res?
+            } else if let Some(res) = self.resolve_aggregate_targets(
                 parsed,
                 strategy,
                 &config,
@@ -2796,6 +2839,288 @@ impl AppState {
     /// The chain is itself the authorization: whatever the operator selected
     /// is tried, free or paid; cost stays visible through `billing_mode` on
     /// every target and the `aggregate_fallback` event rather than a gate.
+    #[allow(clippy::too_many_arguments)]
+    fn try_resolve_intent_targets(
+        &self,
+        parsed: &ParsedRequestModel,
+        prompt: Option<&str>,
+        strategy: GatewayRoutingStrategy,
+        config: &GatewayConfig,
+        cached_provider: Option<&str>,
+        proto_override: Option<UpstreamProtocol>,
+        inbound: Option<UpstreamProtocol>,
+        required_modalities: &[&str],
+    ) -> Option<Vec<RoutedTarget>> {
+        let trigger_hit = config
+            .intent_routing
+            .matches_trigger_model(&parsed.clean_model_name)
+            || (parsed.is_auto && config.intent_routing.matches_trigger_model("auto"));
+        if !trigger_hit {
+            return None;
+        }
+        let prompt_str = prompt.unwrap_or("");
+        let cls = ponyllm_core::classify_prompt_heuristic(prompt_str, &config.intent_routing)?;
+        tracing::info!(
+            intent = %cls.intent,
+            target = %cls.target,
+            confidence = cls.confidence,
+            "System One intent classifier routed request"
+        );
+        let target_name = cls
+            .target
+            .strip_prefix(ponyllm_core::GROUP_TARGET_PREFIX)
+            .unwrap_or(&cls.target)
+            .trim();
+        let mut synthetic_parsed = ParsedRequestModel::parse(target_name);
+        synthetic_parsed.is_1m_context = synthetic_parsed.is_1m_context || parsed.is_1m_context;
+        let mut resolved = match self.resolve_routing_group_targets(
+            target_name,
+            &synthetic_parsed,
+            strategy,
+            config,
+            cached_provider,
+            proto_override,
+            inbound,
+            required_modalities,
+        ) {
+            Some(Ok(t)) => t,
+            Some(Err(_)) => return None,
+            None => match self.resolve_aggregate_targets(
+                &synthetic_parsed,
+                strategy,
+                config,
+                proto_override,
+                inbound,
+                required_modalities,
+            ) {
+                Some(Ok(t)) => t,
+                Some(Err(_)) => return None,
+                None => self
+                    .resolve_pinned_targets(
+                        &synthetic_parsed,
+                        strategy,
+                        config,
+                        cached_provider,
+                        proto_override,
+                        inbound,
+                    )
+                    .ok()?,
+            },
+        };
+
+        let now = ponyllm_core::now_unix_secs();
+        let now_i64 = ponyllm_core::now_unix_secs_i64();
+        resolved.retain(|t| {
+            let paused = config
+                .providers
+                .get(&t.provider_name)
+                .is_some_and(|p| ponyllm_core::is_off_until_active(p.off_until, now_i64));
+            let ctx_ok = !synthetic_parsed.is_1m_context
+                || is_context_capacity_compatible("1M", &t.context_window);
+            let mod_ok =
+                required_modalities.is_empty() || t.supports_modalities(required_modalities);
+            !paused
+                && !self.is_model_cooling_down(&t.provider_name, &t.physical_model)
+                && !self.is_provider_effectively_spend_capped(&t.provider_name, config, now)
+                && ctx_ok
+                && mod_ok
+        });
+        if resolved.is_empty() {
+            None
+        } else {
+            Some(resolved)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_routing_group_targets(
+        &self,
+        group_name: &str,
+        parsed: &ParsedRequestModel,
+        strategy: GatewayRoutingStrategy,
+        config: &GatewayConfig,
+        cached_provider: Option<&str>,
+        proto_override: Option<UpstreamProtocol>,
+        inbound: Option<UpstreamProtocol>,
+        required_modalities: &[&str],
+    ) -> Option<Result<Vec<RoutedTarget>>> {
+        if config.routing_groups.is_empty() {
+            return None;
+        }
+        let requested = group_name.trim();
+        // Physical model names always win over virtual group names.
+        let shadows_physical = config.providers.values().any(|p_cfg| {
+            p_cfg.default_model == requested || p_cfg.models.iter().any(|m| m == requested)
+        });
+        if shadows_physical {
+            return None;
+        }
+        let expanded = ponyllm_core::expand_routing_group(
+            requested,
+            &config.routing_groups,
+            &self.routing_group_runtime,
+        )?;
+
+        let ordered_pnames = provider_names_ordered(&config.providers);
+        let now = ponyllm_core::now_unix_secs();
+        let now_i64 = ponyllm_core::now_unix_secs_i64();
+        let mut targets: Vec<RoutedTarget> = Vec::new();
+        let mut seen_pairs: HashSet<(String, String)> = HashSet::new();
+
+        for entry in &expanded.targets {
+            let mut matched: Vec<(String, String)> = Vec::new();
+            match entry.split_once('/') {
+                Some((p_name, model_name)) => {
+                    let (p_name, model_name) = (p_name.trim(), model_name.trim());
+                    let known = config.providers.get(p_name).is_some_and(|p_cfg| {
+                        p_cfg.default_model == model_name
+                            || p_cfg.models.iter().any(|m| m == model_name)
+                    });
+                    if known {
+                        matched.push((p_name.to_string(), model_name.to_string()));
+                    }
+                }
+                None => {
+                    for p_name in &ordered_pnames {
+                        let p_cfg = &config.providers[p_name];
+                        if p_cfg.default_model == *entry || p_cfg.models.iter().any(|m| m == entry) {
+                            matched.push((p_name.clone(), entry.clone()));
+                        }
+                    }
+                }
+            }
+
+            for (p_name, model_name) in matched {
+                if !seen_pairs.insert((p_name.clone(), model_name.clone())) {
+                    continue;
+                }
+                if self.is_model_cooling_down(&p_name, &model_name) {
+                    continue;
+                }
+                let p_cfg = &config.providers[&p_name];
+                if ponyllm_core::is_off_until_active(p_cfg.off_until, now_i64)
+                    || self.is_provider_effectively_spend_capped(&p_name, config, now)
+                {
+                    continue;
+                }
+                let m_spec = p_cfg.get_model_spec(&model_name);
+                if parsed.is_1m_context
+                    && !is_context_capacity_compatible("1M", &m_spec.context_window)
+                {
+                    continue;
+                }
+                let billing_mode = p_cfg.get_model_billing_mode(&model_name);
+                let pricing = p_cfg.get_model_pricing(&model_name);
+                let (protocol, endpoint_base) =
+                    resolve_effective_protocol(&p_name, p_cfg, &model_name, proto_override, inbound);
+                let target = RoutedTarget {
+                    provider_name: p_name.clone(),
+                    base_url: m_spec
+                        .base_url
+                        .clone()
+                        .unwrap_or_else(|| p_cfg.base_url.clone()),
+                    physical_model: model_name.clone(),
+                    tier: m_spec.tier,
+                    priority: m_spec.priority,
+                    strategy,
+                    upstream_protocol: protocol,
+                    endpoint_base,
+                    context_window: m_spec.context_window.clone(),
+                    billing_mode,
+                    pricing,
+                    thinking_spec: m_spec.thinking_spec(),
+                    temperature: m_spec.temperature,
+                    top_p: m_spec.top_p,
+                    input_types: m_spec.input_types.clone(),
+                    max_output: m_spec.max_output.clone(),
+                    output_types: m_spec.output_types.clone(),
+                };
+                if !required_modalities.is_empty()
+                    && !target.supports_modalities(required_modalities)
+                {
+                    continue;
+                }
+                targets.push(target);
+            }
+        }
+
+        // AutoStandIn: append healthy stand-in candidates (custom `stand_in_models` or
+        // gateway `auto` candidates) so traffic seamlessly degrades when explicit targets
+        // are unavailable, paused, spend-capped, or fail at dispatch time.
+        if expanded.auto_stand_in {
+            if !expanded.stand_in_models.is_empty() {
+                for stand_in in &expanded.stand_in_models {
+                    let sp = ParsedRequestModel::parse(stand_in);
+                    if let Ok(cands) = self.resolve_pinned_targets(
+                        &sp,
+                        strategy,
+                        config,
+                        cached_provider,
+                        proto_override,
+                        inbound,
+                    ) {
+                        for t in cands {
+                            let paused = config.providers.get(&t.provider_name).is_some_and(|p| {
+                                ponyllm_core::is_off_until_active(p.off_until, now_i64)
+                            });
+                            let ctx_ok = !parsed.is_1m_context
+                                || is_context_capacity_compatible("1M", &t.context_window);
+                            let mod_ok = required_modalities.is_empty()
+                                || t.supports_modalities(required_modalities);
+                            if !paused
+                                && !self.is_model_cooling_down(&t.provider_name, &t.physical_model)
+                                && !self.is_provider_effectively_spend_capped(
+                                    &t.provider_name,
+                                    config,
+                                    now,
+                                )
+                                && ctx_ok
+                                && mod_ok
+                                && seen_pairs
+                                    .insert((t.provider_name.clone(), t.physical_model.clone()))
+                            {
+                                targets.push(t);
+                            }
+                        }
+                    }
+                }
+            } else if let Ok(auto_cands) = self.resolve_auto_targets(
+                parsed,
+                strategy,
+                config,
+                cached_provider,
+                proto_override,
+                inbound,
+                required_modalities,
+            ) {
+                for t in auto_cands {
+                    let paused = config.providers.get(&t.provider_name).is_some_and(|p| {
+                        ponyllm_core::is_off_until_active(p.off_until, now_i64)
+                    });
+                    if !paused
+                        && !self.is_provider_effectively_spend_capped(
+                            &t.provider_name,
+                            config,
+                            now,
+                        )
+                        && seen_pairs.insert((t.provider_name.clone(), t.physical_model.clone()))
+                    {
+                        targets.push(t);
+                    }
+                }
+            }
+        }
+
+        if targets.is_empty() {
+            return Some(Err(CoreError::Internal(format!(
+                "Routing group '{}' has no usable targets",
+                requested
+            ))));
+        }
+
+        Some(Ok(targets))
+    }
+
     fn resolve_aggregate_targets(
         &self,
         parsed: &ParsedRequestModel,
@@ -3858,6 +4183,23 @@ impl AppState {
                 protocol: "auto".to_string(),
                 context_window,
                 max_output,
+            });
+            seen.insert(name.to_string());
+        }
+
+        // 5. Routing Groups (virtual models, listed after physical & aggregate models).
+        for rg in &config.routing_groups {
+            let name = rg.name.trim();
+            if name.is_empty() || seen.contains(name) {
+                continue;
+            }
+            result.push(ListedModel {
+                id: name.to_string(),
+                provider: "ponyllm".to_string(),
+                display_name: Some(format!("RoutingGroup({:?})", rg.strategy)),
+                protocol: "auto".to_string(),
+                context_window: auto_cap.0,
+                max_output: auto_cap.1,
             });
             seen.insert(name.to_string());
         }

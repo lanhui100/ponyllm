@@ -10,6 +10,7 @@ pub mod masking;
 pub mod middleware;
 pub mod password;
 pub mod pool;
+pub mod routing_group;
 pub mod sentry;
 pub mod telemetry;
 pub mod token_quota;
@@ -41,6 +42,13 @@ pub use middleware::{
     DEFAULT_HOOK_TIMEOUT, DEFAULT_SSE_HOOK_TIMEOUT,
 };
 pub use pool::*;
+pub use routing_group::{
+    build_system_one_classifier_prompt, classify_prompt_heuristic, expand_routing_group,
+    parse_system_one_intent_label, validate_routing_groups, ExpandedRoutingGroup,
+    IntentClassification, IntentClassifierMode, IntentRoutingConfig, IntentRule,
+    RoutingGroupError, RoutingGroupRuntime, RoutingGroupSpec, RoutingGroupStrategy,
+    RoutingGroupTarget, GROUP_TARGET_PREFIX, MAX_ROUTING_GROUP_DEPTH,
+};
 pub use telemetry::*;
 pub use token_quota::{TokenQuotaError, TokenQuotaTracker};
 pub use transport_resilience::{

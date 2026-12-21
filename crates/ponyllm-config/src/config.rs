@@ -201,6 +201,12 @@ pub struct GatewaySection {
     /// Bidirectional outbound prompt masking & streaming restoration (`[gateway.masking]`).
     #[serde(default, skip_serializing_if = "ponyllm_core::MaskingConfig::is_default")]
     pub masking: ponyllm_core::MaskingConfig,
+    /// Declarative nested routing groups (`[[gateway.routing_groups]]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routing_groups: Vec<ponyllm_core::RoutingGroupSpec>,
+    /// System One intent-classification routing (`[gateway.intent_routing]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::IntentRoutingConfig::is_default")]
+    pub intent_routing: ponyllm_core::IntentRoutingConfig,
 }
 
 /// One aggregate (virtual) model: a client-visible name backed by an ordered
@@ -621,6 +627,8 @@ impl Default for GatewaySection {
             max_hops: None,
             middlewares: Vec::new(),
             masking: ponyllm_core::MaskingConfig::default(),
+            routing_groups: Vec::new(),
+            intent_routing: ponyllm_core::IntentRoutingConfig::default(),
             gateway_keys: Vec::new(),
             users: Vec::new(),
             antigravity_auto_refresh: default_antigravity_auto_refresh(),
