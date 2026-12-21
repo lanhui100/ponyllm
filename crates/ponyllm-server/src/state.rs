@@ -359,6 +359,8 @@ pub struct AppState {
     /// B002: per-token quota tracker (keyed by gateway key id), isomorphic to
     /// `user_tracker`; populated from `config.gateway_keys` at build/reload.
     pub token_tracker: Arc<ponyllm_core::TokenQuotaTracker>,
+    /// Concurrency-aware multi-window budget reservation & upstream spend-cap tracker.
+    pub budget_tracker: Arc<ponyllm_core::BudgetTracker>,
     /// B002: JWT signing secret (resolved from `PONYLLM_JWT_SECRET` env first,
     /// then `config.jwt_secret`; never persisted in TOML). `None` + enabled
     /// plane with login users fails closed at startup (see `AppState::new`).
@@ -777,6 +779,7 @@ impl AppState {
             model_breaker: Arc::new(parking_lot::RwLock::new(HashMap::new())),
             user_tracker,
             token_tracker,
+            budget_tracker: Arc::new(ponyllm_core::BudgetTracker::new()),
             jwt_secret,
             jwt_issuer: "ponyllm",
             user_plane_enabled,
@@ -2351,8 +2354,8 @@ impl AppState {
         // Aggregate (virtual) models: exact-name match, declared chain order.
         // Checked before auto/pinned so the feature owns one branch only; a
         // physical model name still wins (see `resolve_aggregate_targets`).
-        if !parsed.is_auto {
-            if let Some(resolved) = self.resolve_aggregate_targets(
+        let mut resolved = if !parsed.is_auto {
+            if let Some(res) = self.resolve_aggregate_targets(
                 parsed,
                 strategy,
                 &config,
@@ -2360,11 +2363,18 @@ impl AppState {
                 inbound,
                 required_modalities,
             ) {
-                return resolved;
+                res?
+            } else {
+                self.resolve_pinned_targets(
+                    parsed,
+                    strategy,
+                    &config,
+                    cached_provider.as_deref(),
+                    proto_override,
+                    inbound,
+                )?
             }
-        }
-
-        if parsed.is_auto {
+        } else {
             self.resolve_auto_targets(
                 parsed,
                 strategy,
@@ -2373,17 +2383,90 @@ impl AppState {
                 proto_override,
                 inbound,
                 required_modalities,
-            )
-        } else {
-            self.resolve_pinned_targets(
-                parsed,
-                strategy,
-                &config,
-                cached_provider.as_deref(),
-                proto_override,
-                inbound,
-            )
+            )?
+        };
+
+        // Exclude providers whose upstream spend caps are exhausted (and
+        // providers where every configured upstream key is spend-capped).
+        let now = ponyllm_core::now_unix_secs();
+        resolved.retain(|t| !self.is_provider_effectively_spend_capped(&t.provider_name, &config, now));
+
+        Ok(resolved)
+    }
+
+    /// Returns true if a provider has hit a provider-level spend cap, OR if it
+    /// has configured keys and EVERY key is currently spend-capped.
+    pub fn is_provider_effectively_spend_capped(
+        &self,
+        provider_name: &str,
+        config: &GatewayConfig,
+        now_secs: u64,
+    ) -> bool {
+        let Some(p) = config.providers.get(provider_name) else {
+            return false;
+        };
+        if !p.spend_caps.is_empty() {
+            let entity = crate::routes::gate::spend_cap_provider_entity(provider_name);
+            if self
+                .budget_tracker
+                .is_spend_capped(&entity, &p.spend_caps, now_secs)
+            {
+                return true;
+            }
         }
+        if !p.configured_key_ids.is_empty() && !p.key_spend_caps.is_empty() {
+            let all_keys_capped = p.configured_key_ids.iter().all(|kid| {
+                let Some(caps) = p.key_spend_caps.get(kid) else {
+                    return false;
+                };
+                let entity = crate::routes::gate::spend_cap_key_entity(provider_name, kid);
+                self.budget_tracker.is_spend_capped(&entity, caps, now_secs)
+            });
+            if all_keys_capped {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Return upstream key IDs for `provider_name` whose key-level spend caps
+    /// are currently exhausted, so `UpstreamExecutor::with_excluded_keys` skips them.
+    pub fn spend_capped_key_ids(&self, provider_name: &str) -> Vec<String> {
+        let cfg = self.config.read();
+        let Some(p) = cfg.providers.get(provider_name) else {
+            return Vec::new();
+        };
+        let now = ponyllm_core::now_unix_secs();
+        p.key_spend_caps
+            .iter()
+            .filter(|(kid, caps)| {
+                !caps.is_empty() && {
+                    let entity = crate::routes::gate::spend_cap_key_entity(provider_name, kid);
+                    self.budget_tracker.is_spend_capped(&entity, caps, now)
+                }
+            })
+            .map(|(kid, _)| kid.clone())
+            .collect()
+    }
+
+    /// Filter candidate targets by excluding any target whose model matches an
+    /// exhausted model-subset pattern for the caller's key.
+    pub fn filter_targets_for_spent_models(
+        &self,
+        targets: Vec<RoutedTarget>,
+        spent_patterns: &[String],
+    ) -> Vec<RoutedTarget> {
+        if spent_patterns.is_empty() {
+            return targets;
+        }
+        targets
+            .into_iter()
+            .filter(|t| {
+                !spent_patterns.iter().any(|pat| {
+                    ponyllm_core::user::model_matches_allowlist(pat, &t.physical_model)
+                })
+            })
+            .collect()
     }
 
     /// Resolve single best target

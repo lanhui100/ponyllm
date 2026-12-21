@@ -155,6 +155,24 @@ impl PricingConfig {
         let out_cost = (expected_output_tokens as f64 / 1_000_000.0) * out_rate;
         in_cost + out_cost
     }
+
+    /// Compute exact settled cost in USD from prompt, cached, and completion tokens.
+    pub fn calculate_cost(
+        &self,
+        prompt_tokens: u64,
+        cached_tokens: u64,
+        completion_tokens: u64,
+    ) -> f64 {
+        if self.is_free() {
+            return 0.0;
+        }
+        let (in_p, ca_p, out_p) = self.resolve_current_prices();
+        let non_cached = prompt_tokens.saturating_sub(cached_tokens);
+        let in_cost = (non_cached as f64 / 1_000_000.0) * in_p.max(0.0);
+        let ca_cost = (cached_tokens as f64 / 1_000_000.0) * ca_p.max(0.0);
+        let out_cost = (completion_tokens as f64 / 1_000_000.0) * out_p.max(0.0);
+        in_cost + ca_cost + out_cost
+    }
 }
 
 /// Provider billing model: Metered (Pay-as-you-go) or Plan (Periodic fixed quota)

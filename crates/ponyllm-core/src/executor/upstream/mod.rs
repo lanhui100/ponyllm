@@ -1284,7 +1284,7 @@ impl UpstreamExecutor {
     ) -> Result<(Value, String)> {
         let mut last_error = String::new();
         let mut last_kind = GatewayErrorKind::Internal;
-        let mut attempted_keys = Vec::new();
+        let mut attempted_keys = self.excluded_keys.clone();
         let mut attempt_kinds = Vec::new();
         // Antigravity keys already force-refreshed once this request (P0-3
         // stale-token recovery): a second 401 on the same key is genuine.

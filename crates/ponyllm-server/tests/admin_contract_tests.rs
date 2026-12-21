@@ -105,6 +105,7 @@ impl TestHarness {
             timeout_secs: None,
             ttfb_timeout_secs: None,
             retry_policy: Default::default(),
+            spend_caps: Vec::new(),
         };
 
         let mut providers = HashMap::new();

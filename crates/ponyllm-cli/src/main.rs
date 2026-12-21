@@ -177,6 +177,14 @@ fn build_gateway_config_and_pools(
                 rate_limits: p_sec.rate_limits,
                 egress_pool: p_sec.egress_pool.clone(),
                 egress_strategy: p_sec.egress_strategy.clone(),
+                spend_caps: p_sec.spend_caps.clone(),
+                key_spend_caps: p_sec
+                    .keys
+                    .iter()
+                    .filter(|k| !k.spend_caps.is_empty())
+                    .map(|k| (k.id.clone(), k.spend_caps.clone()))
+                    .collect(),
+                configured_key_ids: p_sec.keys.iter().map(|k| k.id.clone()).collect(),
             },
         );
         if !p_sec.retry_policy.is_empty() {

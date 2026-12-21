@@ -82,7 +82,8 @@ fn seed_provider_section() -> ProviderSection {
         egress_pool: vec![],
         egress_strategy: "round_robin".into(),
         retry_policy: Default::default(),
-    }
+    },
+    spend_caps: Vec::new(),
 }
 
 fn seed_provider_config() -> ProviderConfig {

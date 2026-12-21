@@ -108,6 +108,7 @@ impl WriteTestHarness {
             timeout_secs: None,
             ttfb_timeout_secs: None,
             retry_policy: Default::default(),
+            spend_caps: Vec::new(),
         };
 
         let mut providers = HashMap::new();
@@ -1441,6 +1442,7 @@ async fn test_provider_upstream_models() {
                 timeout_secs: None,
                 ttfb_timeout_secs: None,
                 retry_policy: Default::default(),
+                spend_caps: Vec::new(),
             },
         );
     }
@@ -1661,6 +1663,7 @@ async fn test_dial_test_blocked_target_refused() {
         timeout_secs: None,
         ttfb_timeout_secs: None,
         retry_policy: Default::default(),
+        spend_caps: Vec::new(),
     };
     let mut providers = HashMap::new();
     providers.insert("meta".to_string(), provider_sec);

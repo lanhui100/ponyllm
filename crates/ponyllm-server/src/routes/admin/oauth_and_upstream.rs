@@ -741,6 +741,7 @@ pub async fn handle_admin_authorize_antigravity(
                 egress_pool: vec![],
                 egress_strategy: ponyllm_config::default_egress_strategy(),
                 retry_policy: Default::default(),
+                spend_caps: Vec::new(),
             });
 
         // Ensure provider proxy is set to effective proxy if not configured,
@@ -771,6 +772,7 @@ pub async fn handle_admin_authorize_antigravity(
                 account_id: None,
                 priority: effective_priority,
                 weight: effective_weight,
+                spend_caps: Vec::new(),
             });
         }
         (p_sec.base_url.clone(), effective_priority, effective_weight)
@@ -808,6 +810,14 @@ pub async fn handle_admin_authorize_antigravity(
                 ttfb_timeout_secs: p_sec.ttfb_timeout_secs,
                 egress_pool: p_sec.egress_pool.clone(),
                 egress_strategy: p_sec.egress_strategy.clone(),
+                spend_caps: p_sec.spend_caps.clone(),
+                key_spend_caps: p_sec
+                    .keys
+                    .iter()
+                    .filter(|k| !k.spend_caps.is_empty())
+                    .map(|k| (k.id.clone(), k.spend_caps.clone()))
+                    .collect(),
+                configured_key_ids: p_sec.keys.iter().map(|k| k.id.clone()).collect(),
             });
         entry.default_protocol = p_sec.default_protocol;
         entry.proxy = p_sec.proxy.clone();

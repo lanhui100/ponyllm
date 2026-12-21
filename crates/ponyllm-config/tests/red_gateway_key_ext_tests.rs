@@ -24,7 +24,8 @@ fn full_token_entry() -> GatewayKeyEntry {
     entry.quota = Some(1_000_000);
     entry.user_owned = true;
     entry.created_by = Some("usr-007".to_string());
-    entry
+    entry,
+    budget_rules: Vec::new(),
 }
 
 /// GatewayKeyEntry 全字段 serde roundtrip：序列化→反序列化→逐字段相等。

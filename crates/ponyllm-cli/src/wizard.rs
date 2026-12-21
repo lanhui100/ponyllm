@@ -174,6 +174,7 @@ pub fn run_interactive_init(output_path: &str) -> Result<(), Box<dyn std::error:
                 account_id: None,
                 priority,
                 weight,
+                spend_caps: Vec::new(),
             });
 
             let add_another_key = Confirm::new("  是否为此提供商添加备用 Key (以启用故障无感倒换/池化)?")
@@ -228,6 +229,7 @@ pub fn run_interactive_init(output_path: &str) -> Result<(), Box<dyn std::error:
             egress_pool: Vec::new(),
             egress_strategy: ponyllm_config::default_egress_strategy(),
             retry_policy: Default::default(),
+            spend_caps: Vec::new(),
         });
 
         let add_another_provider = Confirm::new("是否继续配置其他大模型提供商?")

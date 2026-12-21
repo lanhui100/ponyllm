@@ -72,7 +72,8 @@ fn parse_provider(toml: &str) -> ProviderSection {
     cfg.providers
         .get("opencode-zen")
         .expect("provider opencode-zen must exist")
-        .clone()
+        .clone(),
+    spend_caps: Vec::new(),
 }
 
 // ---------- C1: parse / default / round-trip ----------

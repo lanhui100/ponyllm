@@ -2604,9 +2604,113 @@ pub struct StreamFailureContext {
 }
 
 /// Telemetry wrapper stream tracking TTFT on first emitted chunk and measuring TPS on completion.
+/// Optional RAII budget & upstream spend settlement hook attached to a
+/// [`TelemetryStream`]. Settles reservations and records upstream spend when
+/// the stream completes or is cancelled after emitting chunks; releases
+/// reservations cleanly on zero-chunk errors or early drops.
+pub struct StreamBudgetSettlement {
+    pub primary_reservation: Option<ponyllm_core::BudgetReservation>,
+    pub concrete_reservation: Option<ponyllm_core::BudgetReservation>,
+    pub budget_tracker: Arc<ponyllm_core::BudgetTracker>,
+    pub provider_name: String,
+    pub upstream_key_id: Option<String>,
+    pub pricing: ponyllm_core::pool::PricingConfig,
+    pub provider_spend_caps: Vec<ponyllm_core::SpendCapConfig>,
+    pub key_spend_caps: Vec<ponyllm_core::SpendCapConfig>,
+}
+
+impl StreamBudgetSettlement {
+    pub fn from_state(
+        state: &Arc<crate::state::AppState>,
+        provider_name: &str,
+        model_id: &str,
+        upstream_key_id: Option<String>,
+        primary_reservation: Option<ponyllm_core::BudgetReservation>,
+        concrete_reservation: Option<ponyllm_core::BudgetReservation>,
+    ) -> Self {
+        let (pricing, provider_spend_caps, key_spend_caps) = {
+            let cfg = state.config.read();
+            match cfg.providers.get(provider_name) {
+                Some(p) => {
+                    let k_caps = upstream_key_id
+                        .as_deref()
+                        .and_then(|kid| p.key_spend_caps.get(kid))
+                        .cloned()
+                        .unwrap_or_default();
+                    (p.get_model_pricing(model_id), p.spend_caps.clone(), k_caps)
+                }
+                None => (
+                    ponyllm_core::pool::PricingConfig::default(),
+                    Vec::new(),
+                    Vec::new(),
+                ),
+            }
+        };
+        Self {
+            primary_reservation,
+            concrete_reservation,
+            budget_tracker: state.budget_tracker.clone(),
+            provider_name: provider_name.to_string(),
+            upstream_key_id,
+            pricing,
+            provider_spend_caps,
+            key_spend_caps,
+        }
+    }
+
+    fn settle(
+        mut self,
+        prompt_tokens: u64,
+        completion_tokens: u64,
+        cached_tokens: u64,
+    ) {
+        let total_tokens = prompt_tokens.saturating_add(completion_tokens);
+        let cost_usd = self
+            .pricing
+            .calculate_cost(prompt_tokens, cached_tokens, completion_tokens);
+        if let Some(res) = self.primary_reservation.take() {
+            res.settle(total_tokens, cost_usd);
+        }
+        if let Some(res) = self.concrete_reservation.take() {
+            res.settle(total_tokens, cost_usd);
+        }
+        if cost_usd.is_finite() && cost_usd > 0.0 {
+            let now = ponyllm_core::now_unix_secs();
+            if !self.provider_spend_caps.is_empty() {
+                let entity =
+                    crate::routes::gate::spend_cap_provider_entity(&self.provider_name);
+                self.budget_tracker.record_spend(
+                    &entity,
+                    &self.provider_spend_caps,
+                    cost_usd,
+                    now,
+                );
+            }
+            if let Some(kid) = self.upstream_key_id.as_deref() {
+                if !self.key_spend_caps.is_empty() {
+                    let entity =
+                        crate::routes::gate::spend_cap_key_entity(&self.provider_name, kid);
+                    self.budget_tracker
+                        .record_spend(&entity, &self.key_spend_caps, cost_usd, now);
+                }
+            }
+        }
+    }
+
+    fn cancel(mut self) {
+        if let Some(res) = self.primary_reservation.take() {
+            res.cancel();
+        }
+        if let Some(res) = self.concrete_reservation.take() {
+            res.cancel();
+        }
+    }
+}
+
 pub struct TelemetryStream<S> {
     inner: S,
     failure_ctx: StreamFailureContext,
+    budget_settlement: Option<StreamBudgetSettlement>,
     first_token_time: Option<Instant>,
     last_chunk_time: Option<Instant>,
     gaps_ms: Vec<f64>,
@@ -2634,6 +2738,7 @@ impl<S> TelemetryStream<S> {
         Self {
             inner,
             failure_ctx,
+            budget_settlement: None,
             first_token_time: None,
             last_chunk_time: None,
             gaps_ms: Vec::new(),
@@ -2650,6 +2755,11 @@ impl<S> TelemetryStream<S> {
             completed: false,
             last_error: None,
         }
+    }
+
+    pub fn with_budget_settlement(mut self, hook: Option<StreamBudgetSettlement>) -> Self {
+        self.budget_settlement = hook;
+        self
     }
 
     fn observe_chunk(&mut self, item_bytes: &[u8]) {
@@ -2837,8 +2947,38 @@ where
                     let (sample, _avg_gap) = self.build_flow(now);
                     let stages = self.finish_stages(sample.ttft_ms, sample.downstream_ttft_ms);
                     if self.has_error {
+                        if let Some(hook) = self.budget_settlement.take() {
+                            if self.chunks_emitted == 0 {
+                                hook.cancel();
+                            } else {
+                                let comp = if sample.completion_tokens > 0 {
+                                    sample.completion_tokens
+                                } else {
+                                    sample.chunks
+                                };
+                                let eff_prompt = if sample.prompt_tokens > 0 {
+                                    sample.prompt_tokens
+                                } else {
+                                    self.failure_ctx.estimated_prompt_tokens
+                                };
+                                hook.settle(eff_prompt, comp, sample.cached_tokens);
+                            }
+                        }
                         self.emit_failure("stream terminated with error", Some(sample), stages);
                     } else {
+                        if let Some(hook) = self.budget_settlement.take() {
+                            let comp = if sample.completion_tokens > 0 {
+                                sample.completion_tokens
+                            } else {
+                                sample.chunks.max(1)
+                            };
+                            let eff_prompt = if sample.prompt_tokens > 0 {
+                                    sample.prompt_tokens
+                                } else {
+                                    self.failure_ctx.estimated_prompt_tokens
+                                };
+                                hook.settle(eff_prompt, comp, sample.cached_tokens);
+                        }
                         let resp_snippet = if !self.collected_text.is_empty() {
                             Some(self.collected_text.clone())
                         } else {
@@ -2906,6 +3046,23 @@ impl<S> Drop for TelemetryStream<S> {
                 };
                 if prompt > 0 || comp > 0 {
                     pool.record_tokens(kid, wall_ms, prompt, comp, sample.cached_tokens);
+                }
+            }
+            if let Some(hook) = self.budget_settlement.take() {
+                if self.chunks_emitted == 0 {
+                    hook.cancel();
+                } else {
+                    let comp = if sample.completion_tokens > 0 {
+                        sample.completion_tokens
+                    } else {
+                        sample.chunks
+                    };
+                    let eff_prompt = if sample.prompt_tokens > 0 {
+                                    sample.prompt_tokens
+                                } else {
+                                    self.failure_ctx.estimated_prompt_tokens
+                                };
+                                hook.settle(eff_prompt, comp, sample.cached_tokens);
                 }
             }
             if self.has_error || self.chunks_emitted == 0 {
@@ -3032,6 +3189,25 @@ where
     )
 }
 
+/// Same as [`wrap_telemetry_stream`], plus an optional [`StreamBudgetSettlement`]
+/// hook that settles concurrent budget reservations and records upstream spend
+/// when the stream finishes or drops.
+pub fn wrap_telemetry_stream_with_budget<S, E>(
+    stream: S,
+    failure_ctx: StreamFailureContext,
+    budget_settlement: Option<StreamBudgetSettlement>,
+) -> impl Stream<Item = Result<Bytes, E>> + Send + 'static
+where
+    S: Stream<Item = Result<Bytes, E>> + Send + Unpin + 'static,
+    E: Send + std::fmt::Display + 'static,
+{
+    downstream_heartbeat_guard(
+        TelemetryStream::new(crate::loop_guard::loop_guard_stream(stream), failure_ctx)
+            .with_budget_settlement(budget_settlement),
+        DEFAULT_DOWNSTREAM_HEARTBEAT_INTERVAL,
+    )
+}
+
 /// Format a protocol-appropriate SSE error frame for a mid-stream stall error
 /// so downstream clients receive an explicit terminal error instead of an abrupt
 /// HTTP chunk truncation / RST_STREAM.
@@ -3129,6 +3305,24 @@ where
 {
     let endpoint = failure_ctx.ctx.endpoint.clone();
     stall_error_to_sse(wrap_telemetry_stream(stream, failure_ctx), endpoint)
+}
+
+/// Same as [`wrap_telemetry_sse_stream`], plus an optional [`StreamBudgetSettlement`]
+/// hook for concurrency-aware reservation settlement and upstream spend-cap tracking.
+pub fn wrap_telemetry_sse_stream_with_budget<S, E>(
+    stream: S,
+    failure_ctx: StreamFailureContext,
+    budget_settlement: Option<StreamBudgetSettlement>,
+) -> impl Stream<Item = Result<Bytes, E>> + Send + 'static
+where
+    S: Stream<Item = Result<Bytes, E>> + Send + Unpin + 'static,
+    E: Send + std::fmt::Display + 'static,
+{
+    let endpoint = failure_ctx.ctx.endpoint.clone();
+    stall_error_to_sse(
+        wrap_telemetry_stream_with_budget(stream, failure_ctx, budget_settlement),
+        endpoint,
+    )
 }
 
 fn parse_lenient_u64(v: &serde_json::Value) -> Option<u64> {

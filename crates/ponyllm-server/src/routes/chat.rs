@@ -6,7 +6,7 @@ use crate::streaming::{
     collect_antigravity_sse_to_json, empty_stop_retry_delay, extract_usage_tokens,
     gemini_sse_to_openai_stream, is_transient_empty_stop_error, passthrough_sse,
     responses_sse_to_chat_stream, stall_guard, verify_antigravity_stream_preamble_with_deadline,
-    wrap_telemetry_sse_stream, AntigravityPreambleResult, StreamFailureContext,
+    wrap_telemetry_sse_stream_with_budget, AntigravityPreambleResult, StreamBudgetSettlement, StreamFailureContext,
     DEFAULT_PREAMBLE_DEADLINE, DEFAULT_TAIL_STALL_IDLE,
 };
 use axum::extract::State;
@@ -129,11 +129,21 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
         }
     }
 
-    // B002 token gate: per-key quota + model_limits intersection
-    // (user gate above runs first; this is the second, multiplicative gate).
-    if let Err(resp) = crate::routes::gate::token_gate(&state, &headers, &req.model) {
-        return resp;
-    }
+    // B002 token gate + Item 1 concurrency-aware budget reservation.
+    let prompt_hint = req.messages.first().and_then(extract_chat_prompt);
+    let est_budget_tokens =
+        crate::routes::gate::estimate_initial_tokens(prompt_hint.as_deref(), req.max_tokens);
+    let est_budget_usd = crate::routes::gate::estimate_initial_usd(est_budget_tokens);
+    let mut budget_reservation = match crate::routes::gate::token_gate_reserve(
+        &state,
+        &headers,
+        &req.model,
+        est_budget_tokens,
+        est_budget_usd,
+    ) {
+        Ok(res) => res,
+        Err(resp) => return resp,
+    };
 
     // 1. Extract optional X-Pony-Strategy header and X-Pony-Thinking header
     let header_strategy = headers
@@ -148,9 +158,10 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
     let requested_raw_model = parsed.raw_requested_model.clone();
 
     // 3. Resolve ranked target providers for multi-provider transparent failover (with hot cache probe)
-    let prompt_hint = req.messages.first().and_then(extract_chat_prompt);
     let required_modalities = req.required_modalities();
     let routing_start = Instant::now();
+    let spent_model_patterns =
+        crate::routes::gate::spent_model_patterns_for_headers(&state, &headers);
     let targets = match state.resolve_routed_targets_full(
         &parsed,
         header_strategy,
@@ -159,7 +170,23 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
         Some(ponyllm_core::pool::UpstreamProtocol::Chat),
         &required_modalities,
     ) {
-        Ok(ts) if !ts.is_empty() => ts,
+        Ok(ts) if !ts.is_empty() => {
+            let filtered = state.filter_targets_for_spent_models(ts, &spent_model_patterns);
+            if filtered.is_empty() {
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    Json(serde_json::json!({
+                        "error": {
+                            "message": format!("all candidate models for '{}' have exhausted their budget", req.model),
+                            "type": "rate_limit_error",
+                            "code": "budget_exhausted"
+                        }
+                    })),
+                )
+                    .into_response();
+            }
+            filtered
+        }
         Ok(_) => {
             return (
                 StatusCode::NOT_FOUND,
@@ -658,7 +685,20 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
             let slice = per_target_budget.unwrap_or_default();
             global.min(tokio::time::Instant::now() + slice)
         });
+        let mut concrete_reservation = match crate::routes::gate::reserve_for_concrete_model(
+            &state,
+            &headers,
+            &req.model,
+            &target.physical_model,
+            est_budget_tokens,
+            est_budget_usd,
+        ) {
+            Ok(r) => r,
+            Err(_) => continue,
+        };
+        let spend_capped_keys = state.spend_capped_key_ids(&target.provider_name);
         let executor = UpstreamExecutor::with_client(pool.clone(), http_client, max_retries)
+            .with_excluded_keys(&spend_capped_keys)
             .with_downstream_headers(&headers)
             .with_opencode_zen(is_opencode_zen_target(&target.provider_name, &target_url))
             .with_gemini_app2api(is_gemini_app2api_target(&target.provider_name, &target_url))
@@ -684,7 +724,7 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
             executor.max_retries,
         );
 
-        let mut collect_tried_keys: Vec<String> = Vec::new();
+        let mut collect_tried_keys: Vec<String> = spend_capped_keys.clone();
         if is_streaming {
             let current_executor = executor;
             let mut stream_attempt = 0;
@@ -694,7 +734,7 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                 .max(1);
             // R2: keys already tried by empty-STOP retries — fed back into
             // the executor so the next attempt selects a fresh key.
-            let mut empty_stop_tried_keys: Vec<String> = Vec::new();
+            let mut empty_stop_tried_keys: Vec<String> = spend_capped_keys.clone();
             // Per-key empty STOP attempt counter to allow in-place exponential backoff retries.
             let mut active_key_id: Option<String> = None;
             let mut active_key_empty_stop_count: usize = 0;
@@ -1066,6 +1106,14 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
 
                         // Mid-stream failures (after this started event) are appended
                         // by the telemetry wrapper with the same request_id.
+                        let stream_budget = StreamBudgetSettlement::from_state(
+                            &state,
+                            &target.provider_name,
+                            &target.physical_model,
+                            Some(winning_key_id.clone()),
+                            budget_reservation.take(),
+                            concrete_reservation.take(),
+                        );
                         let failure_ctx = StreamFailureContext {
                             bus: state.event_bus.clone(),
                             ctx: ctx.clone(),
@@ -1084,7 +1132,7 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                                     final_raw_stream,
                                     &target.physical_model,
                                 );
-                                let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
+                                let monitored = wrap_telemetry_sse_stream_with_budget(stream, failure_ctx, Some(stream_budget));
                                 axum::body::Body::from_stream(monitored)
                             }
                             ponyllm_core::pool::UpstreamProtocol::Responses => {
@@ -1092,12 +1140,12 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                                     final_raw_stream,
                                     &target.physical_model,
                                 );
-                                let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
+                                let monitored = wrap_telemetry_sse_stream_with_budget(stream, failure_ctx, Some(stream_budget));
                                 axum::body::Body::from_stream(monitored)
                             }
                             ponyllm_core::pool::UpstreamProtocol::Chat => {
                                 let stream = passthrough_sse(final_raw_stream);
-                                let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
+                                let monitored = wrap_telemetry_sse_stream_with_budget(stream, failure_ctx, Some(stream_budget));
                                 axum::body::Body::from_stream(monitored)
                             }
                             ponyllm_core::pool::UpstreamProtocol::Antigravity => {
@@ -1105,7 +1153,7 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                                     final_raw_stream,
                                     &target.physical_model,
                                 );
-                                let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
+                                let monitored = wrap_telemetry_sse_stream_with_budget(stream, failure_ctx, Some(stream_budget));
                                 axum::body::Body::from_stream(monitored)
                             }
                             ponyllm_core::pool::UpstreamProtocol::Gemini => {
@@ -1113,7 +1161,7 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                                     final_raw_stream,
                                     &target.physical_model,
                                 );
-                                let monitored = wrap_telemetry_sse_stream(stream, failure_ctx);
+                                let monitored = wrap_telemetry_sse_stream_with_budget(stream, failure_ctx, Some(stream_budget));
                                 axum::body::Body::from_stream(monitored)
                             }
                             ponyllm_core::pool::UpstreamProtocol::Systemone => {
@@ -1674,6 +1722,26 @@ async fn handle_chat_completions_inner(State(state): State<Arc<AppState>>, heade
                         &state,
                         &headers,
                         prompt_tokens + completion_tokens,
+                    );
+                    let cost_usd = crate::routes::gate::compute_cost_usd(
+                        &state,
+                        &target.provider_name,
+                        &target.physical_model,
+                        prompt_tokens,
+                        completion_tokens,
+                        cached_tokens,
+                    );
+                    if let Some(res) = budget_reservation.take() {
+                        res.settle(prompt_tokens + completion_tokens, cost_usd);
+                    }
+                    if let Some(res) = concrete_reservation.take() {
+                        res.settle(prompt_tokens + completion_tokens, cost_usd);
+                    }
+                    crate::routes::gate::record_upstream_spend(
+                        &state,
+                        &target.provider_name,
+                        winning_key_id.as_deref(),
+                        cost_usd,
                     );
                     if let Some(kid) = winning_key_id.as_deref() {
                         let wall_ms = std::time::SystemTime::now()

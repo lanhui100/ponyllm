@@ -275,6 +275,10 @@ pub struct GatewayKeyEntry {
     /// `None` = operator/CLI issued.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_by: Option<String>,
+    /// Multi-window concurrency-aware budget rules (hourly/daily/weekly/monthly/total,
+    /// tokens and/or USD, optional model-subset glob patterns).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub budget_rules: Vec<ponyllm_core::BudgetRule>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -428,6 +432,7 @@ pub fn generate_scoped_gateway_key(
             quota: None,
             user_owned: false,
             created_by: None,
+            budget_rules: Vec::new(),
         },
     )
 }
@@ -831,6 +836,10 @@ pub struct ProviderSection {
     /// Only meaningful when `egress_pool` is non-empty.
     #[serde(default = "default_egress_strategy")]
     pub egress_strategy: String,
+    /// Optional upstream provider-level spend caps (hourly/daily/weekly/monthly/total).
+    /// When any cap is exhausted, routing skips this provider until the window rolls over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spend_caps: Vec<ponyllm_core::SpendCapConfig>,
 }
 
 impl ProviderSection {
@@ -972,6 +981,10 @@ pub struct KeySection {
     pub priority: u32,
     #[serde(default = "default_weight")]
     pub weight: u32,
+    /// Optional upstream key-level spend caps (hourly/daily/weekly/monthly/total).
+    /// When any cap is exhausted, this key is excluded from selection until the window rolls over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spend_caps: Vec<ponyllm_core::SpendCapConfig>,
 }
 
 impl KeySection {
@@ -987,6 +1000,7 @@ impl KeySection {
             account_id: None,
             priority,
             weight,
+            spend_caps: Vec::new(),
         }
     }
 
@@ -1279,6 +1293,7 @@ impl ConfigFile {
                 egress_pool: Vec::new(),
                 egress_strategy: default_egress_strategy(),
                 retry_policy: RetryPolicyConfig::default(),
+                spend_caps: Vec::new(),
             });
         entry.base_url = base_url.to_string();
         entry.default_model = default_model.to_string();
@@ -1412,6 +1427,7 @@ impl ConfigFile {
                 account_id: None,
                 priority,
                 weight,
+                spend_caps: Vec::new(),
             });
         }
         Ok(())
@@ -1713,6 +1729,7 @@ mod tests {
             egress_pool: Vec::new(),
             egress_strategy: default_egress_strategy(),
                 retry_policy: RetryPolicyConfig::default(),
+            spend_caps: Vec::new(),
         };
         // No model override: full provider default.
         let resolved = prov.effective_rate_limits("m1").unwrap();
@@ -1769,6 +1786,7 @@ mod tests {
             egress_pool: Vec::new(),
             egress_strategy: default_egress_strategy(),
                 retry_policy: RetryPolicyConfig::default(),
+            spend_caps: Vec::new(),
         };
         assert_eq!(none_prov.effective_rate_limits("nope"), None);
     }

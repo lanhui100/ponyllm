@@ -174,6 +174,15 @@ pub struct ProviderConfig {
     /// of `ProviderSection::egress_strategy`. Only meaningful with a pool.
     #[serde(default = "default_egress_strategy")]
     pub egress_strategy: String,
+    /// Optional provider-level upstream spend caps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spend_caps: Vec<ponyllm_core::SpendCapConfig>,
+    /// Optional per-upstream-key spend caps (`key_id -> caps`).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub key_spend_caps: HashMap<String, Vec<ponyllm_core::SpendCapConfig>>,
+    /// Known upstream key IDs for this provider (used to detect when all keys are spend-capped).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub configured_key_ids: Vec<String>,
 }
 
 fn default_strategy() -> String {
@@ -206,6 +215,9 @@ impl Default for ProviderConfig {
             rate_limits: None,
             egress_pool: Vec::new(),
             egress_strategy: default_egress_strategy(),
+            spend_caps: Vec::new(),
+            key_spend_caps: HashMap::new(),
+            configured_key_ids: Vec::new(),
         }
     }
 }
