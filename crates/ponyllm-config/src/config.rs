@@ -126,9 +126,6 @@ pub struct GatewaySection {
     /// with HTTP 508 Loop Detected (default: 8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_hops: Option<u32>,
-    /// Declarative data-plane middlewares (`[[gateway.middlewares]]`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub middlewares: Vec<ponyllm_core::MiddlewareEntryConfig>,
     /// Scoped gateway keys (P1, task-21; contract `.agents/notes/auth-eval.md` §3.2).
     /// Empty = legacy single `api_key` (auto-mapped to `admin`, zero migration).
     /// Only password hashes are persisted, never plaintext.
@@ -198,6 +195,12 @@ pub struct GatewaySection {
     /// (legacy configs are byte-for-byte unaffected).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aggregate_models: Vec<AggregateModelSpec>,
+    /// Declarative data-plane middlewares (`[[gateway.middlewares]]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub middlewares: Vec<ponyllm_core::MiddlewareEntryConfig>,
+    /// Bidirectional outbound prompt masking & streaming restoration (`[gateway.masking]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::MaskingConfig::is_default")]
+    pub masking: ponyllm_core::MaskingConfig,
 }
 
 /// One aggregate (virtual) model: a client-visible name backed by an ordered
@@ -290,6 +293,10 @@ pub struct GatewayKeyEntry {
     /// tokens and/or USD, optional model-subset glob patterns).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub budget_rules: Vec<ponyllm_core::BudgetRule>,
+    /// Force outbound prompt masking and response restoration for this gateway key
+    /// even when `[gateway.masking].enabled` is `false`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub force_masking: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -444,6 +451,7 @@ pub fn generate_scoped_gateway_key(
             user_owned: false,
             created_by: None,
             budget_rules: Vec::new(),
+            force_masking: false,
         },
     )
 }
@@ -612,6 +620,7 @@ impl Default for GatewaySection {
             gateway_id: None,
             max_hops: None,
             middlewares: Vec::new(),
+            masking: ponyllm_core::MaskingConfig::default(),
             gateway_keys: Vec::new(),
             users: Vec::new(),
             antigravity_auto_refresh: default_antigravity_auto_refresh(),

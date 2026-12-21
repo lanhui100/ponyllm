@@ -6,6 +6,7 @@ pub mod endpoints;
 pub mod error;
 pub mod executor;
 pub mod jwt;
+pub mod masking;
 pub mod middleware;
 pub mod password;
 pub mod pool;
@@ -29,6 +30,10 @@ pub use endpoints::{
 pub use error::{CoreError, GatewayErrorKind, Result};
 pub use executor::*;
 pub use jwt::{Claims, JwtError};
+pub use masking::{
+    build_masking_middleware, BidirectionalMaskingMiddleware, CustomMaskRule, MaskingConfig,
+    MaskingEngine, MaskingSession, StreamUnmasker,
+};
 pub use middleware::{
     ContentFilterMiddleware, DataPlaneMiddleware, HeaderInjectMiddleware, HookFuture,
     MaxTokensClampMiddleware, MiddlewareAction, MiddlewareContext, MiddlewareEntryConfig,

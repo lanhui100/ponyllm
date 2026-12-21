@@ -517,6 +517,20 @@ pub fn provider_names_ordered(
     names
 }
 
+fn build_middleware_pipeline(config: &GatewayConfig) -> Arc<ponyllm_core::MiddlewarePipeline> {
+    let mut pipeline = ponyllm_core::MiddlewarePipeline::from_configs(&config.middlewares);
+    let force_mask_keys: HashSet<String> = config
+        .gateway_keys
+        .iter()
+        .filter(|k| k.force_masking && !k.revoked)
+        .map(|k| k.id.clone())
+        .collect();
+    if let Some(mask_mw) = ponyllm_core::build_masking_middleware(&config.masking, force_mask_keys) {
+        pipeline.push(mask_mw);
+    }
+    Arc::new(pipeline)
+}
+
 impl AppState {
     pub fn new(config: GatewayConfig) -> Self {
         let capacity = config.flight_recorder_capacity;
@@ -742,7 +756,7 @@ impl AppState {
                 format!("node-{}", &raw[..12])
             });
         let max_hops = config.max_hops.unwrap_or(ponyllm_core::DEFAULT_MAX_HOPS);
-        let middleware_pipeline = Arc::new(ponyllm_core::MiddlewarePipeline::from_configs(&config.middlewares));
+        let middleware_pipeline = build_middleware_pipeline(&config);
 
         Self {
             config: RwLock::new(config),
@@ -1623,9 +1637,7 @@ impl AppState {
             pools_guard.clone()
         };
 
-        let rebuilt_mw = Arc::new(ponyllm_core::MiddlewarePipeline::from_configs(
-            &new_config.middlewares,
-        ));
+        let rebuilt_mw = build_middleware_pipeline(&new_config);
         *self.middleware_pipeline.write() = rebuilt_mw;
         let mut config_guard = self.config.write();
         let mut pools_guard = self.pools.write();

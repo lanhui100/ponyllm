@@ -550,9 +550,6 @@ pub struct GatewayConfig {
     /// Maximum allowed cascading gateway hops (`X-Pony-Hops`, default 8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_hops: Option<u32>,
-    /// Declarative data-plane middlewares (`[[gateway.middlewares]]`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub middlewares: Vec<ponyllm_core::MiddlewareEntryConfig>,
     /// Scoped gateway keys (P1, task-21): verified by `auth::authenticate`
     /// (salted SHA-256, never plaintext). Empty = legacy single `api_key`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -627,6 +624,12 @@ pub struct GatewayConfig {
     pub provider_retry_policies: HashMap<String, ponyllm_core::executor::RetryPolicyConfig>,
     #[serde(default)]
     pub patience_secs: u64,
+    /// Declarative data-plane middlewares (`[[gateway.middlewares]]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub middlewares: Vec<ponyllm_core::MiddlewareEntryConfig>,
+    /// Bidirectional outbound prompt masking & streaming restoration (`[gateway.masking]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::MaskingConfig::is_default")]
+    pub masking: ponyllm_core::MaskingConfig,
 }
 
 fn default_admin_session_enabled() -> bool {
@@ -695,6 +698,7 @@ impl Default for GatewayConfig {
             gateway_id: None,
             max_hops: None,
             middlewares: Vec::new(),
+            masking: ponyllm_core::MaskingConfig::default(),
             gateway_keys: Vec::new(),
             users: Vec::new(),
             antigravity_auto_refresh: true,

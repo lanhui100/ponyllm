@@ -76,6 +76,7 @@ fn build_gateway_config_and_pools(
     gw_config.gateway_id = config_file.gateway.gateway_id.clone();
     gw_config.max_hops = config_file.gateway.max_hops;
     gw_config.middlewares = config_file.gateway.middlewares.clone();
+    gw_config.masking = config_file.gateway.masking.clone();
     gw_config.gateway_keys = config_file.gateway.gateway_keys.clone();
     gw_config.users = config_file.gateway.users.clone();
     gw_config.antigravity_auto_refresh = config_file.gateway.antigravity_auto_refresh;
