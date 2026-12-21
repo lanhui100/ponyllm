@@ -38,6 +38,7 @@ fn test_node_latency_metrics_dynamic_update_and_speed_scoring() {
         proxy: None,
         timeout_secs: None,
         ttfb_timeout_secs: None,
+        ..Default::default()
     };
 
     let p_slow = ProviderConfig {
@@ -71,6 +72,7 @@ fn test_node_latency_metrics_dynamic_update_and_speed_scoring() {
         proxy: None,
         timeout_secs: None,
         ttfb_timeout_secs: None,
+        ..Default::default()
     };
 
     providers.insert("fast_node".to_string(), p_fast);

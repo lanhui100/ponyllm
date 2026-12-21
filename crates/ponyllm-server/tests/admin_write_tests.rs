@@ -111,6 +111,7 @@ impl WriteTestHarness {
             spend_caps: Vec::new(),
             fallback_base_urls: Vec::new(),
             off_until: None,
+            ..Default::default()
         };
 
         let mut providers = HashMap::new();
@@ -185,6 +186,7 @@ impl WriteTestHarness {
                 proxy: None,
                 timeout_secs: None,
                 ttfb_timeout_secs: None,
+                ..Default::default()
             },
         );
 
@@ -1447,6 +1449,7 @@ async fn test_provider_upstream_models() {
                 spend_caps: Vec::new(),
                 fallback_base_urls: Vec::new(),
                 off_until: None,
+                ..Default::default()
             },
         );
     }
@@ -1487,6 +1490,7 @@ async fn test_provider_upstream_models() {
                 proxy: None,
                 timeout_secs: None,
                 ttfb_timeout_secs: None,
+                ..Default::default()
             },
         );
     }
@@ -1670,6 +1674,7 @@ async fn test_dial_test_blocked_target_refused() {
         spend_caps: Vec::new(),
         fallback_base_urls: Vec::new(),
         off_until: None,
+        ..Default::default()
     };
     let mut providers = HashMap::new();
     providers.insert("meta".to_string(), provider_sec);
@@ -1710,6 +1715,7 @@ async fn test_dial_test_blocked_target_refused() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 

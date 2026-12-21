@@ -51,6 +51,7 @@ fn antigravity_provider(base_url: &str, default_model: &str) -> ProviderConfig {
         timeout_secs: None,
         ttfb_timeout_secs: None,
         rate_limits: None,
+        ..Default::default()
     }
 }
 

@@ -84,6 +84,7 @@ async fn test_thinking_scrubbing_for_non_reasoning_models() {
             ttfb_timeout_secs: None,
             egress_pool: vec![],
             egress_strategy: "round_robin".to_string(),
+            ..Default::default()
         },
     );
 
@@ -253,6 +254,7 @@ async fn test_thinking_forwarding_and_clamping_for_reasoning_models() {
             ttfb_timeout_secs: None,
             egress_pool: vec![],
             egress_strategy: "round_robin".to_string(),
+            ..Default::default()
         },
     );
 
@@ -387,6 +389,7 @@ async fn test_cross_protocol_thinking_translation() {
             ttfb_timeout_secs: None,
             egress_pool: vec![],
             egress_strategy: "round_robin".to_string(),
+            ..Default::default()
         },
     );
 
@@ -502,6 +505,7 @@ async fn test_claude_opus_5_5_adaptive_thinking_gateway() {
             ttfb_timeout_secs: None,
             egress_pool: vec![],
             egress_strategy: "round_robin".to_string(),
+            ..Default::default()
         },
     );
 
@@ -636,6 +640,7 @@ async fn test_thinking_precedence_header_wins() {
             ttfb_timeout_secs: None,
             egress_pool: vec![],
             egress_strategy: "round_robin".to_string(),
+            ..Default::default()
         },
     );
 
@@ -750,6 +755,7 @@ async fn test_responses_upstream_thinking_serialization_omits_top_level_reasonin
             ttfb_timeout_secs: None,
             egress_pool: vec![],
             egress_strategy: "round_robin".to_string(),
+            ..Default::default()
         },
     );
 
@@ -870,6 +876,7 @@ async fn test_antigravity_gemini3_thinking_suffix_routing() {
             ttfb_timeout_secs: None,
             egress_pool: vec![],
             egress_strategy: "round_robin".to_string(),
+            ..Default::default()
         },
     );
 
@@ -1022,6 +1029,7 @@ async fn test_deepseek_thinking_mode_reasoning_content_backfill() {
             ttfb_timeout_secs: None,
             egress_pool: vec![],
             egress_strategy: "round_robin".to_string(),
+            ..Default::default()
         },
     );
 

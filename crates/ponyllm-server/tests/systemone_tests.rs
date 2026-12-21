@@ -53,6 +53,7 @@ async fn systemone_passthrough_preserves_body_and_records_usage() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
     config.providers.insert(
@@ -78,6 +79,7 @@ async fn systemone_passthrough_preserves_body_and_records_usage() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
     config.gateway_keys = Vec::new();
@@ -168,6 +170,7 @@ async fn spawn_systemone_test_gateway() -> (SocketAddr, Arc<AppState>) {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
     let state = Arc::new(AppState::new(config));
@@ -265,6 +268,7 @@ async fn systemone_laya_routing_and_alias_test() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
     let state = Arc::new(AppState::new(config));
@@ -382,6 +386,7 @@ async fn systemone_jev_fallback_to_laya_test() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
@@ -408,6 +413,7 @@ async fn systemone_jev_fallback_to_laya_test() {
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 

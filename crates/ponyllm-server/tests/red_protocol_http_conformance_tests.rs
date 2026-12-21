@@ -119,6 +119,7 @@ fn make_provider(base_url: &str, default_model: &str) -> ProviderConfig {
         proxy: None,
         timeout_secs: None,
         ttfb_timeout_secs: None,
+        ..Default::default()
     }
 }
 

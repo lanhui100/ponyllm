@@ -40,6 +40,7 @@ fn provider(base_url: String, model: &str, proto: UpstreamProtocol, price: f64) 
         proxy: None,
         timeout_secs: None,
         ttfb_timeout_secs: None,
+        ..Default::default()
     }
 }
 

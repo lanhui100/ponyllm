@@ -322,6 +322,7 @@ async fn spawn_systemone_gateway_with_pool(
             proxy: None,
             timeout_secs: None,
             ttfb_timeout_secs: None,
+            ..Default::default()
         },
     );
 
