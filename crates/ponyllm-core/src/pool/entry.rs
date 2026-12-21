@@ -303,6 +303,9 @@ pub struct ApiKeyEntry {
     /// classification and honest unlock hints, not for selection-time
     /// pre-rejection (ADR `2026-10-04-antigravity-group-quota-aware-scheduling`).
     pub quota_group_exhausted: Arc<RwLock<HashMap<String, DateTime<Utc>>>>,
+    /// Optional UNIX-second pause timestamp (`off_until`). While `now < off_until`,
+    /// `current_state()` returns `CoolingDown`; automatically wakes once `now >= off_until`.
+    pub off_until: RwLock<Option<i64>>,
 }
 
 // Manual Debug: `#[derive(Debug)]` would print `api_key` verbatim into
@@ -342,7 +345,21 @@ impl ApiKeyEntry {
             usage_tracker: Arc::new(crate::pool::usage::KeyUsageTracker::new()),
             short_meter: Arc::new(crate::pool::meter::ShortWindowMeter::new()),
             quota_group_exhausted: Arc::new(RwLock::new(HashMap::new())),
+            off_until: RwLock::new(None),
         }
+    }
+
+    pub fn with_off_until(self, off_until: Option<i64>) -> Self {
+        *self.off_until.write() = off_until;
+        self
+    }
+
+    pub fn set_off_until(&self, off_until: Option<i64>) {
+        *self.off_until.write() = off_until;
+    }
+
+    pub fn off_until(&self) -> Option<i64> {
+        *self.off_until.read()
     }
 
     pub fn with_account_id(mut self, account_id: Option<String>) -> Self {
@@ -372,6 +389,7 @@ impl ApiKeyEntry {
             usage_tracker: Arc::new(crate::pool::usage::KeyUsageTracker::new()),
             short_meter: Arc::new(crate::pool::meter::ShortWindowMeter::new()),
             quota_group_exhausted: Arc::new(RwLock::new(HashMap::new())),
+            off_until: RwLock::new(None),
         }
     }
 
@@ -403,6 +421,14 @@ impl ApiKeyEntry {
     pub fn current_state(&self) -> KeyState {
         if self.stats.disabled_reason.read().is_some() {
             return KeyState::Disabled;
+        }
+
+        // Timed pause (`off_until`): automatically wakes once `now >= off_until`.
+        if crate::transport_resilience::is_off_until_active(
+            *self.off_until.read(),
+            crate::transport_resilience::now_unix_secs_i64(),
+        ) {
+            return KeyState::CoolingDown;
         }
 
         // Fast read path: avoid write-lock contention under heavy concurrent reads
@@ -535,25 +561,55 @@ impl ApiKeyEntry {
         self.stats.consecutive_failures.store(0, Ordering::SeqCst);
     }
 
-    /// Remaining cooldown, if still cooling.
+    /// Remaining cooldown, if still cooling (including timed `off_until` pause).
     pub fn cooldown_remaining(&self) -> Option<Duration> {
-        let guard = self.stats.cooldown_until.read();
-        let until = (*guard)?;
-        let now = Instant::now();
-        if now < until {
-            Some(until - now)
-        } else {
-            None
+        let off_rem = (*self.off_until.read()).and_then(|ts| {
+            let now = crate::transport_resilience::now_unix_secs_i64();
+            if ts > now {
+                Some(Duration::from_secs((ts - now) as u64))
+            } else {
+                None
+            }
+        });
+        let cd_rem = (*self.stats.cooldown_until.read()).and_then(|until| {
+            let now = Instant::now();
+            if now < until {
+                Some(until - now)
+            } else {
+                None
+            }
+        });
+        match (off_rem, cd_rem) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
         }
     }
 
     /// Wall-clock instant the key is expected to recover, while still cooling.
     pub fn cooldown_reset_at(&self) -> Option<SystemTime> {
-        let until = (*self.stats.cooldown_until.read())?;
-        if Instant::now() >= until {
-            return None;
+        let off_reset = (*self.off_until.read()).and_then(|ts| {
+            let now = crate::transport_resilience::now_unix_secs_i64();
+            if ts > now {
+                Some(std::time::UNIX_EPOCH + Duration::from_secs(ts as u64))
+            } else {
+                None
+            }
+        });
+        let cd_reset = (*self.stats.cooldown_until.read()).and_then(|until| {
+            if Instant::now() < until {
+                *self.stats.cooldown_reset_at.read()
+            } else {
+                None
+            }
+        });
+        match (off_reset, cd_reset) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
         }
-        *self.stats.cooldown_reset_at.read()
     }
 
     /// Why this key is currently cooling down, when known.

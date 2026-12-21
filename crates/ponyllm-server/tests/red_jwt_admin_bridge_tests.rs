@@ -84,6 +84,8 @@ fn seed_provider_section() -> ProviderSection {
         retry_policy: Default::default(),
     },
     spend_caps: Vec::new(),
+    fallback_base_urls: Vec::new(),
+    off_until: None,
 }
 
 fn seed_provider_config() -> ProviderConfig {

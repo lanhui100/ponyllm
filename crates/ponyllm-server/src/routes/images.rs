@@ -415,7 +415,12 @@ async fn run_images_request(
                 .and_then(|p| p.effective_rate_limits(&parsed.clean_model_name));
             (rl, cfg.effective_ttfb_timeout(&provider_name), cfg.effective_retry_policy(&provider_name))
         };
-        let executor = UpstreamExecutor::with_client(pool.clone(), http_client, max_retries)
+        let executor = state.apply_transport_resilience(
+            UpstreamExecutor::with_client(pool.clone(), http_client, max_retries),
+            &provider_name,
+            &parsed.clean_model_name,
+            Some(&headers),
+        ).await
             .with_downstream_headers(&headers)
             .with_opencode_zen(is_opencode_zen_target(&provider_name, &target_url))
             .with_gemini_app2api(is_gemini_app2api_target(&provider_name, &target_url))

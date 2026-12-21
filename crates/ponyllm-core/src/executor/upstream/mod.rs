@@ -199,6 +199,20 @@ pub struct UpstreamExecutor {
     /// `Some` only when `egress_pool` is `Some`.
     egress_clients: Option<HashMap<String, reqwest::Client>>,
     retry_policy: RetryPolicyConfig,
+    /// Primary base URL for rewriting into `fallback_base_urls` on transport failover.
+    primary_base_url: Option<String>,
+    /// Ordered backup base URLs for multi-base-URL failover on transport/5xx errors.
+    fallback_base_urls: Vec<String>,
+    /// Shared per-base-URL health tracker (exponential cooldown + auto-recovery).
+    base_url_health: Option<Arc<crate::transport_resilience::BaseUrlHealthTracker>>,
+    /// Optional HTTP/1.1-only client for transparent H2/TLS downgrade retries.
+    http1_client: Option<reqwest::Client>,
+    /// Shared per-host HTTP/1.1 fallback TTL registry.
+    http1_fallback: Option<Arc<crate::transport_resilience::Http1FallbackRegistry>>,
+    /// Optional outbound `Via` header value for cascading gateway loop detection.
+    outbound_via: Option<String>,
+    /// Optional outbound `X-Pony-Hops` counter for cascading gateway loop detection.
+    outbound_hops: Option<u32>,
 }
 
 impl std::fmt::Debug for UpstreamExecutor {
@@ -486,7 +500,47 @@ impl UpstreamExecutor {
             egress_pool: None,
             egress_clients: None,
             retry_policy: RetryPolicyConfig::default(),
+            primary_base_url: None,
+            fallback_base_urls: Vec::new(),
+            base_url_health: None,
+            http1_client: None,
+            http1_fallback: None,
+            outbound_via: None,
+            outbound_hops: None,
         }
+    }
+
+    /// Configure backup base URLs and a shared health tracker for multi-base-URL failover.
+    pub fn with_fallback_base_urls(
+        mut self,
+        primary_base_url: impl Into<String>,
+        fallback_base_urls: Vec<String>,
+        tracker: Arc<crate::transport_resilience::BaseUrlHealthTracker>,
+    ) -> Self {
+        self.primary_base_url = Some(primary_base_url.into());
+        self.fallback_base_urls = fallback_base_urls;
+        self.base_url_health = Some(tracker);
+        self
+    }
+
+    /// Configure an HTTP/1.1-only fallback client and per-host TTL registry for
+    /// automatic HTTP/2 / TLS error downgrade.
+    pub fn with_http1_fallback(
+        mut self,
+        http1_client: reqwest::Client,
+        registry: Arc<crate::transport_resilience::Http1FallbackRegistry>,
+    ) -> Self {
+        self.http1_client = Some(http1_client);
+        self.http1_fallback = Some(registry);
+        self
+    }
+
+    /// Stamp outbound `Via` and `X-Pony-Hops` headers on upstream requests for
+    /// cascading gateway loop protection.
+    pub fn with_loop_guard_headers(mut self, via: String, hops: u32) -> Self {
+        self.outbound_via = Some(via);
+        self.outbound_hops = Some(hops);
+        self
     }
 
     pub fn with_retry_policy(mut self, policy: RetryPolicyConfig) -> Self {
@@ -634,13 +688,20 @@ impl UpstreamExecutor {
             }
         };
         let send_fut = async {
+            let map_reqwest_err = |e: reqwest::Error| {
+                if crate::transport_resilience::is_h2_or_tls_downgrade_error(&e) {
+                    format!("h2_tls_downgrade: {e}")
+                } else {
+                    e.to_string()
+                }
+            };
             if let Some(watch) = upload_watch {
                 tokio::select! {
-                    res = req.send() => res.map_err(|e| e.to_string()),
+                    res = req.send() => res.map_err(map_reqwest_err),
                     stall_msg = watch.wait_for_stall(DEFAULT_UPLOAD_STALL_TIMEOUT) => Err(stall_msg),
                 }
             } else {
-                req.send().await.map_err(|e| e.to_string())
+                req.send().await.map_err(map_reqwest_err)
             }
         };
         if let Some(timeout) = effective_timeout {
@@ -654,6 +715,135 @@ impl UpstreamExecutor {
         } else {
             send_fut.await
         }
+    }
+
+    /// Send a POST request with:
+    /// 1. Multi-base-URL failover (`fallback_base_urls` + `BaseUrlHealthTracker`),
+    /// 2. Automatic HTTP/2 -> HTTP/1.1 downgrade (`Http1FallbackRegistry` + `http1_client`)
+    ///    when a host trips H2/TLS framing errors or is pinned to HTTP/1.1.
+    async fn send_with_transport_resilience(
+        &self,
+        base_client: &reqwest::Client,
+        use_http1_fallback_client: bool,
+        primary_url: &str,
+        headers: &HeaderMap,
+        serialized_body: &[u8],
+        attempt: usize,
+    ) -> std::result::Result<reqwest::Response, String> {
+        let candidates: Vec<(String, String)> = match (&self.primary_base_url, &self.base_url_health) {
+            (Some(prim), Some(tracker)) if !self.fallback_base_urls.is_empty() => {
+                tracker.ordered_candidates(prim, &self.fallback_base_urls, primary_url)
+            }
+            _ => vec![(
+                self.primary_base_url.clone().unwrap_or_default(),
+                primary_url.to_string(),
+            )],
+        };
+
+        let total_candidates = candidates.len();
+        let mut last_err = String::new();
+
+        for (idx, (cand_base, cand_url)) in candidates.into_iter().enumerate() {
+            let has_more_candidates = idx + 1 < total_candidates;
+            let pinned_h1 = use_http1_fallback_client
+                && self.http1_client.is_some()
+                && self
+                    .http1_fallback
+                    .as_ref()
+                    .is_some_and(|reg| reg.should_use_http1(&cand_url));
+
+            let active_client = if pinned_h1 {
+                self.http1_client.as_ref().unwrap_or(base_client)
+            } else {
+                base_client
+            };
+
+            let (body, watch) = wrap_upload_body(serialized_body.to_vec());
+            let req = active_client
+                .post(&cand_url)
+                .headers(headers.clone())
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .header(reqwest::header::CONTENT_LENGTH, serialized_body.len())
+                .body(body);
+
+            let effective_attempt = if idx == 0 { attempt } else { attempt.max(1) };
+            let mut send_res = self.send_guarded(req, effective_attempt, watch).await;
+
+            // Automatic HTTP/2 -> HTTP/1.1 downgrade retry on H2/TLS transport errors
+            if let Err(ref err_str) = send_res {
+                if use_http1_fallback_client
+                    && !pinned_h1
+                    && crate::transport_resilience::is_h2_or_tls_downgrade_message(err_str)
+                {
+                    if let Some(ref h1_client) = self.http1_client {
+                        if let Some(ref reg) = self.http1_fallback {
+                            reg.mark_http1_fallback(&cand_url);
+                        }
+                        tracing::warn!(
+                            url = %cand_url,
+                            error = %err_str,
+                            "HTTP/2 or TLS transport error detected; retrying over HTTP/1.1-only client"
+                        );
+                        let (retry_body, retry_watch) = wrap_upload_body(serialized_body.to_vec());
+                        let retry_req = h1_client
+                            .post(&cand_url)
+                            .headers(headers.clone())
+                            .header(reqwest::header::CONTENT_TYPE, "application/json")
+                            .header(reqwest::header::CONTENT_LENGTH, serialized_body.len())
+                            .body(retry_body);
+                        send_res = self.send_guarded(retry_req, attempt.max(1), retry_watch).await;
+                    }
+                }
+            }
+
+            match send_res {
+                Ok(resp) => {
+                    let status = resp.status().as_u16();
+                    let is_gateway_5xx = matches!(status, 502 | 503 | 504 | 520..=529);
+                    if is_gateway_5xx && has_more_candidates {
+                        if let Some(ref tracker) = self.base_url_health {
+                            if !cand_base.is_empty() {
+                                tracker.record_failure(&cand_base);
+                            }
+                        }
+                        tracing::warn!(
+                            failed_base = %cand_base,
+                            status,
+                            "Upstream base URL returned gateway 5xx; failing over to next backup base URL"
+                        );
+                        continue;
+                    }
+                    if let Some(ref tracker) = self.base_url_health {
+                        if !cand_base.is_empty() {
+                            tracker.record_success(&cand_base);
+                        }
+                    }
+                    return Ok(resp);
+                }
+                Err(err_str) => {
+                    if err_str.contains("pre-commit wall-clock deadline exhausted") {
+                        return Err(err_str);
+                    }
+                    if let Some(ref tracker) = self.base_url_health {
+                        if !cand_base.is_empty() {
+                            tracker.record_failure(&cand_base);
+                        }
+                    }
+                    last_err = err_str;
+                    if has_more_candidates {
+                        tracing::warn!(
+                            failed_base = %cand_base,
+                            error = %last_err,
+                            "Upstream base URL transport error; failing over to next backup base URL"
+                        );
+                        continue;
+                    }
+                    return Err(last_err);
+                }
+            }
+        }
+
+        Err(last_err)
     }
 
     /// C1/C2/C3/C7: one recovery probe on the shortest-cooling exit when the
@@ -1108,6 +1298,21 @@ impl UpstreamExecutor {
     }
 
     async fn build_headers(&self, key: &ApiKeyEntry, body: Option<&Value>) -> Result<HeaderMap> {
+        let mut headers = self.build_headers_inner(key, body).await?;
+        if let Some(ref via) = self.outbound_via {
+            if let Ok(val) = HeaderValue::from_str(via) {
+                headers.insert(reqwest::header::VIA, val);
+            }
+        }
+        if let Some(hops) = self.outbound_hops {
+            if let Ok(val) = HeaderValue::from_str(&hops.to_string()) {
+                headers.insert("x-pony-hops", val);
+            }
+        }
+        Ok(headers)
+    }
+
+    async fn build_headers_inner(&self, key: &ApiKeyEntry, body: Option<&Value>) -> Result<HeaderMap> {
         let mut headers = HeaderMap::new();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
@@ -1498,43 +1703,20 @@ impl UpstreamExecutor {
             };
 
             let mut egress_entry: Option<Arc<EgressEntry>> = None;
-            let req = match &self.egress_pool {
-                None => self
-                    .client
-                    .post(url)
-                    .headers(headers),
+            let (selected_client, allow_h1_fallback) = match &self.egress_pool {
+                None => (&self.client, true),
                 Some(eg_pool) => match eg_pool.select_egress() {
                     Ok(entry) => {
-                        // `direct` exits dial on the base client; proxy exits
-                        // dial on the per-URL client (distinct exit IP per
-                        // proxy). Keep the selected entry so a quota 429 cools
-                        // exactly this exit.
-                        let client = entry
+                        let proxy_client = entry
                             .url
                             .as_deref()
-                            .and_then(|u| self.egress_clients.as_ref().and_then(|cs| cs.get(u)))
-                            .unwrap_or(&self.client);
+                            .and_then(|u| self.egress_clients.as_ref().and_then(|cs| cs.get(u)));
+                        let is_direct = proxy_client.is_none();
+                        let client = proxy_client.unwrap_or(&self.client);
                         egress_entry = Some(entry);
-                        client
-                            .post(url)
-                            .headers(headers)
+                        (client, is_direct)
                     }
                     Err(e) => {
-                        // Every egress is cooling (quota-bound) or the pool is
-                        // empty: all keys of this provider share the pool, so
-                        // no other key can succeed. Fail fast with
-                        // quota_exhausted (contract C6).
-                        //
-                        // C1 (2026-10-22 egress-cooldown-selfheal): BEFORE
-                        // failing fast, try ONE recovery probe on the
-                        // shortest-cooling exit (GET {base}/models through the
-                        // SAME exit, 3s hard timeout). A 200 + valid JSON body
-                        // unlocks that exit (C2) and we re-select on the
-                        // normal success path; anything else (non-200 /
-                        // malformed body / timeout / network error) silently
-                        // keeps the cooldown and the fail-fast below (C3 —
-                        // probe attempts never count toward the upstream
-                        // budget, C9 — probe failures never record the key).
                         let reselect = if self.egress_recovery_probe(url).await.is_some() {
                             eg_pool.select_egress()
                         } else {
@@ -1542,21 +1724,18 @@ impl UpstreamExecutor {
                         };
                         match reselect {
                             Ok(entry) => {
-                                // `direct` exits dial on the base client;
-                                // proxy exits dial on the per-URL client.
-                                let client = entry
+                                let proxy_client = entry
                                     .url
                                     .as_deref()
                                     .and_then(|u| {
                                         self.egress_clients
                                             .as_ref()
                                             .and_then(|cs| cs.get(u))
-                                    })
-                                    .unwrap_or(&self.client);
+                                    });
+                                let is_direct = proxy_client.is_none();
+                                let client = proxy_client.unwrap_or(&self.client);
                                 egress_entry = Some(entry);
-                                client
-                                    .post(url)
-                                    .headers(headers)
+                                (client, is_direct)
                             }
                             Err(e) => {
                                 last_error = format!("No available egress for {}: {}", key.id, e);
@@ -1583,17 +1762,8 @@ impl UpstreamExecutor {
                 },
             };
 
-            let (req, upload_watch) = match serde_json::to_vec(effective_body.as_ref()) {
-                Ok(bytes) => {
-                    let len = bytes.len();
-                    let (body, watch) = wrap_upload_body(bytes);
-                    (
-                        req.header(reqwest::header::CONTENT_TYPE, "application/json")
-                            .header(reqwest::header::CONTENT_LENGTH, len)
-                            .body(body),
-                        watch,
-                    )
-                }
+            let serialized_body = match serde_json::to_vec(effective_body.as_ref()) {
+                Ok(bytes) => bytes,
                 Err(e) => {
                     return Err(CoreError::AllRetriesFailed {
                         retries: attempt,
@@ -1603,7 +1773,16 @@ impl UpstreamExecutor {
                     });
                 }
             };
-            let resp = match self.send_guarded(req, attempt, upload_watch).await {
+            let resp = match self
+                .send_with_transport_resilience(
+                    selected_client,
+                    allow_h1_fallback,
+                    url,
+                    &headers,
+                    &serialized_body,
+                    attempt,
+                )
+                .await {
                 Ok(r) => r,
                 Err(err_str) => {
                     if err_str.contains("pre-commit wall-clock deadline exhausted") {
@@ -2335,43 +2514,20 @@ impl UpstreamExecutor {
             };
 
             let mut egress_entry: Option<Arc<EgressEntry>> = None;
-            let req = match &self.egress_pool {
-                None => self
-                    .client
-                    .post(url)
-                    .headers(headers),
+            let (selected_client, allow_h1_fallback) = match &self.egress_pool {
+                None => (&self.client, true),
                 Some(eg_pool) => match eg_pool.select_egress() {
                     Ok(entry) => {
-                        // `direct` exits dial on the base client; proxy exits
-                        // dial on the per-URL client (distinct exit IP per
-                        // proxy). Keep the selected entry so a quota 429 cools
-                        // exactly this exit.
-                        let client = entry
+                        let proxy_client = entry
                             .url
                             .as_deref()
-                            .and_then(|u| self.egress_clients.as_ref().and_then(|cs| cs.get(u)))
-                            .unwrap_or(&self.client);
+                            .and_then(|u| self.egress_clients.as_ref().and_then(|cs| cs.get(u)));
+                        let is_direct = proxy_client.is_none();
+                        let client = proxy_client.unwrap_or(&self.client);
                         egress_entry = Some(entry);
-                        client
-                            .post(url)
-                            .headers(headers)
+                        (client, is_direct)
                     }
                     Err(e) => {
-                        // Every egress is cooling (quota-bound) or the pool is
-                        // empty: all keys of this provider share the pool, so
-                        // no other key can succeed. Fail fast with
-                        // quota_exhausted (contract C6).
-                        //
-                        // C1 (2026-10-22 egress-cooldown-selfheal): BEFORE
-                        // failing fast, try ONE recovery probe on the
-                        // shortest-cooling exit (GET {base}/models through the
-                        // SAME exit, 3s hard timeout). A 200 + valid JSON body
-                        // unlocks that exit (C2) and we re-select on the
-                        // normal success path; anything else (non-200 /
-                        // malformed body / timeout / network error) silently
-                        // keeps the cooldown and the fail-fast below (C3 —
-                        // probe attempts never count toward the upstream
-                        // budget, C9 — probe failures never record the key).
                         let reselect = if self.egress_recovery_probe(url).await.is_some() {
                             eg_pool.select_egress()
                         } else {
@@ -2379,21 +2535,18 @@ impl UpstreamExecutor {
                         };
                         match reselect {
                             Ok(entry) => {
-                                // `direct` exits dial on the base client;
-                                // proxy exits dial on the per-URL client.
-                                let client = entry
+                                let proxy_client = entry
                                     .url
                                     .as_deref()
                                     .and_then(|u| {
                                         self.egress_clients
                                             .as_ref()
                                             .and_then(|cs| cs.get(u))
-                                    })
-                                    .unwrap_or(&self.client);
+                                    });
+                                let is_direct = proxy_client.is_none();
+                                let client = proxy_client.unwrap_or(&self.client);
                                 egress_entry = Some(entry);
-                                client
-                                    .post(url)
-                                    .headers(headers)
+                                (client, is_direct)
                             }
                             Err(e) => {
                                 last_error = format!("No available egress for {}: {}", key.id, e);
@@ -2420,17 +2573,8 @@ impl UpstreamExecutor {
                 },
             };
 
-            let (req, upload_watch) = match serde_json::to_vec(effective_body.as_ref()) {
-                Ok(bytes) => {
-                    let len = bytes.len();
-                    let (body, watch) = wrap_upload_body(bytes);
-                    (
-                        req.header(reqwest::header::CONTENT_TYPE, "application/json")
-                            .header(reqwest::header::CONTENT_LENGTH, len)
-                            .body(body),
-                        watch,
-                    )
-                }
+            let serialized_body = match serde_json::to_vec(effective_body.as_ref()) {
+                Ok(bytes) => bytes,
                 Err(e) => {
                     return Err(CoreError::AllRetriesFailed {
                         retries: attempt,
@@ -2440,7 +2584,16 @@ impl UpstreamExecutor {
                     });
                 }
             };
-            let resp = match self.send_guarded(req, attempt, upload_watch).await {
+            let resp = match self
+                .send_with_transport_resilience(
+                    selected_client,
+                    allow_h1_fallback,
+                    url,
+                    &headers,
+                    &serialized_body,
+                    attempt,
+                )
+                .await {
                 Ok(r) => r,
                 Err(err_str) => {
                     if err_str.contains("pre-commit wall-clock deadline exhausted") {

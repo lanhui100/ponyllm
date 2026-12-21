@@ -11,6 +11,7 @@ pub mod pool;
 pub mod sentry;
 pub mod telemetry;
 pub mod token_quota;
+pub mod transport_resilience;
 pub mod user;
 
 pub use budget::{
@@ -30,6 +31,12 @@ pub use jwt::{Claims, JwtError};
 pub use pool::*;
 pub use telemetry::*;
 pub use token_quota::{TokenQuotaError, TokenQuotaTracker};
+pub use transport_resilience::{
+    check_and_advance_loop_headers, is_h2_or_tls_downgrade_error, is_h2_or_tls_downgrade_message,
+    is_off_until_active, now_unix_secs_i64, rewrite_url_with_base, BaseUrlHealthTracker,
+    Http1FallbackRegistry, LoopDetectedError, LoopGuardForwardHeaders, DEFAULT_HTTP1_FALLBACK_TTL,
+    DEFAULT_MAX_HOPS,
+};
 pub use user::{
     role_has_permission, role_permissions, Permission, UserCheckError, UserEntry, UserQuotaTracker,
     UserRole,

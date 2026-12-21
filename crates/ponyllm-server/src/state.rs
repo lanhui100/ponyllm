@@ -361,6 +361,18 @@ pub struct AppState {
     pub token_tracker: Arc<ponyllm_core::TokenQuotaTracker>,
     /// Concurrency-aware multi-window budget reservation & upstream spend-cap tracker.
     pub budget_tracker: Arc<ponyllm_core::BudgetTracker>,
+    /// Per-base-URL transport health tracker for multi-base-URL provider failover.
+    pub base_url_health: Arc<ponyllm_core::BaseUrlHealthTracker>,
+    /// Per-host TTL registry for automatic HTTP/2 -> HTTP/1.1 downgrade on H2/TLS errors.
+    pub http1_fallback: Arc<ponyllm_core::Http1FallbackRegistry>,
+    /// Prebuilt HTTP/1.1-only direct client for transparent H2/TLS downgrade retries.
+    http1_direct_client: reqwest::Client,
+    /// Cached HTTP/1.1-only proxy/timeout clients keyed identically to `proxy_clients`.
+    http1_proxy_clients: RwLock<HashMap<String, reqwest::Client>>,
+    /// Stable node identifier for this gateway instance in `Via` loop-guard headers.
+    pub gateway_node_id: String,
+    /// Maximum allowed cascading gateway hops (`X-Pony-Hops`) before returning HTTP 508.
+    pub max_hops: u32,
     /// B002: JWT signing secret (resolved from `PONYLLM_JWT_SECRET` env first,
     /// then `config.jwt_secret`; never persisted in TOML). `None` + enabled
     /// plane with login users fails closed at startup (see `AppState::new`).
@@ -711,6 +723,24 @@ impl AppState {
                  but no JWT secret (set PONYLLM_JWT_SECRET env or config jwt_secret)"
             );
         }
+        let http1_direct_client =
+            ponyllm_core::executor::create_http1_only_upstream_http_client_with_timeout(
+                None,
+                config.use_system_proxy,
+                std::time::Duration::from_secs(config.upstream_timeout_secs),
+            );
+        let gateway_node_id = config
+            .gateway_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                let raw = uuid::Uuid::new_v4().simple().to_string();
+                format!("node-{}", &raw[..12])
+            });
+        let max_hops = config.max_hops.unwrap_or(ponyllm_core::DEFAULT_MAX_HOPS);
+
         Self {
             config: RwLock::new(config),
             pools,
@@ -780,6 +810,12 @@ impl AppState {
             user_tracker,
             token_tracker,
             budget_tracker: Arc::new(ponyllm_core::BudgetTracker::new()),
+            base_url_health: Arc::new(ponyllm_core::BaseUrlHealthTracker::new()),
+            http1_fallback: Arc::new(ponyllm_core::Http1FallbackRegistry::default()),
+            http1_direct_client,
+            http1_proxy_clients: RwLock::new(HashMap::new()),
+            gateway_node_id,
+            max_hops,
             jwt_secret,
             jwt_issuer: "ponyllm",
             user_plane_enabled,
@@ -1029,6 +1065,139 @@ impl AppState {
     /// Return the HTTP client for the given provider (inherits provider default proxy).
     pub fn http_client_for_provider(&self, provider_name: &str) -> reqwest::Client {
         self.http_client_for_target(provider_name, "")
+    }
+
+    /// Dynamic gateway node identifier for `Via` loop protection (honors hot-reload).
+    pub fn effective_gateway_node_id(&self) -> String {
+        let cfg = self.config.read();
+        cfg.gateway_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| self.gateway_node_id.clone())
+    }
+
+    /// Dynamic max cascading gateway hops (honors hot-reload).
+    pub fn effective_max_hops(&self) -> u32 {
+        self.config
+            .read()
+            .max_hops
+            .unwrap_or(self.max_hops)
+    }
+
+    /// Return a cached HTTP/1.1-only upstream client for `(provider_name, model_name)`
+    /// matching the same proxy and timeout settings as `http_client_for_target`.
+    pub fn http1_client_for_target(&self, provider_name: &str, model_name: &str) -> reqwest::Client {
+        let cfg = self.config.read();
+        let timeout_secs = cfg
+            .providers
+            .get(provider_name)
+            .and_then(|p| p.effective_timeout_secs_for_model(model_name))
+            .unwrap_or(cfg.upstream_timeout_secs);
+        let timeout = std::time::Duration::from_secs(timeout_secs);
+        let gw_timeout = std::time::Duration::from_secs(cfg.upstream_timeout_secs);
+        let use_sys = cfg.use_system_proxy;
+        let has_egress_pool = cfg
+            .providers
+            .get(provider_name)
+            .map(|p| !p.egress_pool.is_empty())
+            .unwrap_or(false);
+        let proxy_url: Option<String> = if has_egress_pool {
+            None
+        } else {
+            cfg.effective_proxy_url_for(provider_name, model_name)
+        };
+        drop(cfg);
+
+        let proxy_opt = proxy_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+
+        if timeout == gw_timeout && proxy_opt.is_none() {
+            return self.http1_direct_client.clone();
+        }
+        let cache_key = proxy_client_key(proxy_opt.unwrap_or(""), timeout);
+        if let Some(c) = self.http1_proxy_clients.read().get(&cache_key) {
+            return c.clone();
+        }
+        let mut write = self.http1_proxy_clients.write();
+        if let Some(c) = write.get(&cache_key) {
+            return c.clone();
+        }
+        let client = ponyllm_core::executor::create_http1_only_upstream_http_client_with_timeout(
+            proxy_opt,
+            use_sys,
+            timeout,
+        );
+        write.insert(cache_key, client.clone());
+        client
+    }
+
+    /// Attach Item 2 transport-resilience capabilities to an `UpstreamExecutor`:
+    /// 1. Multi-base-URL failover (`fallback_base_urls` + `base_url_health`) with
+    ///    full SSRF/egress-guard validation on every backup base URL,
+    /// 2. Automatic HTTP/2 -> HTTP/1.1 downgrade (`http1_client` + `http1_fallback`),
+    /// 3. Outbound `Via` / `X-Pony-Hops` loop-guard headers stamped by `loop_guard_middleware`.
+    pub async fn apply_transport_resilience(
+        &self,
+        mut executor: ponyllm_core::UpstreamExecutor,
+        provider_name: &str,
+        model_name: &str,
+        inbound_headers: Option<&axum::http::HeaderMap>,
+    ) -> ponyllm_core::UpstreamExecutor {
+        let (primary_base, fallbacks) = {
+            let cfg = self.config.read();
+            cfg.providers
+                .get(provider_name)
+                .map(|p| (p.base_url.clone(), p.fallback_base_urls.clone()))
+                .unwrap_or_default()
+        };
+        if !fallbacks.is_empty() && !primary_base.is_empty() {
+            let mut safe_fallbacks = Vec::with_capacity(fallbacks.len());
+            for fb in fallbacks {
+                match self
+                    .data_plane_egress_guard_for_target(provider_name, model_name, &fb)
+                    .await
+                {
+                    Ok(()) => safe_fallbacks.push(fb),
+                    Err(reason) => {
+                        tracing::warn!(
+                            provider = %provider_name,
+                            fallback_base_url = %fb,
+                            reason = %reason,
+                            "Skipping fallback_base_url blocked by data-plane egress guard"
+                        );
+                    }
+                }
+            }
+            if !safe_fallbacks.is_empty() {
+                executor = executor.with_fallback_base_urls(
+                    primary_base,
+                    safe_fallbacks,
+                    self.base_url_health.clone(),
+                );
+            }
+        }
+        executor = executor.with_http1_fallback(
+            self.http1_client_for_target(provider_name, model_name),
+            self.http1_fallback.clone(),
+        );
+        if let Some(hdrs) = inbound_headers {
+            let via = hdrs
+                .get("x-pony-outbound-via")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
+            let hops = hdrs
+                .get("x-pony-outbound-hops")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.parse::<u32>().ok());
+            if let (Some(v), Some(h)) = (via, hops) {
+                executor = executor.with_loop_guard_headers(v, h);
+            }
+        }
+        executor
     }
 
     /// Build per-provider egress pools from a runtime config (contract
@@ -2389,7 +2558,14 @@ impl AppState {
         // Exclude providers whose upstream spend caps are exhausted (and
         // providers where every configured upstream key is spend-capped).
         let now = ponyllm_core::now_unix_secs();
-        resolved.retain(|t| !self.is_provider_effectively_spend_capped(&t.provider_name, &config, now));
+        let now_i64 = ponyllm_core::now_unix_secs_i64();
+        resolved.retain(|t| {
+            let paused = config
+                .providers
+                .get(&t.provider_name)
+                .is_some_and(|p| ponyllm_core::is_off_until_active(p.off_until, now_i64));
+            !paused && !self.is_provider_effectively_spend_capped(&t.provider_name, &config, now)
+        });
 
         Ok(resolved)
     }

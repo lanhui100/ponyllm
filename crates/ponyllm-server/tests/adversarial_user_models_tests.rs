@@ -64,6 +64,8 @@ fn provider_section(base_url: &str, default_model: &str, models: &[&str]) -> Pro
     }))
     .expect("ProviderSection 必须能从契约最小 JSON 反序列化（serde default 兜底）"),
     spend_caps: Vec::new(),
+    fallback_base_urls: Vec::new(),
+    off_until: None,
 }
 
 fn provider_runtime(section: &ProviderSection) -> ProviderConfig {

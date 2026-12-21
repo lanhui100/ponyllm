@@ -118,6 +118,14 @@ pub struct GatewaySection {
     /// fail-fast at parse time (never silently fall back).
     #[serde(default = "default_auth_compat")]
     pub auth_compat: AuthCompat,
+    /// Optional explicit gateway node identifier used in outbound `Via` headers
+    /// for cascading gateway loop detection (`ponyllm/<gateway_id>`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_id: Option<String>,
+    /// Maximum allowed cascading gateway hops (`X-Pony-Hops`) before rejecting
+    /// with HTTP 508 Loop Detected (default: 8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_hops: Option<u32>,
     /// Scoped gateway keys (P1, task-21; contract `.agents/notes/auth-eval.md` §3.2).
     /// Empty = legacy single `api_key` (auto-mapped to `admin`, zero migration).
     /// Only password hashes are persisted, never plaintext.
@@ -598,6 +606,8 @@ impl Default for GatewaySection {
             admin_allow_wildcard_if_match: default_admin_allow_wildcard_if_match(),
             telemetry_snapshot_path: None,
             auth_compat: default_auth_compat(),
+            gateway_id: None,
+            max_hops: None,
             gateway_keys: Vec::new(),
             users: Vec::new(),
             antigravity_auto_refresh: default_antigravity_auto_refresh(),
@@ -840,6 +850,13 @@ pub struct ProviderSection {
     /// When any cap is exhausted, routing skips this provider until the window rolls over.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spend_caps: Vec<ponyllm_core::SpendCapConfig>,
+    /// Optional ordered backup base URLs for multi-base-URL transport failover.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback_base_urls: Vec<String>,
+    /// Optional UNIX-second pause timestamp (`off_until`). While `now < off_until`,
+    /// routing skips this provider; automatically wakes once `now >= off_until`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_until: Option<i64>,
 }
 
 impl ProviderSection {
@@ -985,6 +1002,10 @@ pub struct KeySection {
     /// When any cap is exhausted, this key is excluded from selection until the window rolls over.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spend_caps: Vec<ponyllm_core::SpendCapConfig>,
+    /// Optional UNIX-second pause timestamp (`off_until`). While `now < off_until`,
+    /// this key is treated as cooling down and auto-wakes once `now >= off_until`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_until: Option<i64>,
 }
 
 impl KeySection {
@@ -1001,6 +1022,7 @@ impl KeySection {
             priority,
             weight,
             spend_caps: Vec::new(),
+            off_until: None,
         }
     }
 
@@ -1294,6 +1316,8 @@ impl ConfigFile {
                 egress_strategy: default_egress_strategy(),
                 retry_policy: RetryPolicyConfig::default(),
                 spend_caps: Vec::new(),
+                fallback_base_urls: Vec::new(),
+                off_until: None,
             });
         entry.base_url = base_url.to_string();
         entry.default_model = default_model.to_string();
@@ -1428,6 +1452,7 @@ impl ConfigFile {
                 priority,
                 weight,
                 spend_caps: Vec::new(),
+                off_until: None,
             });
         }
         Ok(())
@@ -1730,6 +1755,8 @@ mod tests {
             egress_strategy: default_egress_strategy(),
                 retry_policy: RetryPolicyConfig::default(),
             spend_caps: Vec::new(),
+            fallback_base_urls: Vec::new(),
+            off_until: None,
         };
         // No model override: full provider default.
         let resolved = prov.effective_rate_limits("m1").unwrap();
@@ -1787,6 +1814,8 @@ mod tests {
             egress_strategy: default_egress_strategy(),
                 retry_policy: RetryPolicyConfig::default(),
             spend_caps: Vec::new(),
+            fallback_base_urls: Vec::new(),
+            off_until: None,
         };
         assert_eq!(none_prov.effective_rate_limits("nope"), None);
     }

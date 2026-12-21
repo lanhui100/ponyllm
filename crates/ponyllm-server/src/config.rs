@@ -183,6 +183,12 @@ pub struct ProviderConfig {
     /// Known upstream key IDs for this provider (used to detect when all keys are spend-capped).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub configured_key_ids: Vec<String>,
+    /// Ordered backup base URLs for multi-base-URL transport failover.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback_base_urls: Vec<String>,
+    /// Optional UNIX-second pause timestamp (`off_until`) with automatic wake-up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_until: Option<i64>,
 }
 
 fn default_strategy() -> String {
@@ -218,6 +224,8 @@ impl Default for ProviderConfig {
             spend_caps: Vec::new(),
             key_spend_caps: HashMap::new(),
             configured_key_ids: Vec::new(),
+            fallback_base_urls: Vec::new(),
+            off_until: None,
         }
     }
 }
@@ -536,6 +544,12 @@ pub struct GatewayConfig {
     /// runtime config. Old configs without the field deserialize to `dual`.
     #[serde(default = "default_auth_compat")]
     pub auth_compat: ponyllm_config::AuthCompat,
+    /// Optional explicit gateway node identifier for `Via` loop protection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_id: Option<String>,
+    /// Maximum allowed cascading gateway hops (`X-Pony-Hops`, default 8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_hops: Option<u32>,
     /// Scoped gateway keys (P1, task-21): verified by `auth::authenticate`
     /// (salted SHA-256, never plaintext). Empty = legacy single `api_key`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -675,6 +689,8 @@ impl Default for GatewayConfig {
             admin_write_enabled: false,
             telemetry_snapshot_path: None,
             auth_compat: default_auth_compat(),
+            gateway_id: None,
+            max_hops: None,
             gateway_keys: Vec::new(),
             users: Vec::new(),
             antigravity_auto_refresh: true,

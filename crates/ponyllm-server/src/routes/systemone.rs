@@ -29,6 +29,7 @@ const SYSTEMONE_MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 /// schema opaque to this route.
 pub async fn handle_systemone(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
     AppJson(body): AppJson<Value>,
 ) -> impl IntoResponse {
     let start = Instant::now();
@@ -131,7 +132,12 @@ pub async fn handle_systemone(
             let cfg = state.config.read();
             (cfg.max_retries, cfg.effective_ttfb_timeout(&provider), cfg.effective_retry_policy(&provider))
         };
-        let executor = UpstreamExecutor::with_client(pool.clone(), client, max_retries)
+        let executor = state.apply_transport_resilience(
+            UpstreamExecutor::with_client(pool.clone(), client, max_retries),
+            &provider,
+            &target.physical_model,
+            Some(&headers),
+        ).await
             .with_opencode_zen(is_opencode_zen_target(&provider, &target_url))
             .with_gemini_app2api(is_gemini_app2api_target(&provider, &target_url))
             .with_systemone(true)

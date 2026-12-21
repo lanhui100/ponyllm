@@ -162,6 +162,7 @@ pub async fn handle_admin_create_key(
         priority: final_priority,
         weight: final_weight,
         spend_caps: Vec::new(),
+        off_until: None,
     });
 
     let new_ver = match save_store_config(&state, &mut file, &store_version).await {
@@ -182,6 +183,7 @@ pub async fn handle_admin_create_key(
                     priority: final_priority,
                     weight: final_weight,
                     spend_caps: Vec::new(),
+                    off_until: None,
                 },
             ),
             None => ApiKeyEntry::new(&key_id, &payload.api_key, final_priority, final_weight),

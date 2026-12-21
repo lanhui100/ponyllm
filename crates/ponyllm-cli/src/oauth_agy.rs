@@ -255,6 +255,8 @@ pub async fn handle_key_auth_agy(
                 egress_strategy: ponyllm_config::default_egress_strategy(),
                 retry_policy: Default::default(),
                 spend_caps: Vec::new(),
+                fallback_base_urls: Vec::new(),
+                off_until: None,
             }
         });
 
@@ -278,6 +280,7 @@ pub async fn handle_key_auth_agy(
                 priority,
                 weight,
                 spend_caps: Vec::new(),
+                off_until: None,
             });
         }
         p_sec.base_url.clone()

@@ -648,7 +648,12 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
             Err(_) => continue,
         };
         let spend_capped_keys = state.spend_capped_key_ids(&target.provider_name);
-        let executor = UpstreamExecutor::with_client(pool.clone(), http_client, max_retries)
+        let executor = state.apply_transport_resilience(
+            UpstreamExecutor::with_client(pool.clone(), http_client, max_retries),
+            &target.provider_name,
+            &target.physical_model,
+            Some(&headers),
+        ).await
             .with_excluded_keys(&spend_capped_keys)
             .with_downstream_headers(&headers)
             .with_opencode_zen(is_opencode_zen_target(&provider_name, &target_url))
@@ -888,11 +893,16 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                         }
                     }
                 }
-                let collect_executor = UpstreamExecutor::with_client(
-                    pool.clone(),
-                    executor.client.clone(),
-                    executor.max_retries,
-                )
+                let collect_executor = state.apply_transport_resilience(
+                    UpstreamExecutor::with_client(
+                        pool.clone(),
+                        executor.client.clone(),
+                        executor.max_retries,
+                    ),
+                    &target.provider_name,
+                    &target.physical_model,
+                    Some(&headers),
+                ).await
                 .with_downstream_headers(&headers)
                 .with_opencode_zen(is_opencode_zen_target(&provider_name, &target_url))
                 .with_gemini_app2api(is_gemini_app2api_target(&provider_name, &target_url))

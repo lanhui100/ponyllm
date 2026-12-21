@@ -147,6 +147,73 @@ pub fn create_upstream_http_client_with_options(
     )
 }
 
+/// Variant that forces HTTP/1.1-only transport for hosts experiencing HTTP/2
+/// framing, GOAWAY, RST_STREAM, ALPN, or TLS compatibility issues.
+pub fn try_create_http1_only_upstream_http_client_with_timeout(
+    proxy_url: Option<&str>,
+    use_system_proxy: bool,
+    total_timeout: Duration,
+) -> std::result::Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder()
+        .http1_only()
+        .timeout(total_timeout)
+        .connect_timeout(Duration::from_secs(10))
+        .tcp_nodelay(true)
+        .tcp_keepalive(Duration::from_secs(60))
+        .pool_idle_timeout(Duration::from_secs(90))
+        .pool_max_idle_per_host(32)
+        .redirect(reqwest::redirect::Policy::none());
+
+    if !use_system_proxy {
+        builder = builder.no_proxy();
+    }
+
+    if let Some(proxy_str) = proxy_url {
+        let trimmed = proxy_str.trim();
+        if !trimmed.is_empty() {
+            let proxy = reqwest::Proxy::all(trimmed).map_err(|e| {
+                format!("无法解析代理地址 '{}': {}", sanitize_proxy_url(trimmed), e)
+            })?;
+            let proxy = proxy.no_proxy(reqwest::NoProxy::from_string("localhost,127.0.0.1"));
+            builder = builder.proxy(proxy);
+        }
+    }
+
+    builder
+        .build()
+        .map_err(|e| format!("构建 HTTP/1.1 Client 失败: {}", e))
+}
+
+/// Non-fallible HTTP/1.1-only upstream client with explicit total-budget override.
+pub fn create_http1_only_upstream_http_client_with_timeout(
+    proxy_url: Option<&str>,
+    use_system_proxy: bool,
+    total_timeout: Duration,
+) -> reqwest::Client {
+    match try_create_http1_only_upstream_http_client_with_timeout(
+        proxy_url,
+        use_system_proxy,
+        total_timeout,
+    ) {
+        Ok(client) => client,
+        Err(e) => {
+            tracing::warn!(
+                error = %e,
+                "Failed to create HTTP/1.1-only proxy client, falling back to direct HTTP/1.1 client"
+            );
+            reqwest::Client::builder()
+                .http1_only()
+                .timeout(total_timeout)
+                .connect_timeout(Duration::from_secs(10))
+                .tcp_nodelay(true)
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .unwrap_or_else(|_| fallback_direct_client(total_timeout))
+        }
+    }
+}
+
 /// Non-fallible variant with an explicit total-budget override.
 pub fn create_upstream_http_client_with_timeout(
     proxy_url: Option<&str>,
