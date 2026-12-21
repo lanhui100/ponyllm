@@ -80,6 +80,8 @@ fn build_gateway_config_and_pools(
     gw_config.routing_groups = config_file.gateway.routing_groups.clone();
     gw_config.intent_routing = config_file.gateway.intent_routing.clone();
     gw_config.responses_ws = config_file.gateway.responses_ws.clone();
+    gw_config.otlp = config_file.gateway.otlp.clone();
+    gw_config.vision_bridge = config_file.gateway.vision_bridge.clone();
     gw_config.gateway_keys = config_file.gateway.gateway_keys.clone();
     gw_config.users = config_file.gateway.users.clone();
     gw_config.antigravity_auto_refresh = config_file.gateway.antigravity_auto_refresh;

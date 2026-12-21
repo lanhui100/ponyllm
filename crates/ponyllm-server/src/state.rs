@@ -379,6 +379,8 @@ pub struct AppState {
     pub routing_group_runtime: Arc<ponyllm_core::RoutingGroupRuntime>,
     /// Persistent upstream WebSocket connection pool for `/v1/responses`.
     pub responses_ws_pool: Arc<ponyllm_core::ResponsesWsPool>,
+    /// Async batched OTLP/HTTP JSON trace exporter with dual-watermark backpressure.
+    pub otlp_exporter: Arc<ponyllm_core::OtlpExporter>,
     /// B002: JWT signing secret (resolved from `PONYLLM_JWT_SECRET` env first,
     /// then `config.jwt_secret`; never persisted in TOML). `None` + enabled
     /// plane with login users fails closed at startup (see `AppState::new`).
@@ -606,6 +608,9 @@ impl AppState {
         if let Some(alerts) = crate::alerts::build_projection(&config.alerts) {
             bus.add_projection(Arc::new(alerts));
         }
+        let otlp_exporter = ponyllm_core::OtlpExporter::new(config.otlp.clone());
+        otlp_exporter.spawn_worker();
+        bus.add_projection(otlp_exporter.clone());
         if let Some(dir) = config.event_log_dir.clone() {
             crate::segments::spawn_segment_drain(
                 &bus,
@@ -841,6 +846,7 @@ impl AppState {
             middleware_pipeline: RwLock::new(middleware_pipeline),
             routing_group_runtime: Arc::new(ponyllm_core::RoutingGroupRuntime::new()),
             responses_ws_pool,
+            otlp_exporter,
             jwt_secret,
             jwt_issuer: "ponyllm",
             user_plane_enabled,
@@ -1661,6 +1667,8 @@ impl AppState {
             .collect();
         self.routing_group_runtime.prune_except(&active_rg);
         self.responses_ws_pool.update_config(new_config.responses_ws.clone());
+        self.otlp_exporter.update_config(new_config.otlp.clone());
+        self.otlp_exporter.spawn_worker();
         let rebuilt_mw = build_middleware_pipeline(&new_config);
         *self.middleware_pipeline.write() = rebuilt_mw;
         let mut config_guard = self.config.write();

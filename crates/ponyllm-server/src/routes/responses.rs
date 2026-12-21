@@ -181,17 +181,55 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
         .and_then(|h| h.to_str().ok())
         .and_then(|s| GatewayRoutingStrategy::from_str(s).ok());
     let header_thinking = crate::extractors::parse_thinking_header(&headers);
-    let required_modalities = req.required_modalities();
+    let mut required_modalities = req.required_modalities();
     let spent_model_patterns =
         crate::routes::gate::spent_model_patterns_for_headers(&state, &headers);
-    let targets = match state.resolve_routed_targets_full(
+    let mut vision_bridge_outcome: Option<crate::routes::gate::VisionBridgeOutcome> = None;
+    let mut initial_res = state.resolve_routed_targets_full(
         &parsed,
         header_strategy,
         prompt_ref,
         crate::extractors::parse_protocol_header(&headers),
         Some(ponyllm_core::pool::UpstreamProtocol::Responses),
         &required_modalities,
-    ) {
+    );
+    if matches!(
+        initial_res,
+        Err(ponyllm_core::error::CoreError::UnsupportedModality { .. })
+    ) && required_modalities.contains(&"image")
+        && state.config.read().vision_bridge.is_active()
+    {
+        let images = ponyllm_core::extract_responses_images(&req);
+        match crate::routes::gate::run_vision_bridge(&state, &images, &headers).await {
+            Ok(outcome) => {
+                ponyllm_core::rewrite_responses_images(&mut req, &outcome.descriptions);
+                vision_bridge_outcome = Some(outcome);
+                required_modalities = req.required_modalities();
+                initial_res = state.resolve_routed_targets_full(
+                    &parsed,
+                    header_strategy,
+                    prompt_ref,
+                    crate::extractors::parse_protocol_header(&headers),
+                    Some(ponyllm_core::pool::UpstreamProtocol::Responses),
+                    &required_modalities,
+                );
+            }
+            Err((status, msg)) => {
+                return (
+                    status,
+                    Json(serde_json::json!({
+                        "error": {
+                            "message": msg,
+                            "type": "vision_bridge_error",
+                            "code": "vision_bridge_failed"
+                        }
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+    let targets = match initial_res {
         Ok(ts) if !ts.is_empty() => {
             let filtered = state.filter_targets_for_spent_models(ts, &spent_model_patterns);
             if filtered.is_empty() {
@@ -253,7 +291,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
 
     if !parsed.is_auto {
         for modality in &required_modalities {
-            if !targets.iter().any(|t| t.supports_modality(modality)) {
+            if *modality != "image" && !targets.iter().any(|t| t.supports_modality(modality)) {
                 return (
                     StatusCode::BAD_REQUEST,
                     Json(serde_json::json!({
@@ -261,6 +299,47 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                             "message": format!(
                                 "Model '{}' does not support modality '{}'. Supported input modalities: {:?}",
                                 targets[0].physical_model, modality, targets[0].input_types
+                            ),
+                            "type": "invalid_request_error",
+                            "code": "unsupported_modality"
+                        }
+                    })),
+                )
+                    .into_response();
+            }
+        }
+        if required_modalities.contains(&"image")
+            && !targets.first().map(|t| t.supports_modality("image")).unwrap_or(false)
+        {
+            if state.config.read().vision_bridge.is_active() {
+                let images = ponyllm_core::extract_responses_images(&req);
+                match crate::routes::gate::run_vision_bridge(&state, &images, &headers).await {
+                    Ok(outcome) => {
+                        ponyllm_core::rewrite_responses_images(&mut req, &outcome.descriptions);
+                        vision_bridge_outcome = Some(outcome);
+                    }
+                    Err((status, msg)) => {
+                        return (
+                            status,
+                            Json(serde_json::json!({
+                                "error": {
+                                    "message": msg,
+                                    "type": "vision_bridge_error",
+                                    "code": "vision_bridge_failed"
+                                }
+                            })),
+                        )
+                            .into_response();
+                    }
+                }
+            } else if !targets.iter().any(|t| t.supports_modality("image")) {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({
+                        "error": {
+                            "message": format!(
+                                "Model '{}' does not support modality 'image'. Supported input modalities: {:?}",
+                                targets[0].physical_model, targets[0].input_types
                             ),
                             "type": "invalid_request_error",
                             "code": "unsupported_modality"
@@ -842,6 +921,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                             if let Ok(mut resp) = builder.body(body) {
                                 crate::routes::gate::attach_middleware_response_headers(&mut resp, &mw_ctx);
                                 inject_routing_headers(&mut resp, &target);
+                                crate::routes::gate::inject_vision_bridge_headers(&mut resp, vision_bridge_outcome.as_ref());
                                 inject_telemetry_headers(&mut resp, &request_id, &stages);
                                 return resp;
                             }
@@ -971,6 +1051,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                             );
                             crate::routes::gate::attach_middleware_response_headers(&mut resp, &mw_ctx);
                             inject_routing_headers(&mut resp, &target);
+                            crate::routes::gate::inject_vision_bridge_headers(&mut resp, vision_bridge_outcome.as_ref());
                             inject_telemetry_headers(&mut resp, &request_id, &stages);
                             return resp;
                         }
@@ -1120,6 +1201,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                         HeaderValue::from_static("text/event-stream"),
                     );
                     inject_routing_headers(&mut resp, &target);
+                    crate::routes::gate::inject_vision_bridge_headers(&mut resp, vision_bridge_outcome.as_ref());
                     inject_telemetry_headers(&mut resp, &request_id, &stages);
                     return resp;
                 }
@@ -1667,6 +1749,7 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
                 let mut response = (StatusCode::OK, Json(resp_val)).into_response();
                 crate::routes::gate::attach_middleware_response_headers(&mut response, &mw_ctx);
                 inject_routing_headers(&mut response, &target);
+                crate::routes::gate::inject_vision_bridge_headers(&mut response, vision_bridge_outcome.as_ref());
                 inject_telemetry_headers(&mut response, &request_id, &stages);
                 return response;
             }

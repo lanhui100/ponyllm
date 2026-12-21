@@ -639,6 +639,12 @@ pub struct GatewayConfig {
     /// Responses API upstream WebSocket persistent pool (`[gateway.responses_ws]`).
     #[serde(default, skip_serializing_if = "ponyllm_core::ResponsesWsConfig::is_default")]
     pub responses_ws: ponyllm_core::ResponsesWsConfig,
+    /// Standard OpenTelemetry (OTLP/HTTP JSON) async batched trace exporter (`[gateway.otlp]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::OtlpConfig::is_default")]
+    pub otlp: ponyllm_core::OtlpConfig,
+    /// Vision side-model fallback bridge (`[gateway.vision_bridge]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::VisionBridgeConfig::is_default")]
+    pub vision_bridge: ponyllm_core::VisionBridgeConfig,
 }
 
 fn default_admin_session_enabled() -> bool {
@@ -711,6 +717,8 @@ impl Default for GatewayConfig {
             routing_groups: Vec::new(),
             intent_routing: ponyllm_core::IntentRoutingConfig::default(),
             responses_ws: ponyllm_core::ResponsesWsConfig::default(),
+            otlp: ponyllm_core::OtlpConfig::default(),
+            vision_bridge: ponyllm_core::VisionBridgeConfig::default(),
             gateway_keys: Vec::new(),
             users: Vec::new(),
             antigravity_auto_refresh: true,

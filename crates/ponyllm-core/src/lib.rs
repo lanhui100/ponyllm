@@ -8,12 +8,14 @@ pub mod executor;
 pub mod jwt;
 pub mod masking;
 pub mod middleware;
+pub mod otlp_exporter;
 pub mod password;
 pub mod pool;
 pub mod responses_ws;
 pub mod routing_group;
 pub mod sentry;
 pub mod telemetry;
+pub mod vision_bridge;
 pub mod token_quota;
 pub mod transport_resilience;
 pub mod user;
@@ -46,6 +48,16 @@ pub use pool::*;
 pub use responses_ws::{
     build_ws_create_frame, http_url_to_ws_url, ResponsesWsConfig, ResponsesWsError,
     ResponsesWsJsonResult, ResponsesWsPool, ResponsesWsStreamHandle,
+};
+pub use otlp_exporter::{
+    build_otlp_export_payload, is_valid_otlp_endpoint, span_from_event_envelope, EnqueueOutcome,
+    OtlpAttrValue, OtlpConfig, OtlpExporter, OtlpExporterStats, OtlpSpanRecord, SpanPriority,
+};
+pub use vision_bridge::{
+    build_anthropic_vision_request, build_openai_vision_request, extract_anthropic_images,
+    extract_chat_images, extract_responses_images, extract_vision_description_from_json,
+    rewrite_anthropic_images, rewrite_chat_images, rewrite_responses_images, validate_image_url,
+    ExtractedImage, VisionBridgeConfig,
 };
 pub use routing_group::{
     build_system_one_classifier_prompt, classify_prompt_heuristic, expand_routing_group,

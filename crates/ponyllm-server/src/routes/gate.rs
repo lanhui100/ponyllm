@@ -622,3 +622,272 @@ async fn transform_sse_frame(
     }
     Ok(out)
 }
+
+/// Result of bridging image inputs through the configured side vision model.
+#[derive(Debug, Clone)]
+pub struct VisionBridgeOutcome {
+    pub descriptions: Vec<String>,
+    pub vision_model: String,
+    pub vision_provider: String,
+}
+
+/// Invoke the configured side vision model to convert each extracted image into
+/// a textual description so a text-only primary model can process the request.
+pub async fn run_vision_bridge(
+    state: &Arc<AppState>,
+    images: &[ponyllm_core::ExtractedImage],
+    upstream_headers: &HeaderMap,
+) -> Result<VisionBridgeOutcome, (StatusCode, String)> {
+    let cfg = state.config.read().vision_bridge.clone();
+    if !cfg.is_active() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Vision bridge is not enabled".to_string(),
+        ));
+    }
+    if images.is_empty() {
+        return Ok(VisionBridgeOutcome {
+            descriptions: Vec::new(),
+            vision_model: cfg.vision_model,
+            vision_provider: String::new(),
+        });
+    }
+    let max_images = cfg.effective_max_images();
+    if images.len() > max_images {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            format!(
+                "Request contains {} images, exceeding vision_bridge.max_images ({})",
+                images.len(),
+                max_images
+            ),
+        ));
+    }
+    for (i, img) in images.iter().enumerate() {
+        if let Err(reason) = ponyllm_core::validate_image_url(&img.image_url) {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("Invalid image #{} for vision bridge: {}", i + 1, reason),
+            ));
+        }
+    }
+
+    let parsed = crate::routes::models::ParsedRequestModel::parse(&cfg.vision_model);
+    let side_targets = state
+        .resolve_routed_targets_full(&parsed, None, None, None, None, &["image"])
+        .map_err(|e| {
+            (
+                StatusCode::BAD_GATEWAY,
+                format!(
+                    "Vision bridge side model '{}' could not be resolved: {}",
+                    cfg.vision_model, e
+                ),
+            )
+        })?;
+
+    let target = side_targets
+        .into_iter()
+        .find(|t| t.supports_modality("image"))
+        .ok_or_else(|| {
+            (
+                StatusCode::BAD_GATEWAY,
+                format!(
+                    "Vision bridge side model '{}' has no vision-capable target",
+                    cfg.vision_model
+                ),
+            )
+        })?;
+
+    let pool = state.get_pool(&target.provider_name).ok_or_else(|| {
+        (
+            StatusCode::BAD_GATEWAY,
+            format!(
+                "Vision bridge provider '{}' has no configured key pool",
+                target.provider_name
+            ),
+        )
+    })?;
+
+    let timeout = std::time::Duration::from_millis(cfg.effective_timeout_ms());
+    let max_tokens = cfg.effective_max_tokens();
+    let mut descriptions = Vec::with_capacity(images.len());
+
+    for (idx, img) in images.iter().enumerate() {
+        let key = pool.select_key().map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!(
+                    "Vision bridge provider '{}' has no healthy keys available",
+                    target.provider_name
+                ),
+            )
+        })?;
+
+        let is_anthropic =
+            target.upstream_protocol == ponyllm_core::pool::UpstreamProtocol::Anthropic;
+        let base = target.base_url.trim_end_matches('/');
+        let url = if is_anthropic {
+            if base.ends_with("/messages") {
+                base.to_string()
+            } else {
+                format!("{}/messages", base)
+            }
+        } else if base.ends_with("/chat/completions") {
+            base.to_string()
+        } else {
+            format!("{}/chat/completions", base)
+        };
+        let payload = if is_anthropic {
+            ponyllm_core::build_anthropic_vision_request(
+                &target.physical_model,
+                &cfg.prompt_template,
+                img,
+                max_tokens,
+            )
+        } else {
+            ponyllm_core::build_openai_vision_request(
+                &target.physical_model,
+                &cfg.prompt_template,
+                img,
+                max_tokens,
+            )
+        };
+
+        let client = state.http_client_for_target(&target.provider_name, &target.physical_model);
+        let mut req_builder = client
+            .post(&url)
+            .timeout(timeout)
+            .header("content-type", "application/json")
+            .json(&payload);
+
+        if is_anthropic {
+            req_builder = req_builder
+                .header("x-api-key", key.api_key.as_str())
+                .header("anthropic-version", "2023-06-01");
+        } else {
+            req_builder = req_builder.bearer_auth(key.api_key.as_str());
+        }
+
+        // Propagate incremented cascading loop-guard headers computed by
+        // `loop_guard_middleware` so self-referencing side models are caught.
+        if let Some(out_via) = upstream_headers.get("x-pony-outbound-via") {
+            req_builder = req_builder.header("via", out_via);
+        }
+        if let Some(out_hops) = upstream_headers.get("x-pony-outbound-hops") {
+            req_builder = req_builder.header("x-pony-hops", out_hops);
+        }
+
+        let resp = req_builder.send().await.map_err(|_| {
+            key.record_failure(ponyllm_core::pool::PoolErrorType::ServerError);
+            (
+                StatusCode::BAD_GATEWAY,
+                format!(
+                    "Vision bridge request for image #{} failed on provider '{}'",
+                    idx + 1,
+                    target.provider_name
+                ),
+            )
+        })?;
+
+        let status = resp.status();
+        const MAX_VISION_RESP_BYTES: usize = 2 * 1024 * 1024;
+        let mut body_bytes = Vec::new();
+        let mut stream = resp.bytes_stream();
+        while let Some(chunk) = futures_util::StreamExt::next(&mut stream).await {
+            let chunk = chunk.map_err(|_| {
+                key.record_failure(ponyllm_core::pool::PoolErrorType::ServerError);
+                (
+                    StatusCode::BAD_GATEWAY,
+                    format!(
+                        "Vision bridge response stream failed on provider '{}' for image #{}",
+                        target.provider_name,
+                        idx + 1
+                    ),
+                )
+            })?;
+            if body_bytes.len().saturating_add(chunk.len()) > MAX_VISION_RESP_BYTES {
+                key.record_failure(ponyllm_core::pool::PoolErrorType::ServerError);
+                return Err((
+                    StatusCode::BAD_GATEWAY,
+                    format!(
+                        "Vision bridge upstream '{}' exceeded 2 MiB response limit for image #{}",
+                        target.provider_name,
+                        idx + 1
+                    ),
+                ));
+            }
+            body_bytes.extend_from_slice(&chunk);
+        }
+
+        if !status.is_success() {
+            let err_type = match status.as_u16() {
+                401 | 403 => ponyllm_core::pool::PoolErrorType::AuthInvalid { reason: None },
+                429 => ponyllm_core::pool::PoolErrorType::RateLimit { retry_after: None },
+                _ => ponyllm_core::pool::PoolErrorType::ServerError,
+            };
+            key.record_failure(err_type);
+            return Err((
+                StatusCode::BAD_GATEWAY,
+                format!(
+                    "Vision bridge upstream '{}' returned HTTP {} for image #{}",
+                    target.provider_name,
+                    status.as_u16(),
+                    idx + 1
+                ),
+            ));
+        }
+
+        let parsed_json: serde_json::Value = serde_json::from_slice(&body_bytes).map_err(|_| {
+            key.record_failure(ponyllm_core::pool::PoolErrorType::ServerError);
+            (
+                StatusCode::BAD_GATEWAY,
+                format!(
+                    "Vision bridge upstream '{}' returned invalid JSON for image #{}",
+                    target.provider_name,
+                    idx + 1
+                ),
+            )
+        })?;
+        let desc = ponyllm_core::extract_vision_description_from_json(&parsed_json).ok_or_else(
+            || {
+                key.record_failure(ponyllm_core::pool::PoolErrorType::ServerError);
+                (
+                    StatusCode::BAD_GATEWAY,
+                    format!(
+                        "Vision bridge upstream '{}' returned empty description for image #{}",
+                        target.provider_name,
+                        idx + 1
+                    ),
+                )
+            },
+        )?;
+        key.record_success();
+        descriptions.push(desc);
+    }
+
+    Ok(VisionBridgeOutcome {
+        descriptions,
+        vision_model: target.physical_model,
+        vision_provider: target.provider_name,
+    })
+}
+
+/// Attach observability headers indicating that the Vision Side-Model Fallback
+/// Bridge processed image blocks for this request.
+pub fn inject_vision_bridge_headers(
+    resp: &mut axum::response::Response,
+    outcome: Option<&VisionBridgeOutcome>,
+) {
+    if let Some(info) = outcome {
+        resp.headers_mut().insert(
+            axum::http::header::HeaderName::from_static("x-pony-vision-bridged"),
+            axum::http::HeaderValue::from_static("true"),
+        );
+        if let Ok(val) = axum::http::HeaderValue::from_str(&info.vision_model) {
+            resp.headers_mut().insert(
+                axum::http::header::HeaderName::from_static("x-pony-vision-model"),
+                val,
+            );
+        }
+    }
+}
