@@ -377,6 +377,8 @@ pub struct AppState {
     pub middleware_pipeline: RwLock<Arc<ponyllm_core::MiddlewarePipeline>>,
     /// Runtime counters for stateful routing group strategies (`RoundRobin` / `Weighted`).
     pub routing_group_runtime: Arc<ponyllm_core::RoutingGroupRuntime>,
+    /// Persistent upstream WebSocket connection pool for `/v1/responses`.
+    pub responses_ws_pool: Arc<ponyllm_core::ResponsesWsPool>,
     /// B002: JWT signing secret (resolved from `PONYLLM_JWT_SECRET` env first,
     /// then `config.jwt_secret`; never persisted in TOML). `None` + enabled
     /// plane with login users fails closed at startup (see `AppState::new`).
@@ -759,6 +761,7 @@ impl AppState {
             });
         let max_hops = config.max_hops.unwrap_or(ponyllm_core::DEFAULT_MAX_HOPS);
         let middleware_pipeline = build_middleware_pipeline(&config);
+        let responses_ws_pool = Arc::new(ponyllm_core::ResponsesWsPool::new(config.responses_ws.clone()));
 
         Self {
             config: RwLock::new(config),
@@ -837,6 +840,7 @@ impl AppState {
             max_hops,
             middleware_pipeline: RwLock::new(middleware_pipeline),
             routing_group_runtime: Arc::new(ponyllm_core::RoutingGroupRuntime::new()),
+            responses_ws_pool,
             jwt_secret,
             jwt_issuer: "ponyllm",
             user_plane_enabled,
@@ -1656,6 +1660,7 @@ impl AppState {
             .map(|g| g.name.trim().to_ascii_lowercase())
             .collect();
         self.routing_group_runtime.prune_except(&active_rg);
+        self.responses_ws_pool.update_config(new_config.responses_ws.clone());
         let rebuilt_mw = build_middleware_pipeline(&new_config);
         *self.middleware_pipeline.write() = rebuilt_mw;
         let mut config_guard = self.config.write();

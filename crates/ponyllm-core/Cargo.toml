@@ -34,6 +34,10 @@ async-trait = { workspace = true }
 # rustls, base64 0.22.1 via workspace; zero new version resolution).
 ring = "0.17"
 base64 = { workspace = true }
+url = { workspace = true }
+tokio-rustls = { workspace = true }
+rustls = { workspace = true }
+rustls-native-certs = { workspace = true }
 
 [dev-dependencies]
 axum = { workspace = true }

@@ -721,6 +721,271 @@ async fn handle_responses_inner(State(state): State<Arc<AppState>>, headers: Hea
             .with_retry_policy(retry_policy.clone())
             .with_egress(egress_pool.clone(), egress_clients.clone())
             .with_event_sink(sink_ctx.clone(), state.event_sink(sink_ctx.clone()));
+        // Item 6 (P2): Upstream WebSocket persistent pool + incremental delta forwarding
+        // with silent Ping/Pong liveness probing and seamless fallback to full HTTP below.
+        // Skip WS when an explicit egress proxy pool is configured so proxy routing is never bypassed.
+        if state.config.read().responses_ws.enabled
+            && egress_pool.is_none()
+            && target.upstream_protocol == ponyllm_core::pool::UpstreamProtocol::Responses
+        {
+            if let Ok(key_entry) = pool.select_key_excluding(&spend_capped_keys) {
+                let mut ws_extra: std::collections::HashMap<String, String> =
+                    mw_ctx.upstream_headers.iter().cloned().collect();
+                // Preserve cascading loop-guard headers (`Via`, `X-Pony-Hops`) on WS upgrade
+                let gw_id = state.effective_gateway_node_id();
+                let max_hops = state.effective_max_hops();
+                if let Ok(lg) = ponyllm_core::check_and_advance_loop_headers(
+                    headers.get("via").and_then(|v| v.to_str().ok()),
+                    headers.get("x-pony-hops").and_then(|v| v.to_str().ok()),
+                    &gw_id,
+                    max_hops,
+                ) {
+                    ws_extra.insert("Via".to_string(), lg.via);
+                    ws_extra.insert("X-Pony-Hops".to_string(), lg.hops.to_string());
+                }
+                let tenant_scope = mw_ctx.gateway_key_id.as_deref();
+                let ws_start = std::time::Instant::now();
+
+                if is_streaming {
+                    match state
+                        .responses_ws_pool
+                        .execute_stream(
+                            &provider_name,
+                            &target_url,
+                            &key_entry.api_key,
+                            tenant_scope,
+                            &ws_extra,
+                            &req_val,
+                        )
+                        .await
+                    {
+                        Ok(ws_handle) => {
+                            if !mw_pipeline.is_empty() {
+                                let mut null_val = serde_json::Value::Null;
+                                if let ponyllm_core::MiddlewareAction::Reject { status, code, message } =
+                                    mw_pipeline.run_on_response(&mut mw_ctx, &mut null_val).await
+                                {
+                                    return crate::routes::gate::middleware_reject_response(
+                                        status,
+                                        &code,
+                                        &message,
+                                        crate::routes::gate::BudgetErrorFormat::OpenAI,
+                                    );
+                                }
+                            }
+                            if let Some(p) = prompt_ref {
+                                state.hot_cache.record_dispatch(p, &provider_name);
+                            }
+                            state.emit(
+                                &ctx,
+                                Some(provider_name.clone()),
+                                GatewayEvent::StreamStarted {
+                                    key_id: Some(key_entry.id.clone()),
+                                    request_snippet: req_snippet.clone(),
+                                },
+                            );
+                            let est_prompt_tokens = serde_json::to_string(&req.input)
+                                .map(|s| (s.len() as u64 / 4).max(1))
+                                .unwrap_or(1);
+                            let stream_budget = StreamBudgetSettlement::from_state(
+                                &state,
+                                &provider_name,
+                                &target.physical_model,
+                                Some(key_entry.id.clone()),
+                                budget_reservation.take(),
+                                concrete_reservation.take(),
+                            );
+                            let failure_ctx = StreamFailureContext {
+                                bus: state.event_bus.clone(),
+                                ctx: ctx.clone(),
+                                provider: provider_name.clone(),
+                                stages: stages.clone(),
+                                request_snippet: req_snippet.clone(),
+                                estimated_prompt_tokens: est_prompt_tokens,
+                                attempt_start: Some(ws_start),
+                                key_pool: Some(pool.clone()),
+                                key_id: Some(key_entry.id.clone()),
+                                sentry: Some(state.sentry.clone()),
+                            };
+                            let raw_stream = Box::pin(futures_util::stream::unfold(
+                                ws_handle.rx,
+                                |mut rx| async move { rx.recv().await.map(|item| (item, rx)) },
+                            ));
+                            let monitored = wrap_telemetry_sse_stream_with_budget(
+                                Box::pin(stall_guard(raw_stream, DEFAULT_TAIL_STALL_IDLE)),
+                                failure_ctx,
+                                Some(stream_budget),
+                            );
+                            let tracked_body = axum::body::Body::from_stream(monitored);
+                            let body = if !mw_pipeline.is_empty() {
+                                crate::routes::gate::wrap_sse_body_with_middleware(
+                                    tracked_body,
+                                    mw_pipeline.clone(),
+                                    mw_ctx.clone(),
+                                )
+                            } else {
+                                tracked_body
+                            };
+                            let builder = axum::response::Response::builder()
+                                .status(axum::http::StatusCode::OK)
+                                .header("content-type", "text/event-stream")
+                                .header("cache-control", "no-cache")
+                                .header("x-pony-transport", "websocket")
+                                .header(
+                                    "x-pony-ws-reused",
+                                    if ws_handle.reused_connection { "true" } else { "false" },
+                                )
+                                .header(
+                                    "x-pony-ws-incremental",
+                                    if ws_handle.incremental_delta { "true" } else { "false" },
+                                );
+                            if let Ok(mut resp) = builder.body(body) {
+                                crate::routes::gate::attach_middleware_response_headers(&mut resp, &mw_ctx);
+                                inject_routing_headers(&mut resp, &target);
+                                inject_telemetry_headers(&mut resp, &request_id, &stages);
+                                return resp;
+                            }
+                        }
+                        Err(err) => {
+                            tracing::info!(
+                                provider = %provider_name,
+                                error = %err,
+                                "Responses WS streaming unavailable; falling back seamlessly to HTTP"
+                            );
+                        }
+                    }
+                } else {
+                    match state
+                        .responses_ws_pool
+                        .execute_json(
+                            &provider_name,
+                            &target_url,
+                            &key_entry.api_key,
+                            tenant_scope,
+                            &ws_extra,
+                            &req_val,
+                        )
+                        .await
+                    {
+                        Ok(mut ws_res) => {
+                            let latency = ws_start.elapsed();
+                            let (prompt_tokens, completion_tokens, cached_tokens) =
+                                extract_usage_tokens(&ws_res.response_body);
+                            if let Some(ref uid) = mw_ctx.user_id {
+                                state.user_tracker.record_tokens(
+                                    uid,
+                                    prompt_tokens + completion_tokens,
+                                );
+                            }
+                            crate::routes::gate::token_record_tokens(
+                                &state,
+                                &headers,
+                                prompt_tokens + completion_tokens,
+                            );
+                            let cost_usd = crate::routes::gate::compute_cost_usd(
+                                &state,
+                                &provider_name,
+                                &target.physical_model,
+                                prompt_tokens,
+                                completion_tokens,
+                                cached_tokens,
+                            );
+                            if let Some(res) = budget_reservation.take() {
+                                res.settle(prompt_tokens + completion_tokens, cost_usd);
+                            }
+                            if let Some(res) = concrete_reservation.take() {
+                                res.settle(prompt_tokens + completion_tokens, cost_usd);
+                            }
+                            crate::routes::gate::record_upstream_spend(
+                                &state,
+                                &provider_name,
+                                Some(key_entry.id.as_str()),
+                                cost_usd,
+                            );
+                            let wall_ms = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .unwrap_or_default()
+                                .as_millis() as u64;
+                            pool.record_tokens(
+                                &key_entry.id,
+                                wall_ms,
+                                prompt_tokens,
+                                completion_tokens,
+                                cached_tokens,
+                            );
+                            if let Some(p) = prompt_ref {
+                                state.hot_cache.record_dispatch(p, &provider_name);
+                            }
+                            state.emit(
+                                &ctx,
+                                Some(provider_name.clone()),
+                                GatewayEvent::RequestCompleted {
+                                    key_id: Some(key_entry.id.clone()),
+                                    status_code: 200,
+                                    latency_ms: latency.as_secs_f64() * 1000.0,
+                                    prompt_tokens,
+                                    completion_tokens,
+                                    cached_tokens,
+                                    tps: None,
+                                    request_snippet: req_snippet.clone(),
+                                    response_snippet: Some(ws_res.response_body.to_string()),
+                                },
+                            );
+                            // Model Echo Rule
+                            if let Some(obj) = ws_res.response_body.as_object_mut() {
+                                obj.insert("model".to_string(), serde_json::json!(requested_raw_model));
+                            }
+                            if !mw_pipeline.is_empty() {
+                                if let ponyllm_core::MiddlewareAction::Reject { status, code, message } =
+                                    mw_pipeline
+                                        .run_on_response(&mut mw_ctx, &mut ws_res.response_body)
+                                        .await
+                                {
+                                    return crate::routes::gate::middleware_reject_response(
+                                        status,
+                                        &code,
+                                        &message,
+                                        crate::routes::gate::BudgetErrorFormat::OpenAI,
+                                    );
+                                }
+                            }
+                            let mut resp = (axum::http::StatusCode::OK, axum::Json(ws_res.response_body))
+                                .into_response();
+                            let hm = resp.headers_mut();
+                            hm.insert("x-pony-transport", axum::http::HeaderValue::from_static("websocket"));
+                            hm.insert(
+                                "x-pony-ws-reused",
+                                axum::http::HeaderValue::from_static(if ws_res.reused_connection {
+                                    "true"
+                                } else {
+                                    "false"
+                                }),
+                            );
+                            hm.insert(
+                                "x-pony-ws-incremental",
+                                axum::http::HeaderValue::from_static(if ws_res.incremental_delta {
+                                    "true"
+                                } else {
+                                    "false"
+                                }),
+                            );
+                            crate::routes::gate::attach_middleware_response_headers(&mut resp, &mw_ctx);
+                            inject_routing_headers(&mut resp, &target);
+                            inject_telemetry_headers(&mut resp, &request_id, &stages);
+                            return resp;
+                        }
+                        Err(err) => {
+                            tracing::info!(
+                                provider = %provider_name,
+                                error = %err,
+                                "Responses WS JSON unavailable; falling back seamlessly to HTTP"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
         // Handle streaming request: pass through upstream SSE unchanged
         if is_streaming {
             if state.config.read().pre_commit_total_timeout_secs.is_some() {

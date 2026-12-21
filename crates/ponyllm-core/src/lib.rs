@@ -10,6 +10,7 @@ pub mod masking;
 pub mod middleware;
 pub mod password;
 pub mod pool;
+pub mod responses_ws;
 pub mod routing_group;
 pub mod sentry;
 pub mod telemetry;
@@ -42,6 +43,10 @@ pub use middleware::{
     DEFAULT_HOOK_TIMEOUT, DEFAULT_SSE_HOOK_TIMEOUT,
 };
 pub use pool::*;
+pub use responses_ws::{
+    build_ws_create_frame, http_url_to_ws_url, ResponsesWsConfig, ResponsesWsError,
+    ResponsesWsJsonResult, ResponsesWsPool, ResponsesWsStreamHandle,
+};
 pub use routing_group::{
     build_system_one_classifier_prompt, classify_prompt_heuristic, expand_routing_group,
     parse_system_one_intent_label, validate_routing_groups, ExpandedRoutingGroup,

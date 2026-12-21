@@ -636,6 +636,9 @@ pub struct GatewayConfig {
     /// System One intent-classification routing (`[gateway.intent_routing]`).
     #[serde(default, skip_serializing_if = "ponyllm_core::IntentRoutingConfig::is_default")]
     pub intent_routing: ponyllm_core::IntentRoutingConfig,
+    /// Responses API upstream WebSocket persistent pool (`[gateway.responses_ws]`).
+    #[serde(default, skip_serializing_if = "ponyllm_core::ResponsesWsConfig::is_default")]
+    pub responses_ws: ponyllm_core::ResponsesWsConfig,
 }
 
 fn default_admin_session_enabled() -> bool {
@@ -707,6 +710,7 @@ impl Default for GatewayConfig {
             masking: ponyllm_core::MaskingConfig::default(),
             routing_groups: Vec::new(),
             intent_routing: ponyllm_core::IntentRoutingConfig::default(),
+            responses_ws: ponyllm_core::ResponsesWsConfig::default(),
             gateway_keys: Vec::new(),
             users: Vec::new(),
             antigravity_auto_refresh: true,

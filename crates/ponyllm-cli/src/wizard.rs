@@ -266,6 +266,7 @@ pub fn run_interactive_init(output_path: &str) -> Result<(), Box<dyn std::error:
             masking: ponyllm_core::MaskingConfig::default(),
             routing_groups: Vec::new(),
             intent_routing: ponyllm_core::IntentRoutingConfig::default(),
+            responses_ws: ponyllm_core::ResponsesWsConfig::default(),
             gateway_keys: Vec::new(),
             antigravity_auto_refresh: true,
             antigravity_refresh_interval_secs: 86400,
