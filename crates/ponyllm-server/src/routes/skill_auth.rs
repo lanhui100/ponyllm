@@ -31,7 +31,7 @@ use serde_json::json;
 
 use crate::auth::{constant_time_eq, validate_skill_scopes, AuthVerdict};
 use crate::routes::admin::{check_admin_write_enabled, load_store_config, save_store_config};
-use crate::state::{AppState, PendingSkillAuthSession, SkillAuthStatus};
+use crate::state::AppState;
 
 const SKILL_AUTH_SESSION_TTL_SECS: i64 = 600;
 const MAX_PENDING_SKILL_AUTH_SESSIONS: usize = 256;
@@ -913,4 +913,55 @@ pub fn skill_auth_routes() -> Router<Arc<AppState>> {
             "/api/skill-auth/sessions/{id}/poll",
             post(handle_skill_auth_poll),
         )
+}
+
+/// Lifecycle state of a browser-confirmed skill authorization session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillAuthStatus {
+    Pending,
+    Approved,
+    Denied,
+    Claimed,
+}
+
+impl SkillAuthStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Approved => "approved",
+            Self::Denied => "denied",
+            Self::Claimed => "claimed",
+        }
+    }
+}
+
+/// In-memory pending skill authorization session (10-minute TTL, one-time token pickup).
+pub struct PendingSkillAuthSession {
+    pub session_id: String,
+    pub skill_name: String,
+    pub requested_scopes: Vec<String>,
+    pub approved_scopes: Vec<String>,
+    pub ttl_secs: u64,
+    pub poll_secret: String,
+    pub status: SkillAuthStatus,
+    pub created_by_ip: std::net::IpAddr,
+    pub created_at_unix: i64,
+    pub expires_at_unix: i64,
+    pub issued_key_id: Option<String>,
+    pub issued_api_key: Option<String>,
+    pub issued_key_expires_at: Option<i64>,
+    pub approved_by: Option<String>,
+}
+
+impl std::fmt::Debug for PendingSkillAuthSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingSkillAuthSession")
+            .field("session_id", &self.session_id)
+            .field("skill_name", &self.skill_name)
+            .field("requested_scopes", &self.requested_scopes)
+            .field("status", &self.status)
+            .field("expires_at_unix", &self.expires_at_unix)
+            .field("issued_key_id", &self.issued_key_id)
+            .finish()
+    }
 }
