@@ -166,7 +166,12 @@ pub async fn handle_session_create(
 
     let verdict = crate::auth::authenticate(token.unwrap_or(""), &entries, &legacy, strict);
     match verdict {
-        crate::auth::AuthVerdict::Allowed { scope, key_id, .. } => {
+        crate::auth::AuthVerdict::Allowed { scope, key_id, skill_scopes, .. } => {
+            // Skill-scoped keys are restricted to explicit API capabilities and
+            // must never be exchanged for a broad admin session cookie.
+            if skill_scopes.is_some() {
+                return crate::auth::forbidden("skill-key-session");
+            }
             // Success clears this pair's failure history.
             state.auth_ratelimiter.clear_failures(client_ip, prefix);
             let creator = key_id.unwrap_or_else(|| "legacy".to_string());

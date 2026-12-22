@@ -130,7 +130,7 @@ pub fn classify_resource(method: &str, path: &str, query: Option<&str>) -> Resou
                 // list; inference is 403 via the matrix). Without this exact
                 // branch the fallthrough below would misclassify it as
                 // AdminWrite and wrongly 403 readonly callers.
-                | "/api/admin/gateway-keys" | "/api/admin/users" | "/api/admin/plugins" => return Resource::AdminRead,
+                | "/api/admin/gateway-keys" | "/api/admin/users" | "/api/admin/plugins" | "/api/admin/aggregate-models" => return Resource::AdminRead,
                 _ => {
                     if path.starts_with("/api/admin/providers/")
                         || (path.starts_with("/api/admin/users/") && !path.ends_with("/reset-usage"))
@@ -236,12 +236,132 @@ pub fn scope_allows(scope: KeyScope, resource: Resource) -> bool {
     }
 }
 
+/// Valid fine-grained skill authorization scopes (fail-closed allowlist).
+pub const VALID_SKILL_SCOPES: &[&str] = &[
+    "aggregate_models:read",
+    "aggregate_models:write",
+    "providers:read",
+    "providers:write",
+    "models:read",
+    "models:write",
+    "provider_keys:write",
+];
+
+/// Validate and normalize requested skill scopes (rejects empty or unknown scopes).
+pub fn validate_skill_scopes(scopes: &[String]) -> Result<Vec<String>, String> {
+    if scopes.is_empty() {
+        return Err("at least one skill scope is required".to_string());
+    }
+    let mut out = Vec::with_capacity(scopes.len());
+    for raw in scopes {
+        let s = raw.trim().to_ascii_lowercase();
+        if !VALID_SKILL_SCOPES.contains(&s.as_str()) {
+            return Err(format!(
+                "unknown skill scope '{}' (allowed: {})",
+                raw,
+                VALID_SKILL_SCOPES.join(", ")
+            ));
+        }
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    Ok(out)
+}
+
+fn is_single_path_segment(seg: &str) -> bool {
+    !seg.is_empty() && !seg.contains('/') && seg != "." && seg != ".."
+}
+
+fn is_provider_models_get_path(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("/api/admin/providers/") else {
+        return false;
+    };
+    let Some(provider_name) = rest.strip_suffix("/models") else {
+        return false;
+    };
+    is_single_path_segment(provider_name)
+}
+
+/// Fail-closed endpoint allowlist for skill-authorized gateway keys.
+///
+/// Any key with `skill_scopes = Some(...)` is restricted strictly to the routes
+/// matched here, regardless of its base `KeyScope`. Destructive `DELETE`
+/// operations, user/key governance, secret rotation, and session exchange are
+/// unconditionally denied.
+pub fn skill_scopes_allow(scopes: &[String], method: &str, path: &str) -> bool {
+    if path.contains("..") || path.contains("//") || path.contains('%') || path.contains('\\') {
+        return false;
+    }
+    let is_get = method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD");
+    let is_post = method.eq_ignore_ascii_case("POST");
+    let is_put = method.eq_ignore_ascii_case("PUT");
+
+    let has = |name: &str| scopes.iter().any(|s| s == name);
+
+    let can_agg_read = has("aggregate_models:read") || has("aggregate_models:write");
+    let can_agg_write = has("aggregate_models:write");
+    let can_prov_read = has("providers:read") || has("providers:write");
+    let can_prov_write = has("providers:write");
+    let can_mod_read = has("models:read") || has("models:write");
+    let can_mod_write = has("models:write");
+    let can_pkey_write = has("provider_keys:write");
+
+    if is_get {
+        if path == "/api/admin/overview" {
+            return can_agg_read || can_prov_read || can_mod_read || can_pkey_write;
+        }
+        if path == "/api/admin/aggregate-models" {
+            return can_agg_read;
+        }
+        if path == "/api/admin/providers" || is_provider_models_get_path(path) {
+            return can_prov_read || can_mod_read || can_agg_read;
+        }
+        if path == "/api/admin/models" {
+            return can_mod_read || can_agg_read;
+        }
+        if path == "/api/admin/keys" {
+            return can_pkey_write;
+        }
+        return false;
+    }
+
+    if is_put {
+        if path == "/api/admin/aggregate-models" {
+            return can_agg_write;
+        }
+        if let Some(name) = path.strip_prefix("/api/admin/providers/") {
+            return can_prov_write && is_single_path_segment(name);
+        }
+        if let Some(name) = path.strip_prefix("/api/admin/models/") {
+            return can_mod_write && is_single_path_segment(name);
+        }
+        return false;
+    }
+
+    if is_post {
+        if path == "/api/admin/providers" {
+            return can_prov_write;
+        }
+        if path == "/api/admin/models" {
+            return can_mod_write;
+        }
+        if path == "/api/admin/keys" {
+            return can_pkey_write;
+        }
+        return false;
+    }
+
+    false
+}
+
 /// Caller identity attached to request extensions for downstream handlers.
 #[derive(Debug, Clone)]
 pub struct CallerIdentity {
     pub scope: KeyScope,
     pub key_id: Option<String>,
     pub user_id: Option<String>,
+    pub skill_scopes: Option<Vec<String>>,
 }
 
 /// B002: resolved client IP attached to `/api/user/login` requests by
@@ -304,6 +424,7 @@ pub enum AuthVerdict {
         scope: KeyScope,
         key_id: Option<String>,
         user_id: Option<String>,
+        skill_scopes: Option<Vec<String>>,
     },
     /// Unknown (incl. hard-deleted) / missing / revoked / expired credential.
     Invalid,
@@ -351,6 +472,7 @@ pub fn authenticate(
                         scope,
                         key_id: Some(e.id.clone()),
                         user_id: e.user_id.clone(),
+                        skill_scopes: e.skill_scopes.clone(),
                     };
                 }
             }
@@ -370,13 +492,14 @@ pub fn authenticate(
             scope: KeyScope::Admin,
             key_id: None,
             user_id: None,
+            skill_scopes: None,
         };
     }
     AuthVerdict::Invalid
 }
 
 #[inline]
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }
@@ -763,6 +886,7 @@ mod tests {
                 scope,
                 key_id,
                 user_id,
+                ..
             } => {
                 assert_eq!(scope, KeyScope::Inference);
                 assert_eq!(key_id.as_deref(), Some("i1"));
@@ -781,6 +905,7 @@ mod tests {
                 scope,
                 key_id,
                 user_id,
+                ..
             } => {
                 assert_eq!(scope, KeyScope::Admin);
                 assert!(key_id.is_none());

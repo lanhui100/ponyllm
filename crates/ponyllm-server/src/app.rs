@@ -336,6 +336,7 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
             scope: crate::auth::jwt_role_to_key_scope(parsed_role),
             key_id: None,
             user_id: Some(claims.sub.clone()),
+            skill_scopes: None,
         });
         return next.run(req).await;
     }
@@ -555,6 +556,7 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                             scope: crate::auth::jwt_role_to_key_scope(parsed_role),
                             key_id: None,
                             user_id: Some(claims.sub.clone()),
+                            skill_scopes: None,
                         });
                         return next.run(req).await;
                     }
@@ -677,6 +679,7 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                         scope: crate::auth::jwt_role_to_key_scope(parsed_role),
                         key_id: None,
                         user_id: Some(claims.sub.clone()),
+                        skill_scopes: None,
                     });
                     return next.run(req).await;
                 }
@@ -704,6 +707,7 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
             scope,
             key_id,
             user_id,
+            skill_scopes,
         } => {
             // Read-time defense: If token is bound to a user, the user MUST exist and be enabled in user_tracker.
             // If the user was deleted (orphaned token) or is disabled, reject as 401 invalid_api_key.
@@ -722,7 +726,12 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
             if matches!(resource, Resource::Exempt) {
                 return next.run(req).await;
             }
-            if scope_allows(scope, resource) {
+            let permitted = if let Some(ref scopes) = skill_scopes {
+                crate::auth::skill_scopes_allow(scopes, &method, &path)
+            } else {
+                scope_allows(scope, resource)
+            };
+            if permitted {
                 let mut req = req;
                 if let Some(uid) = user_id.as_deref() {
                     if let Ok(val) = axum::http::HeaderValue::from_str(uid) {
@@ -743,6 +752,7 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, mut req: Request, n
                     scope,
                     key_id,
                     user_id,
+                    skill_scopes,
                 });
                 next.run(req).await
             } else {
@@ -912,6 +922,12 @@ pub fn create_app(state: Arc<AppState>) -> Router {
         .layer(from_fn_with_state(state.clone(), loop_guard_middleware))
         .layer(from_fn_with_state(state.clone(), auth_middleware));
 
+    // Browser-confirmed skill authorization link API: mounted AFTER the auth
+    // layer so `POST /api/skill-auth/sessions` and `.../poll` are reachable by
+    // unauthenticated skills while `GET`/`approve`/`deny` self-authenticate
+    // privileged admins.
+    api = api.merge(crate::routes::skill_auth::skill_auth_routes());
+
     // Phase-3 (VULN-05): session API mounted AFTER the auth layer — the
     // handlers self-authenticate (Bearer exchange / cookie validation), and
     // the middleware path-exemption keeps disabled-mode requests on the 404
@@ -1072,6 +1088,10 @@ fn build_web_router(web_enabled: bool, web_dist_dir: &str) -> Router<Arc<AppStat
         )
         .route(
             "/users",
+            axum::routing::get_service(ServeFile::new(index.clone())),
+        )
+        .route(
+            "/skill-auth",
             axum::routing::get_service(ServeFile::new(index.clone())),
         )
         .layer(axum::middleware::from_fn(html_no_cache));
