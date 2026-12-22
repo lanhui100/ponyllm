@@ -312,6 +312,12 @@ pub struct GatewayKeyEntry {
     /// even when `[gateway.masking].enabled` is `false`.
     #[serde(default, skip_serializing_if = "is_false")]
     pub force_masking: bool,
+    /// Optional fine-grained capability allowlist for skill-authorized keys
+    /// (e.g. `aggregate_models:write`, `providers:write`, `models:write`).
+    /// When `Some`, auth middleware enforces fail-closed endpoint filtering
+    /// strictly within these capabilities instead of broad `KeyScope` access.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_scopes: Option<Vec<String>>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -467,6 +473,7 @@ pub fn generate_scoped_gateway_key(
             created_by: None,
             budget_rules: Vec::new(),
             force_masking: false,
+            skill_scopes: None,
         },
     )
 }

@@ -286,6 +286,8 @@ pub struct AppState {
     proxy_clients: RwLock<HashMap<String, reqwest::Client>>,
     /// Pending Antigravity OAuth states with TTL for CSRF validation and callback capture.
     pub pending_antigravity_oauth: RwLock<HashMap<String, PendingAntigravityOAuth>>,
+    /// Pending skill authorization-link sessions (bounded in-memory, short TTL).
+    pub pending_skill_auth: RwLock<HashMap<String, PendingSkillAuthSession>>,
     /// Admin API persistence boundary (WEB-03): `None` for SDK/embedded builds
     /// (write endpoints answer 503 admin_store_unavailable). Hand-written Debug
     /// because the trait object is not Debug.
@@ -792,6 +794,7 @@ impl AppState {
             direct_client,
             proxy_clients: RwLock::new(proxy_clients),
             pending_antigravity_oauth: RwLock::new(HashMap::new()),
+            pending_skill_auth: RwLock::new(HashMap::new()),
             config_store: None,
             started_at: std::time::Instant::now(),
             cluster_telemetry_store,
@@ -4278,5 +4281,57 @@ mod tests {
         // Beyond the 60s tolerance: tampering / clock skew -> untrusted.
         assert!(!rotated_at_is_trusted(now + 61, now));
         assert!(!rotated_at_is_trusted(now + 3600, now));
+    }
+}
+
+
+/// Lifecycle state of a browser-confirmed skill authorization session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillAuthStatus {
+    Pending,
+    Approved,
+    Denied,
+    Claimed,
+}
+
+impl SkillAuthStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Approved => "approved",
+            Self::Denied => "denied",
+            Self::Claimed => "claimed",
+        }
+    }
+}
+
+/// In-memory pending skill authorization session (10-minute TTL, one-time token pickup).
+pub struct PendingSkillAuthSession {
+    pub session_id: String,
+    pub skill_name: String,
+    pub requested_scopes: Vec<String>,
+    pub approved_scopes: Vec<String>,
+    pub ttl_secs: u64,
+    pub poll_secret: String,
+    pub status: SkillAuthStatus,
+    pub created_by_ip: std::net::IpAddr,
+    pub created_at_unix: i64,
+    pub expires_at_unix: i64,
+    pub issued_key_id: Option<String>,
+    pub issued_api_key: Option<String>,
+    pub issued_key_expires_at: Option<i64>,
+    pub approved_by: Option<String>,
+}
+
+impl std::fmt::Debug for PendingSkillAuthSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingSkillAuthSession")
+            .field("session_id", &self.session_id)
+            .field("skill_name", &self.skill_name)
+            .field("requested_scopes", &self.requested_scopes)
+            .field("status", &self.status)
+            .field("expires_at_unix", &self.expires_at_unix)
+            .field("issued_key_id", &self.issued_key_id)
+            .finish()
     }
 }

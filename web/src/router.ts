@@ -16,6 +16,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/tokens', component: () => import('./views/TokensView.vue'), meta: { requiresAuth: true } },
   // B003: admin user governance (JWT admin only).
   { path: '/users', component: () => import('./views/UsersView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
+  // Browser-confirmed Skill Authorization consent page.
+  { path: '/skill-auth', component: () => import('./views/SkillAuthView.vue'), meta: { requiresAuth: true } },
   // Backward compatibility routes for legacy /app/* prefix
   { path: '/app', redirect: '/dashboard' },
   { path: '/app/dashboard', redirect: '/dashboard' },
@@ -24,6 +26,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/app/tokens', redirect: '/tokens' },
   { path: '/app/users', redirect: '/users' },
   { path: '/app/connect', redirect: '/connect' },
+  { path: '/app/skill-auth', redirect: '/skill-auth' },
   { path: '/:pathMatch(.*)*', component: NotFound },
 ];
 
