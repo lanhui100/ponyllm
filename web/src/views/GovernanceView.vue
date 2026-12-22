@@ -9,6 +9,7 @@ import StrategySection from '../components/governance/StrategySection.vue';
 import AggregateModelSection from '../components/governance/AggregateModelSection.vue';
 import CredentialsSection from '../components/governance/CredentialsSection.vue';
 import PluginsSection from '../components/governance/PluginsSection.vue';
+import SkillInstallCard from '../components/governance/SkillInstallCard.vue';
 import GovernanceSkeleton from '../components/GovernanceSkeleton.vue';
 import KeySecretModal from '../components/governance/KeySecretModal.vue';
 import ConflictModal from '../components/governance/ConflictModal.vue';
@@ -1135,15 +1136,17 @@ onUnmounted(() => {
           :all-models="models"
           @update-aggregate-models="saveAggregateModels"
         />
+        <SkillInstallCard @notice="showToast" />
       </div>
 
       <!-- Credentials Tab：网关分级凭证治理 -->
-      <div v-else-if="currentTab === 'credentials'">
+      <div v-else-if="currentTab === 'credentials'" class="space-y-6">
         <CredentialsSection
           :admin-write-enabled="adminWriteEnabled"
           :auth-compat="authCompat"
           @notice="showToast"
         />
+        <SkillInstallCard @notice="showToast" />
       </div>
 
       <!-- Plugins Tab：内置与外部 Sidecar 插件治理（懒加载） -->
