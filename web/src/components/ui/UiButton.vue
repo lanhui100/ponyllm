@@ -25,30 +25,30 @@ const emit = defineEmits<{
 const variantClasses = computed(() => {
   switch (props.variant) {
     case 'outline':
-      return 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:border-slate-700 shadow-2xs';
+      return 'bg-[var(--surface-l2)] text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] border border-[var(--border-subtle)] shadow-2xs';
     case 'ghost':
-      return 'bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800/80';
+      return 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]';
     case 'destructive':
-      return 'bg-rose-600 text-white hover:bg-rose-700 shadow-2xs border-0';
+      return 'bg-[var(--action-danger-bg)] text-white hover:bg-[var(--action-danger-hover)] shadow-2xs border-0';
     case 'secondary':
-      return 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 border border-slate-200/50 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/80 dark:border-slate-700/60';
+      return 'bg-[var(--surface-inset)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)]';
     case 'default':
     default:
-      return 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white shadow-2xs';
+      return 'bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] hover:opacity-90 shadow-2xs';
   }
 });
 
 const sizeClasses = computed(() => {
   switch (props.size) {
     case 'sm':
-      return 'h-8.5 px-3 text-[13px] font-medium rounded-lg gap-1.5';
+      return 'h-8.5 px-3 text-[13px] font-medium rounded-xl gap-1.5';
     case 'lg':
       return 'h-11 px-5 text-base font-medium rounded-xl gap-2.5';
     case 'icon':
-      return 'h-8.5 w-8.5 p-0 justify-center rounded-lg';
+      return 'h-8.5 w-8.5 p-0 justify-center rounded-xl';
     case 'default':
     default:
-      return 'h-9.5 px-4 text-sm font-medium rounded-lg gap-2';
+      return 'h-9.5 px-4 text-sm font-medium rounded-xl gap-2';
   }
 });
 </script>
@@ -57,7 +57,7 @@ const sizeClasses = computed(() => {
   <button
     :type="type"
     :disabled="disabled"
-    class="inline-flex items-center justify-center font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed select-none enabled:active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 focus-visible:ring-offset-1"
+    class="inline-flex items-center justify-center font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed select-none enabled:active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/45 focus-visible:ring-offset-1"
     :class="[variantClasses, sizeClasses, props.class]"
     @click="emit('click', $event)"
   >

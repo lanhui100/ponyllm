@@ -74,11 +74,11 @@ describe('UI Primitives & Modern Design System', () => {
     await nextTick();
 
     const badge = container.querySelector('span');
-    expect(badge?.className).toContain('bg-teal-500/[0.12]');
-    expect(badge?.className).toContain('text-teal-800');
+    expect(badge?.className).toContain('bg-[var(--status-sky-bg)]');
+    expect(badge?.className).toContain('text-[var(--status-sky-fg)]');
     const dot = badge?.querySelector('span[aria-hidden="true"]');
     expect(dot).not.toBeNull();
-    expect(dot?.className).toContain('bg-teal-500');
+    expect(dot?.className).toContain('bg-[var(--status-success-dot)]');
     app.unmount();
   });
 
@@ -90,8 +90,8 @@ describe('UI Primitives & Modern Design System', () => {
     await nextTick();
 
     const badge = container.querySelector('span');
-    expect(badge?.className).toContain('bg-emerald-500/[0.12]');
-    expect(badge?.className).toContain('text-emerald-800');
+    expect(badge?.className).toContain('bg-[var(--status-success-bg)]');
+    expect(badge?.className).toContain('text-[var(--status-success-fg)]');
     expect(badge?.textContent).toBe('Active');
     app.unmount();
   });
@@ -348,8 +348,8 @@ describe('UI Primitives & Modern Design System', () => {
     await nextTick();
 
     const inp = container.querySelector('input') as HTMLInputElement;
-    expect(inp.className).toContain('focus:border-brand-500');
-    expect(inp.className).toContain('read-only:bg-slate-50/90');
+    expect(inp.className).toContain('focus:border-[var(--accent-primary)]');
+    expect(inp.className).toContain('read-only:bg-[var(--surface-inset)]');
     inp.value = 'sk-test';
     inp.dispatchEvent(new Event('input'));
     expect(inputVal).toBe('sk-test');

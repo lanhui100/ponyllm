@@ -354,25 +354,25 @@ async function handleDeleteProvider() {
   >
     <!-- 服务商一级卡片头部 (L1 热点一等常显) -->
     <div
-      class="p-5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/70 transition-colors select-none"
+      class="p-5 flex items-center justify-between gap-4 cursor-pointer hover:bg-[var(--surface-hover)] rounded-[var(--card-radius)] transition-colors select-none"
       @click="expanded = !expanded"
     >
       <!-- 左侧：厂商标识与摘要 -->
       <div class="flex items-center gap-3.5 min-w-0">
-        <!-- 暖橙色图标 (无边框极简风格) -->
-        <div class="w-10.5 h-10.5 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0 font-bold text-base shadow-2xs">
-          <Icons name="server" size="22" />
+        <!-- 克制中性毛玻璃图标卡座 -->
+        <div class="w-10 h-10 rounded-xl bg-[var(--surface-inset)] border border-[var(--border-subtle)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
+          <Icons :name="isAntigravity ? 'zap' : 'globe'" size="18" />
         </div>
 
         <div class="min-w-0">
-          <div class="flex items-center gap-2.5">
-            <span class="font-bold text-slate-900 text-lg tracking-tight truncate">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <span class="font-semibold text-[var(--text-primary)] text-[17px] tracking-[-0.02em] truncate">
               {{ provider.name }}
             </span>
             <UiTooltip content="点击修改服务商调度策略">
               <UiBadge
                 variant="secondary"
-                class="text-[13px] font-semibold cursor-pointer hover:bg-slate-200/80 transition-colors"
+                class="text-[12px] font-medium cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
                 data-testid="provider-strategy-badge"
                 @click.stop="toggleQuickStrategyEdit"
               >
@@ -381,37 +381,44 @@ async function handleDeleteProvider() {
             </UiTooltip>
             <UiTooltip v-if="expertOverridesCount > 0" :content="`已自定义 ${expertOverridesCount} 项高级端点/出口参数`">
               <span
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-brand-50/90 text-brand-700"
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--brand-50)] text-[var(--brand-700)] border border-[var(--brand-100)]"
                 data-testid="provider-expert-modified-dot"
               >
-                <span class="w-1.5 h-1.5 rounded-full bg-brand-500" />
+                <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)]" />
                 {{ expertOverridesCount }} 项自定义
               </span>
             </UiTooltip>
           </div>
 
           <!-- 去除敏感明文 URL，仅在有默认模型时显示默认模型 -->
-          <div v-if="provider.default_model" class="flex items-center gap-2 text-sm text-slate-500 mt-1 truncate">
-            <span>默认模型: <span class="font-mono text-slate-700 font-medium">{{ provider.default_model }}</span></span>
+          <div v-if="provider.default_model" class="flex items-center gap-2 text-[13px] text-[var(--text-muted)] mt-1 truncate">
+            <span>默认模型 <span class="font-mono text-[var(--text-secondary)] font-medium ml-1">{{ provider.default_model }}</span></span>
           </div>
         </div>
       </div>
 
       <!-- 右侧：概览徽标与一等纯图标操作组 -->
-      <div class="flex items-center gap-2.5 shrink-0" @click.stop>
-        <div class="hidden sm:flex items-center gap-2 mr-2">
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[13px] font-medium bg-slate-100/90 text-slate-700 select-none">
+      <div class="flex items-center gap-2 shrink-0" @click.stop>
+        <div class="hidden sm:flex items-center gap-2 mr-1.5">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium bg-[var(--surface-inset)] text-[var(--text-secondary)] border border-[var(--border-subtle)] select-none">
+            <Icons name="layers" size="12" class="text-[var(--text-muted)]" />
             {{ models.length }} 模型
           </span>
           <span
-            class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[13px] font-medium select-none"
-            :class="activeKeysCount > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100/90 text-slate-600'"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium border select-none"
+            :class="activeKeysCount > 0
+              ? 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border-[var(--status-success-border)]'
+              : 'bg-[var(--surface-inset)] text-[var(--text-muted)] border-[var(--border-subtle)]'"
           >
+            <span
+              class="w-1.5 h-1.5 rounded-full shrink-0"
+              :class="activeKeysCount > 0 ? 'bg-[var(--status-success-dot)]' : 'bg-[var(--text-muted)]'"
+            />
             {{ activeKeysCount }}/{{ keys.length }} 密钥可用
           </span>
         </div>
 
-        <!-- 🗑 删除服务商 -->
+        <!-- 删除服务商 -->
         <UiTooltip content="删除该服务商">
           <UiButton
             variant="ghost"
@@ -419,7 +426,7 @@ async function handleDeleteProvider() {
             aria-label="删除该服务商"
             :disabled="!adminWriteEnabled"
             data-testid="delete-provider-btn"
-            class="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+            class="text-[var(--text-muted)] hover:text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)]"
             @click="handleDeleteProvider"
           >
             <Icons name="trash" size="15" />
@@ -431,7 +438,7 @@ async function handleDeleteProvider() {
           variant="ghost"
           size="icon"
           :aria-label="expanded ? '收起服务商详情' : '展开服务商详情'"
-          class="text-slate-400 hover:text-slate-700"
+          class="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           @click="expanded = !expanded"
         >
           <Icons :name="expanded ? 'chevron-down' : 'chevron-right'" size="16" />
@@ -441,12 +448,12 @@ async function handleDeleteProvider() {
 
     <!-- 二级折叠展开区域 (L2 运维配置 + L3 专家折叠) -->
     <UiCollapsible :open="expanded">
-      <div class="px-5 pb-5 pt-3 border-t border-white/40 bg-white/20 backdrop-blur-xs space-y-4">
+      <div class="px-5 pb-5 pt-3.5 border-t border-[var(--border-subtle)] bg-[var(--surface-inset)]/45 space-y-4">
         <!-- 模型协议选择器与专属端点 (L2 常用胶囊 + L3 专家出口折叠) -->
         <div class="pt-1 space-y-2" data-testid="protocol-section">
           <div class="flex items-center justify-between min-h-[32px] pb-1">
-            <div class="flex items-center gap-2 text-sm font-semibold text-slate-800 leading-6">
-              <Icons name="activity" size="15" class="text-amber-600" />
+            <div class="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)] leading-6">
+              <Icons name="sliders" size="15" class="text-[var(--text-secondary)]" />
               协议与调度配置
               <UiTooltip content="配置该服务商支持的模型协议端点，以及密钥池的多账号调度算法">
                 <Icons name="info" size="13" class="text-slate-400 cursor-pointer" />
@@ -497,15 +504,15 @@ async function handleDeleteProvider() {
               class="px-3 py-1.5 rounded-lg text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] inline-flex items-center gap-2 border select-none"
               :class="[
                 activeProtocols.includes(proto.id)
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-2xs font-semibold'
-                  : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300',
+                  ? 'bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] border-transparent shadow-2xs font-semibold'
+                  : 'bg-[var(--surface-l2)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
                 isEditingProtocols ? 'cursor-pointer' : 'cursor-default opacity-90'
               ]"
               @click="toggleProtocol(proto.id)"
             >
               <span
                 class="w-2 h-2 rounded-full"
-                :class="activeProtocols.includes(proto.id) ? 'bg-amber-400' : 'bg-slate-300'"
+                :class="activeProtocols.includes(proto.id) ? 'bg-[var(--accent-primary)]' : 'bg-[var(--text-muted)]/40'"
               />
               {{ proto.label }}
             </button>

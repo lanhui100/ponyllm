@@ -31,7 +31,7 @@ const sizeClass = computed(() => {
     case 'sm':
       return 'h-8 px-2.5 text-xs';
     case 'lg':
-      return 'h-10 px-3.5 text-sm';
+      return 'h-10.5 px-3.5 text-sm';
     case 'default':
     default:
       return 'h-9 px-3 text-sm';
@@ -49,13 +49,13 @@ function onInput(event: Event) {
   <input
     v-bind="$attrs"
     :value="modelValue ?? ''"
-    class="w-full rounded-lg bg-white/80 read-only:bg-slate-50/90 text-slate-900 placeholder:text-slate-400 border transition-[color,background-color,border-color,box-shadow] duration-150 focus:outline-none focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
+    class="w-full rounded-xl bg-[var(--surface-l2)] read-only:bg-[var(--surface-inset)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border transition-[color,background-color,border-color,box-shadow] duration-150 focus:outline-none focus:bg-[var(--surface-elevated)] disabled:opacity-50 disabled:cursor-not-allowed"
     :class="[
       sizeClass,
       mono ? 'font-mono' : '',
       error
-        ? 'border-rose-400 focus:border-rose-500 focus:ring-3 focus:ring-rose-500/15'
-        : 'border-slate-200/90 hover:border-slate-300 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15',
+        ? 'border-[var(--status-danger-border)] focus:border-[var(--status-danger-dot)] focus:ring-3 focus:ring-[var(--status-danger-bg)]'
+        : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)] focus:border-[var(--accent-primary)] focus:ring-3 focus:ring-[var(--brand-50)]',
       props.class,
     ]"
     @input="onInput"

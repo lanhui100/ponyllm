@@ -2,7 +2,7 @@
   <div class="skill-auth-page flex min-h-screen flex-col justify-center py-12 sm:px-6 lg:px-8 bg-transparent relative overflow-hidden">
     <div class="sm:mx-auto sm:w-full sm:max-w-lg relative z-10">
       <div class="flex items-center justify-center gap-2.5 mb-2">
-        <PonyLogo :size="40" />
+        <BrandLogo :size="40" />
         <span class="font-bold text-xl tracking-tight text-[var(--text-primary)]">PonyLLM</span>
       </div>
       <h2 class="text-center text-xl font-bold tracking-tight text-[var(--text-primary)]">
@@ -154,7 +154,7 @@ import { bearerValue } from '../lib/alova';
 import UiCard from '../components/ui/UiCard.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import Icons from '../components/ui/Icons.vue';
-import PonyLogo from '../components/ui/PonyLogo.vue';
+import BrandLogo from '../components/ui/BrandLogo.vue';
 
 interface SkillAuthSessionView {
   session_id: string;
