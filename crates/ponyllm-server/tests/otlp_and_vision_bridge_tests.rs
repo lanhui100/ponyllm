@@ -136,7 +136,7 @@ async fn otlp_exporter_batches_and_sends_standard_resource_spans() {
     assert_eq!(resp.status(), StatusCode::OK);
 
     for _ in 0..30 {
-        if !received_batches.lock().is_empty() {
+        if !received_batches.lock().is_empty() && state.otlp_exporter.stats().exported_spans >= 1 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
