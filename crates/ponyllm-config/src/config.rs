@@ -268,10 +268,7 @@ pub struct GatewayKeyEntry {
     /// Optional UNIX expiry seconds; `None` = never expires.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<i64>,
-    /// Legacy flag, kept for deserializing entries written before the
-    /// 2026-09-21 hard-delete semantic (nothing writes `true` anymore;
-    /// deletion removes the entry outright). Still enforced by
-    /// `authenticate` so a stale on-disk `revoked = true` keeps failing closed.
+    /// Legacy soft-revoke flag (hard-delete since 2026-09-21; still fail-closed on stale disk entries).
     #[serde(default)]
     pub revoked: bool,
     /// Last 4 chars of the plaintext, persisted at issuance for operator
@@ -308,14 +305,10 @@ pub struct GatewayKeyEntry {
     /// tokens and/or USD, optional model-subset glob patterns).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub budget_rules: Vec<ponyllm_core::BudgetRule>,
-    /// Force outbound prompt masking and response restoration for this gateway key
-    /// even when `[gateway.masking].enabled` is `false`.
+    /// Force outbound prompt masking and response restoration for this gateway key.
     #[serde(default, skip_serializing_if = "is_false")]
     pub force_masking: bool,
-    /// Optional fine-grained capability allowlist for skill-authorized keys
-    /// (e.g. `aggregate_models:write`, `providers:write`, `models:write`).
-    /// When `Some`, auth middleware enforces fail-closed endpoint filtering
-    /// strictly within these capabilities instead of broad `KeyScope` access.
+    /// Optional fine-grained capability allowlist for skill-authorized keys (fail-closed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_scopes: Option<Vec<String>>,
 }
