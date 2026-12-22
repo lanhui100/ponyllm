@@ -132,7 +132,7 @@ spec:
     # 2. Web 控制台静态页面（挂载安全响应头，防点击劫持与 MIME 嗅探）
     #    精确匹配收敛：Path(`/x`)+PathPrefix(`/x/`) 组合，杜绝 PathPrefix(`/app`) 对
     #    /app-evil、/assets-evil 类路径的过匹配。
-    - match: Host(`tokens.ponyjob.top`) && (Path(`/`) || Path(`/app`) || PathPrefix(`/app/`) || Path(`/assets`) || PathPrefix(`/assets/`) || Path(`/connect`) || Path(`/dashboard`) || Path(`/recorder`) || Path(`/governance`) || Path(`/tokens`) || Path(`/users`) || Path(`/favicon.svg`) || Path(`/favicon.ico`))
+    - match: Host(`tokens.ponyjob.top`) && (Path(`/`) || Path(`/app`) || PathPrefix(`/app/`) || Path(`/assets`) || PathPrefix(`/assets/`) || Path(`/connect`) || Path(`/dashboard`) || Path(`/recorder`) || Path(`/governance`) || Path(`/tokens`) || Path(`/users`) || Path(`/skill-auth`) || Path(`/favicon.svg`) || Path(`/favicon.ico`))
       kind: Rule
       middlewares:
         - name: ponyllm-security-headers
@@ -203,7 +203,7 @@ spec:
             flushInterval: "100ms"
     # 5. 受权管理接口独立路由：边缘只做 IPAllowList 粗筛，身份鉴权仍由后端 auth_middleware 负责。
     #    sourceRange 为占位，需运维填入真实运维出口 IP/CIDR 后再生效。
-    - match: Host(`tokens.ponyjob.top`) && (Path(`/api/admin`) || PathPrefix(`/api/admin/`))
+    - match: Host(`tokens.ponyjob.top`) && (Path(`/api/admin`) || PathPrefix(`/api/admin/`) || Path(`/api/skill-auth`) || PathPrefix(`/api/skill-auth/`))
       kind: Rule
       # dashboard telemetry 单写者（2026-10-01 ADR）：admin 面钉死 dev 副本，
       # 其 /var/lib/ponyllm 挂既有 PVC ponyllm-data，dashboard 读写同副本、
