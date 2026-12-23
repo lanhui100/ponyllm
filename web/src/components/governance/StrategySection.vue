@@ -21,16 +21,17 @@ const emit = defineEmits<{
 const localAutoModels = ref<string[]>([...(props.autoModels || [])]);
 const savingAutoModels = ref(false);
 
-/** 拖拽/上移下移的写权限闸门：只读控制台一律冻结。 */
 const canReorder = computed(() => props.adminWriteEnabled);
 
-/** 「添加候选」弹窗开关。 */
+const isDirty = computed(() => {
+  const orig = props.autoModels || [];
+  if (orig.length !== localAutoModels.value.length) return true;
+  return orig.some((m, i) => m !== localAutoModels.value[i]);
+});
+
 const pickerOpen = ref(false);
-/** 勾选次序（`${provider}/${name}` 标识数组）：每次勾选 push 到末尾，取消勾选按值移除。
-    不用 Set —— 渲染时需要稳定的数组顺序语义，且每次勾选的「次序」就是这里的下标。 */
 const checkedModelIds = ref<string[]>([]);
 
-/** 拖拽状态：null 表示当前没有进行中的拖拽（浏览器在行外发起的 dragstart 会保持 null）。 */
 const dragFromIndex = ref<number | null>(null);
 const dragOverIndex = ref<number | null>(null);
 const dragPosition = ref<'before' | 'after'>('before');
@@ -43,12 +44,10 @@ watch(
   { deep: true }
 );
 
-/** 目录项主键：`${provider}/${name}`；provider 缺省时留空前缀，保证标识唯一且可解析。 */
 function modelKey(m: { provider?: string; name: string }): string {
   return `${m.provider ?? ''}/${m.name}`;
 }
 
-/** 弹窗候选项：按目录原始顺序呈现（不排序，勾选次序由 checkedModelIds 决定）。 */
 const pickerOptions = computed(() =>
   (props.allModels || []).map((m) => ({
     id: modelKey(m),
@@ -58,7 +57,6 @@ const pickerOptions = computed(() =>
   })),
 );
 
-/** 主键 -> 模型名，用于「确认添加」时把勾选次序还原成模型名（不靠字符串切割，避免模型名含 '/'）。 */
 const modelNameByKey = computed(() => {
   const map = new Map<string, string>();
   for (const m of props.allModels || []) map.set(modelKey(m), m.name);
@@ -103,7 +101,6 @@ function onDragOver(index: number, event?: DragEvent) {
   if (target && typeof target.getBoundingClientRect === 'function') {
     const rect = target.getBoundingClientRect();
     const midY = (rect.top || 0) + (rect.height || 0) / 2;
-    // 如果没有 clientY（如默认合成事件），根据 relative index 降级推断，否则根据鼠标位置比较
     if (event && typeof event.clientY === 'number' && rect.height > 0) {
       dragPosition.value = event.clientY < midY ? 'before' : 'after';
     } else {
@@ -121,9 +118,7 @@ function onDrop(index: number, event?: DragEvent) {
   resetDrag();
   if (from === null || !props.adminWriteEnabled) return;
 
-  // 计算目标插入索引
   let targetIndex = pos === 'before' ? index : index + 1;
-  // 如果从前面移到后面，移除源项后，原本 targetIndex 需向前缩减 1
   if (from < targetIndex) {
     targetIndex -= 1;
   }
@@ -145,7 +140,6 @@ function resetDrag() {
   dragPosition.value = 'before';
 }
 
-/** 打开弹窗：每次打开都重置勾选状态，绝不残留上一次的选择。 */
 function openPicker() {
   if (!props.adminWriteEnabled) return;
   checkedModelIds.value = [];
@@ -157,7 +151,6 @@ function cancelPicker() {
   checkedModelIds.value = [];
 }
 
-/** 勾选切换：勾选记录「次序」，取消勾选按值移除（重复勾选不重复记录）。 */
 function toggleChecked(id: string, checked: boolean) {
   if (checked) {
     if (!checkedModelIds.value.includes(id)) checkedModelIds.value.push(id);
@@ -170,7 +163,6 @@ function isChecked(id: string): boolean {
   return checkedModelIds.value.includes(id);
 }
 
-/** 确认添加：按**勾选次序**追加到末尾，跳过已存在的项；不触发自动保存。 */
 function confirmPicker() {
   const list = [...localAutoModels.value];
   const seen = new Set(list);
@@ -186,7 +178,7 @@ function confirmPicker() {
   pickerOpen.value = false;
   checkedModelIds.value = [];
   if (appended > 0) {
-    toast.success(`已添加 ${appended} 个候选模型，记得保存优先级配置`);
+    toast.success(`已添加 ${appended} 个候选模型，点击保存后生效`);
   }
 }
 
@@ -206,19 +198,39 @@ async function handleSaveAutoModels() {
 
 <template>
   <div class="space-y-6">
-    <!-- Auto 智能路由：候选模型优先级排序（Auto 已接管全局调度，此处即唯一配置面） -->
-    <div class="swiss-card p-6">
-      <div class="flex items-center justify-between mb-4">
-        <div>
-          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-            <Icons name="sparkles" size="18" class="text-emerald-600" />
-            Auto智能路由
-          </h2>
-          <p class="text-xs text-slate-500 mt-1">
-            下游 Agent 调用纯 <code class="px-1 py-0.5 bg-slate-100 rounded text-slate-800 font-mono">auto</code> 时的选型规则：首选免费主力，次选收费主力；顺序从上到下逐级备选与故障熔断
+    <!-- 单层毛玻璃卡片：无嵌套多层边框 -->
+    <section class="swiss-card overflow-hidden">
+      <!-- 顶部标题与操作栏 -->
+      <div class="px-6 py-5 flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-row)]">
+        <div class="space-y-1 min-w-0">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h2 class="text-[15px] font-semibold text-[var(--text-primary)] tracking-[-0.01em] flex items-center gap-2">
+              <Icons name="sliders" size="16" class="text-[var(--accent-primary)]" />
+              Auto智能路由
+            </h2>
+            <span class="text-xs text-[var(--text-muted)] tabular-nums">
+              {{ localAutoModels.length }} 项
+            </span>
+            <UiBadge v-if="isDirty" variant="warning" dot class="text-[11px]">
+              未保存
+            </UiBadge>
+          </div>
+          <p class="text-xs text-[var(--text-muted)] leading-relaxed">
+            调用 <code class="px-1.5 py-0.5 bg-[var(--surface-inset)] rounded text-[var(--text-primary)] font-mono text-[11px]">auto</code> 时按从上到下的顺序逐级选型与故障熔断，支持拖拽排序。
           </p>
         </div>
-        <div class="flex items-center gap-2">
+
+        <div class="flex items-center gap-2 shrink-0">
+          <UiButton
+            v-if="adminWriteEnabled"
+            variant="outline"
+            size="sm"
+            data-testid="auto-model-add-open"
+            @click="openPicker"
+          >
+            <Icons name="plus" size="14" />
+            添加候选
+          </UiButton>
           <UiButton
             variant="default"
             size="sm"
@@ -226,138 +238,151 @@ async function handleSaveAutoModels() {
             :disabled="!adminWriteEnabled || savingAutoModels"
             @click="handleSaveAutoModels"
           >
-            <Icons v-if="savingAutoModels" name="refresh" size="14" class="animate-spin mr-1" />
-            <Icons v-else name="check" size="14" class="mr-1" />
-            保存优先级配置
+            <Icons v-if="savingAutoModels" name="refresh" size="14" class="animate-spin" />
+            <Icons v-else name="check" size="14" />
+            保存配置
           </UiButton>
         </div>
       </div>
 
-      <!-- 候选模型顺序编辑列表 -->
-      <div class="space-y-2">
-        <div class="flex items-center justify-between text-xs font-medium text-slate-600 px-1">
+      <!-- 扁平列表区：单层轻背景 + 极细分隔线 -->
+      <div class="p-4 sm:p-5 space-y-2.5">
+        <div class="flex items-center justify-between px-1 text-[11px] font-medium text-[var(--text-muted)]">
           <span>Auto路由模型顺序</span>
-          <span>共 {{ localAutoModels.length }} 个配置项</span>
+          <span v-if="canReorder && localAutoModels.length > 1">拖动左侧手柄或点击上下箭头调整优先级</span>
         </div>
-
-        <div v-if="localAutoModels.length === 0" class="text-center py-6 border border-dashed rounded-xl text-slate-400 text-xs">
-          暂无自定义配置，使用系统默认顺序 (gemini-3.8-flash -> deepseek-v4-flash)
+        <div
+          v-if="localAutoModels.length === 0"
+          class="text-center py-10 rounded-xl bg-[var(--surface-inset)] text-[var(--text-muted)] text-xs space-y-2"
+        >
+          <p>暂无自定义配置，当前使用系统默认顺序（gemini-3.8-flash → deepseek-v4-flash）</p>
         </div>
 
         <div
-          v-for="(model, index) in localAutoModels"
-          :key="model"
-          class="relative"
+          v-else
+          class="rounded-xl bg-[var(--surface-inset)] divide-y divide-[var(--border-row)] overflow-hidden"
         >
-          <!-- 顶部插入指示光标（横线 + 定位圆点） -->
           <div
-            v-if="dragOverIndex === index && dragPosition === 'before'"
-            data-testid="drag-insertion-indicator"
-            data-position="before"
-            :data-target-index="index"
-            class="absolute -top-1 left-0 right-0 z-10 flex items-center pointer-events-none"
+            v-for="(model, index) in localAutoModels"
+            :key="model"
+            class="relative"
           >
-            <div class="w-2 h-2 rounded-full bg-teal-600 -ml-1 ring-2 ring-white"></div>
-            <div class="h-0.5 w-full bg-teal-600 rounded-full shadow-xs"></div>
-            <div class="w-2 h-2 rounded-full bg-teal-600 -mr-1 ring-2 ring-white"></div>
-          </div>
-
-          <div
-            data-testid="auto-model-row"
-            :data-model="model"
-            :data-draggable-disabled="canReorder ? 'false' : 'true'"
-            :draggable="canReorder ? 'true' : 'false'"
-            class="flex items-center justify-between p-1.5 bg-white/70 border border-slate-200/80 rounded-lg hover:bg-white transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-2xs"
-            :class="[
-              canReorder ? 'cursor-grab active:cursor-grabbing' : 'cursor-default opacity-60',
-              dragFromIndex === index ? 'opacity-40 bg-slate-50 border-dashed border-slate-300' : '',
-            ]"
-            @dragstart="onDragStart(index, $event)"
-            @dragover.prevent="onDragOver(index, $event)"
-            @drop.prevent="onDrop(index, $event)"
-            @dragend="onDragEnd"
-          >
-            <div class="flex items-center gap-2 min-w-0">
-              <span aria-hidden="true" class="text-slate-300 text-[11px] leading-none select-none">⋮⋮</span>
-              <span class="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-600 shrink-0">
-                {{ index + 1 }}
-              </span>
-              <span class="font-mono text-xs font-medium text-slate-900 truncate">{{ model }}</span>
-              <UiBadge v-if="index === 0" variant="default" class="text-[10px] scale-90" data-testid="auto-model-top-badge">
-                最高优
-              </UiBadge>
+            <!-- 顶部拖拽插入指示线 -->
+            <div
+              v-if="dragOverIndex === index && dragPosition === 'before'"
+              data-testid="drag-insertion-indicator"
+              data-position="before"
+              :data-target-index="index"
+              class="absolute -top-px left-2 right-2 z-10 flex items-center pointer-events-none"
+            >
+              <div class="w-2 h-2 rounded-full bg-[var(--accent-primary)] -ml-1"></div>
+              <div class="h-0.5 w-full bg-[var(--accent-primary)] rounded-full"></div>
+              <div class="w-2 h-2 rounded-full bg-[var(--accent-primary)] -mr-1"></div>
             </div>
 
-            <div class="flex items-center gap-1">
-              <UiButton
-                variant="ghost"
-                size="sm"
-                class="h-7 w-7 p-0"
-                data-testid="auto-model-up"
-                :disabled="index === 0 || !adminWriteEnabled"
-                title="上移"
-                :aria-label="`上移 ${model}`"
-                @click="moveUp(index)"
-              >
-                <span class="text-xs font-bold">↑</span>
-              </UiButton>
-              <UiButton
-                variant="ghost"
-                size="sm"
-                class="h-7 w-7 p-0"
-                data-testid="auto-model-down"
-                :disabled="index === localAutoModels.length - 1 || !adminWriteEnabled"
-                title="下移"
-                :aria-label="`下移 ${model}`"
-                @click="moveDown(index)"
-              >
-                <span class="text-xs font-bold">↓</span>
-              </UiButton>
-              <UiButton
-                variant="ghost"
-                size="sm"
-                class="h-7 w-7 p-0 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
-                :data-testid="`auto-model-remove-${index}`"
-                :disabled="!adminWriteEnabled"
-                title="移除"
-                :aria-label="`移除 ${model}`"
-                @click="removeModel(index)"
-              >
-                <Icons name="trash" size="14" />
-              </UiButton>
+            <div
+              data-testid="auto-model-row"
+              :data-model="model"
+              :data-draggable-disabled="canReorder ? 'false' : 'true'"
+              :draggable="canReorder ? 'true' : 'false'"
+              class="group flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-[var(--surface-hover)]"
+              :class="[
+                canReorder ? 'cursor-grab active:cursor-grabbing' : 'cursor-default opacity-65',
+                dragFromIndex === index ? 'opacity-40' : '',
+              ]"
+              @dragstart="onDragStart(index, $event)"
+              @dragover.prevent="onDragOver(index, $event)"
+              @drop.prevent="onDrop(index, $event)"
+              @dragend="onDragEnd"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <span
+                  aria-hidden="true"
+                  class="text-[var(--text-muted)]/60 group-hover:text-[var(--text-muted)] text-xs leading-none select-none transition-colors"
+                >
+                  ⋮⋮
+                </span>
+                <span
+                  class="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-mono font-semibold shrink-0 tabular-nums"
+                  :class="
+                    index === 0
+                      ? 'bg-[var(--brand-50)] text-[var(--accent-primary)]'
+                      : 'bg-[var(--surface-l2)] text-[var(--text-muted)]'
+                  "
+                >
+                  {{ index + 1 }}
+                </span>
+                <span class="font-mono text-[13px] font-medium text-[var(--text-primary)] truncate">
+                  {{ model }}
+                </span>
+                <UiBadge
+                  v-if="index === 0"
+                  variant="secondary"
+                  class="text-[10px] py-0 px-2 text-[var(--accent-primary)] bg-[var(--brand-50)] border-transparent"
+                  data-testid="auto-model-top-badge"
+                >
+                  最高优
+                </UiBadge>
+              </div>
+
+              <div class="flex items-center gap-0.5 shrink-0">
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  class="h-7 w-7 p-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  data-testid="auto-model-up"
+                  :disabled="index === 0 || !adminWriteEnabled"
+                  title="上移"
+                  :aria-label="`上移 ${model}`"
+                  @click="moveUp(index)"
+                >
+                  <span class="text-xs font-medium">↑</span>
+                </UiButton>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  class="h-7 w-7 p-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  data-testid="auto-model-down"
+                  :disabled="index === localAutoModels.length - 1 || !adminWriteEnabled"
+                  title="下移"
+                  :aria-label="`下移 ${model}`"
+                  @click="moveDown(index)"
+                >
+                  <span class="text-xs font-medium">↓</span>
+                </UiButton>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  class="h-7 w-7 p-0 text-[var(--text-muted)] hover:text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)]"
+                  :data-testid="`auto-model-remove-${index}`"
+                  :disabled="!adminWriteEnabled"
+                  title="移除"
+                  :aria-label="`移除 ${model}`"
+                  @click="removeModel(index)"
+                >
+                  <Icons name="trash" size="13" />
+                </UiButton>
+              </div>
+            </div>
+
+            <!-- 底部拖拽插入指示线 -->
+            <div
+              v-if="dragOverIndex === index && dragPosition === 'after'"
+              data-testid="drag-insertion-indicator"
+              data-position="after"
+              :data-target-index="index"
+              class="absolute -bottom-px left-2 right-2 z-10 flex items-center pointer-events-none"
+            >
+              <div class="w-2 h-2 rounded-full bg-[var(--accent-primary)] -ml-1"></div>
+              <div class="h-0.5 w-full bg-[var(--accent-primary)] rounded-full"></div>
+              <div class="w-2 h-2 rounded-full bg-[var(--accent-primary)] -mr-1"></div>
             </div>
           </div>
-
-          <!-- 底部插入指示光标（横线 + 定位圆点） -->
-          <div
-            v-if="dragOverIndex === index && dragPosition === 'after'"
-            data-testid="drag-insertion-indicator"
-            data-position="after"
-            :data-target-index="index"
-            class="absolute -bottom-1 left-0 right-0 z-10 flex items-center pointer-events-none"
-          >
-            <div class="w-2 h-2 rounded-full bg-teal-600 -ml-1 ring-2 ring-white"></div>
-            <div class="h-0.5 w-full bg-teal-600 rounded-full shadow-xs"></div>
-            <div class="w-2 h-2 rounded-full bg-teal-600 -mr-1 ring-2 ring-white"></div>
-          </div>
-        </div>
-
-        <!-- 添加候选：弹窗勾选全量模型，按勾选次序追加（无输入框） -->
-        <div v-if="adminWriteEnabled" class="flex gap-2 pt-2">
-          <UiButton
-            variant="secondary"
-            size="sm"
-            data-testid="auto-model-add-open"
-            @click="openPicker"
-          >
-            <Icons name="plus" size="14" class="mr-1" />
-            添加候选
-          </UiButton>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- 添加候选弹窗：全模型复选列表，勾选次序即加入次序 -->
+    <!-- 添加候选弹窗：整行可点击切换 -->
     <UiModal
       :open="pickerOpen"
       max-width="lg"
@@ -365,43 +390,43 @@ async function handleSaveAutoModels() {
       @close="cancelPicker"
     >
       <div class="overflow-hidden">
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Icons name="plus" size="16" class="text-emerald-600" />
+        <div class="px-5 py-4 border-b border-[var(--border-row)] flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+            <Icons name="plus" size="15" class="text-[var(--accent-primary)]" />
             添加候选模型
           </h3>
-          <span class="text-xs text-slate-500">按勾选次序追加到列表末尾</span>
+          <span class="text-xs text-[var(--text-muted)]">按勾选次序追加到末尾</span>
         </div>
 
-        <div class="p-4 max-h-96 overflow-y-auto space-y-1">
-          <div
+        <div class="p-3 max-h-96 overflow-y-auto divide-y divide-[var(--border-row)] custom-scrollbar">
+          <label
             v-for="opt in pickerOptions"
             :key="opt.id"
             data-testid="auto-model-option"
             :data-model-id="opt.id"
-            class="flex items-center gap-2.5 p-2 rounded-lg border border-transparent hover:bg-slate-50 cursor-pointer"
-            :class="isChecked(opt.id) ? 'bg-slate-50 border-slate-200' : ''"
+            class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors hover:bg-[var(--surface-hover)] cursor-pointer select-none"
+            :class="isChecked(opt.id) ? 'bg-[var(--surface-inset)]' : ''"
           >
             <input
               type="checkbox"
-              class="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer shrink-0"
+              class="rounded border-[var(--border-control)] accent-[var(--accent-primary)] focus:ring-0 cursor-pointer shrink-0"
               :checked="isChecked(opt.id)"
               @change="toggleChecked(opt.id, ($event.target as HTMLInputElement).checked)"
             />
-            <span class="font-mono text-xs font-medium text-slate-900 truncate">{{ opt.name }}</span>
-            <span class="text-[10px] text-slate-400 shrink-0">{{ opt.provider }}</span>
-            <UiBadge v-if="opt.alreadyConfigured" variant="secondary" class="text-[10px] scale-90 ml-auto shrink-0">
-              已配置
+            <span class="font-mono text-xs font-medium text-[var(--text-primary)] truncate">{{ opt.name }}</span>
+            <span class="text-[11px] text-[var(--text-muted)] shrink-0">{{ opt.provider }}</span>
+            <UiBadge v-if="opt.alreadyConfigured" variant="secondary" class="text-[10px] py-0 ml-auto shrink-0">
+              已在列表中
             </UiBadge>
-          </div>
+          </label>
 
-          <div v-if="pickerOptions.length === 0" class="text-center py-6 border border-dashed rounded-xl text-slate-400 text-xs">
-            模型目录为空，请先在「服务商」中挂载模型
+          <div v-if="pickerOptions.length === 0" class="text-center py-8 text-[var(--text-muted)] text-xs">
+            模型目录为空，请先在「服务商与模型」中挂载模型
           </div>
         </div>
 
-        <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
-          <span class="text-xs text-slate-500">已勾选 {{ checkedModelIds.length }} 个</span>
+        <div class="px-5 py-3.5 bg-[var(--surface-inset)] border-t border-[var(--border-row)] flex items-center justify-between gap-2">
+          <span class="text-xs text-[var(--text-muted)] tabular-nums">已选 {{ checkedModelIds.length }} 项</span>
           <div class="flex items-center gap-2">
             <UiButton
               variant="ghost"

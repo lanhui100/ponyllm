@@ -43,7 +43,6 @@ const emit = defineEmits<{
 }>();
 
 const coldOpen = ref(false);
-/** Local textarea drafts so typing newlines/spaces in controlled v-model is never eaten. */
 const arrayDrafts = ref<Record<string, string>>({});
 
 function normalizeTier(raw: unknown): PluginConfigTier {
@@ -218,18 +217,14 @@ const tierSections = computed(() => {
     label: string;
     dotClass: string;
     labelClass: string;
-    focusClass: string;
-    checkboxClass: string;
     fields: ResolvedSchemaField[];
   }> = [];
   if (hotFields.value.length > 0) {
     sections.push({
       tier: 'hot',
       label: '核心配置 (Hot)',
-      dotClass: 'bg-brand-500',
-      labelClass: 'text-brand-700',
-      focusClass: 'focus:border-brand-400',
-      checkboxClass: 'text-brand-600 focus:ring-brand-500',
+      dotClass: 'bg-[var(--accent-primary)]',
+      labelClass: 'text-[var(--accent-primary)]',
       fields: hotFields.value,
     });
   }
@@ -237,22 +232,23 @@ const tierSections = computed(() => {
     sections.push({
       tier: 'warm',
       label: '常用配置 (Warm)',
-      dotClass: 'bg-teal-500',
-      labelClass: 'text-teal-700',
-      focusClass: 'focus:border-teal-500',
-      checkboxClass: 'text-teal-600 focus:ring-teal-500',
+      dotClass: 'bg-[var(--text-muted)]',
+      labelClass: 'text-[var(--text-secondary)]',
       fields: warmFields.value,
     });
   }
   return sections;
 });
+
+const inputBaseClass =
+  'w-full px-2.5 py-1.5 text-xs bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--focus-ring)] disabled:opacity-65 disabled:cursor-not-allowed';
 </script>
 
 <template>
   <div class="space-y-4" data-testid="plugin-schema-form">
     <div
       v-if="orderedFields.length === 0"
-      class="text-xs text-slate-400 italic py-2"
+      class="text-xs text-[var(--text-muted)] py-1"
       data-testid="schema-empty"
     >
       此插件无需额外配置参数。
@@ -262,7 +258,7 @@ const tierSections = computed(() => {
     <div
       v-for="section in tierSections"
       :key="section.tier"
-      class="space-y-3"
+      class="space-y-2.5"
       :data-testid="`schema-tier-${section.tier}`"
     >
       <div
@@ -282,18 +278,18 @@ const tierSections = computed(() => {
         >
           <div
             v-if="field.type === 'boolean'"
-            class="flex items-center gap-1 text-xs font-medium text-slate-700"
+            class="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]"
           >
             <span>{{ field.title }}</span>
-            <span v-if="field.required" class="text-brand-600" aria-hidden="true">*</span>
+            <span v-if="field.required" class="text-[var(--accent-primary)]" aria-hidden="true">*</span>
           </div>
           <label
             v-else
             :for="fieldDomId(field.key)"
-            class="flex items-center gap-1 text-xs font-medium text-slate-700"
+            class="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]"
           >
             <span>{{ field.title }}</span>
-            <span v-if="field.required" class="text-brand-600" aria-hidden="true">*</span>
+            <span v-if="field.required" class="text-[var(--accent-primary)]" aria-hidden="true">*</span>
           </label>
 
           <select
@@ -301,8 +297,7 @@ const tierSections = computed(() => {
             :id="fieldDomId(field.key)"
             :value="stringDisplayValue(field)"
             :disabled="readonly"
-            class="w-full px-2.5 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none disabled:bg-slate-50/70 disabled:text-slate-500"
-            :class="section.focusClass"
+            :class="inputBaseClass"
             @change="updateFieldValue(field.key, ($event.target as HTMLSelectElement).value)"
           >
             <option
@@ -318,15 +313,14 @@ const tierSections = computed(() => {
           <label
             v-else-if="field.type === 'boolean'"
             :for="fieldDomId(field.key)"
-            class="inline-flex items-center gap-2 text-xs text-slate-700 pt-1 cursor-pointer"
+            class="inline-flex items-center gap-2 text-xs text-[var(--text-primary)] pt-1 cursor-pointer"
           >
             <input
               :id="fieldDomId(field.key)"
               type="checkbox"
               :checked="booleanDisplayValue(field)"
               :disabled="readonly"
-              class="rounded border-slate-300"
-              :class="section.checkboxClass"
+              class="rounded border-[var(--border-control)] accent-[var(--accent-primary)]"
               @change="updateFieldValue(field.key, ($event.target as HTMLInputElement).checked)"
             />
             <span>{{ booleanDisplayValue(field) ? '已开启' : '已关闭' }}</span>
@@ -339,8 +333,8 @@ const tierSections = computed(() => {
             :disabled="readonly"
             rows="2"
             placeholder="每行一项"
-            class="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none disabled:bg-slate-50/70 disabled:text-slate-500"
-            :class="section.focusClass"
+            class="font-mono"
+            :class="inputBaseClass"
             @input="onArrayInput(field, $event)"
             @blur="onArrayBlur(field)"
           />
@@ -354,8 +348,8 @@ const tierSections = computed(() => {
             :max="field.maximum"
             :step="field.type === 'integer' ? '1' : 'any'"
             :disabled="readonly"
-            class="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none disabled:bg-slate-50/70 disabled:text-slate-500"
-            :class="section.focusClass"
+            class="font-mono"
+            :class="inputBaseClass"
             @input="onNumberInput(field, $event)"
           />
 
@@ -367,35 +361,34 @@ const tierSections = computed(() => {
             :value="stringDisplayValue(field)"
             :disabled="readonly"
             :placeholder="field.secret ? '••••••••' : ''"
-            class="w-full px-2.5 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none disabled:bg-slate-50/70 disabled:text-slate-500"
-            :class="section.focusClass"
+            :class="inputBaseClass"
             @input="updateFieldValue(field.key, ($event.target as HTMLInputElement).value)"
           />
 
-          <p v-if="field.description" class="text-[11px] text-slate-500 leading-relaxed">
+          <p v-if="field.description" class="text-[11px] text-[var(--text-muted)] leading-relaxed">
             {{ field.description }}
           </p>
         </div>
       </div>
     </div>
 
-    <!-- L3 Cold Tier: 专家/低频配置默认折叠（严禁抽屉） -->
-    <div v-if="coldFields.length > 0" class="pt-1 border-t border-slate-200/60" data-testid="schema-tier-cold">
+    <!-- L3 Cold Tier: 专家/低频配置默认折叠 -->
+    <div v-if="coldFields.length > 0" class="pt-2 border-t border-[var(--border-row)]" data-testid="schema-tier-cold">
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 py-1 cursor-pointer"
+        class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] py-1 transition-colors cursor-pointer"
         :aria-expanded="coldOpen"
         data-testid="schema-cold-toggle"
         @click="coldOpen = !coldOpen"
       >
-        <Icons :name="coldOpen ? 'chevron-down' : 'chevron-right'" size="14" />
+        <Icons :name="coldOpen ? 'chevron-down' : 'chevron-right'" size="13" />
         <span>专家配置 (Cold · {{ coldFields.length }} 项)</span>
         <span
           v-if="coldModifiedCount > 0"
-          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[10px] font-semibold"
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[var(--brand-50)] text-[var(--accent-primary)] text-[10px] font-semibold"
           data-testid="schema-cold-modified-dot"
         >
-          <span class="w-1.5 h-1.5 rounded-full bg-brand-500" />
+          <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)]" />
           {{ coldModifiedCount }} 已自定义
         </span>
       </button>
@@ -410,18 +403,18 @@ const tierSections = computed(() => {
           >
             <div
               v-if="field.type === 'boolean'"
-              class="flex items-center gap-1 text-xs font-medium text-slate-700"
+              class="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]"
             >
               <span>{{ field.title }}</span>
-              <span v-if="field.required" class="text-brand-600" aria-hidden="true">*</span>
+              <span v-if="field.required" class="text-[var(--accent-primary)]" aria-hidden="true">*</span>
             </div>
             <label
               v-else
               :for="fieldDomId(field.key)"
-              class="flex items-center gap-1 text-xs font-medium text-slate-700"
+              class="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]"
             >
               <span>{{ field.title }}</span>
-              <span v-if="field.required" class="text-brand-600" aria-hidden="true">*</span>
+              <span v-if="field.required" class="text-[var(--accent-primary)]" aria-hidden="true">*</span>
             </label>
 
             <select
@@ -429,7 +422,7 @@ const tierSections = computed(() => {
               :id="fieldDomId(field.key)"
               :value="stringDisplayValue(field)"
               :disabled="readonly"
-              class="w-full px-2.5 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400 disabled:bg-slate-50/70 disabled:text-slate-500"
+              :class="inputBaseClass"
               @change="updateFieldValue(field.key, ($event.target as HTMLSelectElement).value)"
             >
               <option
@@ -445,14 +438,14 @@ const tierSections = computed(() => {
             <label
               v-else-if="field.type === 'boolean'"
               :for="fieldDomId(field.key)"
-              class="inline-flex items-center gap-2 text-xs text-slate-700 pt-1 cursor-pointer"
+              class="inline-flex items-center gap-2 text-xs text-[var(--text-primary)] pt-1 cursor-pointer"
             >
               <input
                 :id="fieldDomId(field.key)"
                 type="checkbox"
                 :checked="booleanDisplayValue(field)"
                 :disabled="readonly"
-                class="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                class="rounded border-[var(--border-control)] accent-[var(--accent-primary)]"
                 @change="updateFieldValue(field.key, ($event.target as HTMLInputElement).checked)"
               />
               <span>{{ booleanDisplayValue(field) ? '已开启' : '已关闭' }}</span>
@@ -465,7 +458,8 @@ const tierSections = computed(() => {
               :disabled="readonly"
               rows="2"
               placeholder="每行一项"
-              class="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400 disabled:bg-slate-50/70 disabled:text-slate-500"
+              class="font-mono"
+              :class="inputBaseClass"
               @input="onArrayInput(field, $event)"
               @blur="onArrayBlur(field)"
             />
@@ -479,7 +473,8 @@ const tierSections = computed(() => {
               :max="field.maximum"
               :step="field.type === 'integer' ? '1' : 'any'"
               :disabled="readonly"
-              class="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400 disabled:bg-slate-50/70 disabled:text-slate-500"
+              class="font-mono"
+              :class="inputBaseClass"
               @input="onNumberInput(field, $event)"
             />
 
@@ -491,11 +486,11 @@ const tierSections = computed(() => {
               :value="stringDisplayValue(field)"
               :disabled="readonly"
               :placeholder="field.secret ? '••••••••' : ''"
-              class="w-full px-2.5 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400 disabled:bg-slate-50/70 disabled:text-slate-500"
+              :class="inputBaseClass"
               @input="updateFieldValue(field.key, ($event.target as HTMLInputElement).value)"
             />
 
-            <p v-if="field.description" class="text-[11px] text-slate-500 leading-relaxed">
+            <p v-if="field.description" class="text-[11px] text-[var(--text-muted)] leading-relaxed">
               {{ field.description }}
             </p>
           </div>

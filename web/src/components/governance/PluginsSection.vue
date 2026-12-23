@@ -94,20 +94,40 @@ function isValidSidecarEndpoint(raw: string): boolean {
 
 function healthBadgeMeta(plugin: AdminPluginView): { label: string; cls: string; dot: string } {
   if (!plugin.enabled) {
-    return { label: '已禁用', cls: 'bg-slate-100 text-slate-500', dot: 'bg-slate-400' };
+    return {
+      label: '已停用',
+      cls: 'bg-[var(--surface-inset)] text-[var(--text-muted)]',
+      dot: 'bg-[var(--text-muted)]/60',
+    };
   }
   const status: PluginHealthStatus | undefined = plugin.health?.status;
   if (status === 'healthy') {
     const lat = typeof plugin.health?.latency_ms === 'number' ? ` · ${plugin.health.latency_ms}ms` : '';
-    return { label: `健康${lat}`, cls: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' };
+    return {
+      label: `健康${lat}`,
+      cls: 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)]',
+      dot: 'bg-[var(--status-success-dot)]',
+    };
   }
   if (status === 'degraded') {
-    return { label: '降级', cls: 'bg-amber-50 text-amber-700', dot: 'bg-amber-500' };
+    return {
+      label: '降级',
+      cls: 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]',
+      dot: 'bg-[var(--status-warning-dot)]',
+    };
   }
   if (status === 'unhealthy') {
-    return { label: '异常', cls: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500' };
+    return {
+      label: '异常',
+      cls: 'bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]',
+      dot: 'bg-[var(--status-danger-dot)]',
+    };
   }
-  return { label: '已启用', cls: 'bg-teal-50 text-teal-700', dot: 'bg-teal-500' };
+  return {
+    label: '运行中',
+    cls: 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)]',
+    dot: 'bg-[var(--status-success-dot)]',
+  };
 }
 
 function toggleSchemaPreview(id: string) {
@@ -165,7 +185,7 @@ async function handleToggle(plugin: AdminPluginView) {
     const updated = await togglePluginEnabled(plugin.manifest.id, !plugin.enabled);
     emit(
       'notice',
-      `${updated.manifest.display_name} 已${updated.enabled ? '启用' : '禁用'}`,
+      `${updated.manifest.display_name} 已${updated.enabled ? '启用' : '停用'}`,
     );
   } catch (err) {
     if (isUnauthorized(err)) return;
@@ -211,16 +231,26 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="space-y-4" data-testid="plugins-section">
-    <!-- 顶部极简摘要与操作栏 -->
-    <div class="swiss-card px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-base font-semibold text-slate-900">插件与扩展能力</h2>
-        <p class="text-xs text-slate-500 mt-0.5">
-          共 {{ plugins.length }} 个插件（内置 {{ builtinCount }} · 外部 Sidecar {{ externalCount }}），支持按热点分层动态渲染配置 Schema。
+  <!-- 统一单层毛玻璃容器：消除头卡 + 表单卡 + 插件卡多层堆叠 -->
+  <section class="swiss-card overflow-hidden" data-testid="plugins-section">
+    <!-- 顶部标题与操作栏 -->
+    <div class="px-6 py-5 flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-row)]">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h2 class="text-[15px] font-semibold text-[var(--text-primary)] tracking-[-0.01em] flex items-center gap-2">
+            <Icons name="cpu" size="16" class="text-[var(--accent-primary)]" />
+            插件与扩展能力
+          </h2>
+          <span class="text-xs text-[var(--text-muted)] tabular-nums">
+            共 {{ plugins.length }} 个（内置 {{ builtinCount }} · Sidecar {{ externalCount }}）
+          </span>
+        </div>
+        <p class="text-xs text-[var(--text-muted)] leading-relaxed">
+          管理内置核心能力与外部 HTTP Sidecar 扩展，按需展开查看配置参数结构。
         </p>
       </div>
-      <div class="flex items-center gap-2">
+
+      <div class="flex items-center gap-2 shrink-0">
         <UiButton
           variant="ghost"
           size="sm"
@@ -245,36 +275,36 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 内联折叠注册外部 Sidecar 表单（严禁抽屉；仅写权限开启时挂载） -->
+    <!-- 内联折叠注册区（单层嵌入式轻底色，无叠层外边框） -->
     <UiCollapsible v-if="adminWriteEnabled" :open="showRegisterForm">
       <form
-        class="swiss-card px-5 py-4 space-y-3 border border-brand-200/70"
+        class="px-6 py-4 bg-[var(--surface-inset)] border-b border-[var(--border-row)] space-y-3"
         data-testid="plugins-register-form"
         @submit.prevent="handleRegisterSidecar"
       >
-        <div class="flex items-center justify-between">
-          <div class="text-sm font-semibold text-slate-900">注册外部 Sidecar 插件</div>
-          <span class="text-[11px] text-slate-500">仅允许本机环回 HTTP 或受信任 HTTPS 端点</span>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs font-semibold text-[var(--text-primary)]">注册外部 Sidecar 插件</div>
+          <span class="text-[11px] text-[var(--text-muted)]">仅允许本机环回 HTTP 或受信任 HTTPS 端点</span>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div class="space-y-1">
-            <label for="sidecar-endpoint-input" class="text-xs font-medium text-slate-700">
-              Sidecar 端点 URL <span class="text-brand-600" aria-hidden="true">*</span>
+            <label for="sidecar-endpoint-input" class="text-xs font-medium text-[var(--text-secondary)]">
+              Sidecar 端点 URL <span class="text-[var(--accent-primary)]" aria-hidden="true">*</span>
             </label>
             <input
               id="sidecar-endpoint-input"
               v-model="sidecarEndpoint"
               type="text"
               placeholder="http://127.0.0.1:9101"
-              class="w-full px-3 py-1.5 text-xs font-mono bg-white/85 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400"
+              class="w-full px-3 py-1.5 text-xs font-mono bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--focus-ring)]"
               data-testid="sidecar-endpoint-input"
             />
           </div>
 
           <div class="space-y-1">
-            <label for="sidecar-secret-input" class="text-xs font-medium text-slate-700">
-              共享密钥 (可选 Bearer Token)
+            <label for="sidecar-secret-input" class="text-xs font-medium text-[var(--text-secondary)]">
+              共享密钥（可选 Bearer Token）
             </label>
             <input
               id="sidecar-secret-input"
@@ -282,17 +312,17 @@ onMounted(() => {
               type="password"
               autocomplete="off"
               placeholder="留空则不附带鉴权头"
-              class="w-full px-3 py-1.5 text-xs bg-white/85 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-brand-400"
+              class="w-full px-3 py-1.5 text-xs bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--focus-ring)]"
               data-testid="sidecar-secret-input"
             />
           </div>
         </div>
 
-        <p v-if="formError" class="text-xs text-rose-600" role="alert" data-testid="sidecar-form-error">
+        <p v-if="formError" class="text-xs text-[var(--status-danger-fg)]" role="alert" data-testid="sidecar-form-error">
           {{ formError }}
         </p>
 
-        <div class="flex items-center justify-end gap-2 pt-1">
+        <div class="flex items-center justify-end gap-2 pt-0.5">
           <UiButton
             type="button"
             variant="ghost"
@@ -317,7 +347,7 @@ onMounted(() => {
     <!-- 错误提示 -->
     <div
       v-if="error"
-      class="swiss-card px-5 py-4 border border-rose-200/80 bg-rose-50/50 text-xs text-rose-700 flex items-center justify-between"
+      class="px-6 py-4 bg-[var(--status-danger-bg)] border-b border-[var(--status-danger-border)] text-xs text-[var(--status-danger-fg)] flex items-center justify-between"
       role="alert"
       data-testid="plugins-error"
     >
@@ -328,7 +358,7 @@ onMounted(() => {
     <!-- 首次加载态 -->
     <div
       v-else-if="loading && plugins.length === 0"
-      class="swiss-card px-5 py-10 text-center text-xs text-slate-500"
+      class="px-6 py-12 text-center text-xs text-[var(--text-muted)]"
       data-testid="plugins-loading"
     >
       正在加载已注册插件…
@@ -337,32 +367,39 @@ onMounted(() => {
     <!-- 空状态 -->
     <div
       v-else-if="plugins.length === 0"
-      class="swiss-card px-5 py-12 text-center"
+      class="px-6 py-14 text-center"
       data-testid="plugins-empty"
     >
-      <p class="text-sm font-medium text-slate-700">暂无已注册插件</p>
-      <p class="text-xs text-slate-500 mt-1">后端启动时会自动加载内置插件，或通过上方注册外部 Sidecar。</p>
+      <p class="text-sm font-semibold text-[var(--text-primary)]">暂无已注册插件</p>
+      <p class="text-xs text-[var(--text-muted)] mt-1">后端启动时会自动加载内置插件，或通过上方注册外部 Sidecar。</p>
     </div>
 
-    <!-- 插件卡片列表 -->
-    <div v-else class="space-y-3" data-testid="plugins-list">
+    <!-- 极简分隔线列表 -->
+    <div v-else class="divide-y divide-[var(--border-row)]" data-testid="plugins-list">
       <article
         v-for="plugin in plugins"
         :key="plugin.manifest.id"
-        class="swiss-card px-5 py-4 space-y-3"
+        class="px-6 py-4 space-y-3 transition-colors hover:bg-[var(--surface-hover)]/50"
         :data-testid="`plugin-card-${plugin.manifest.id}`"
       >
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-1.5 min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
-              <h3 class="text-sm font-semibold text-slate-900">{{ plugin.manifest.display_name }}</h3>
-              <span class="font-mono text-[11px] text-slate-400">{{ plugin.manifest.id }}</span>
-              <span class="font-mono text-[11px] text-slate-400">v{{ plugin.manifest.version }}</span>
+              <h3 class="text-sm font-semibold text-[var(--text-primary)]">
+                {{ plugin.manifest.display_name }}
+              </h3>
+              <span class="font-mono text-[11px] text-[var(--text-muted)]">
+                {{ plugin.manifest.id }} · v{{ plugin.manifest.version }}
+              </span>
               <span
-                class="px-2 py-0.5 rounded-full text-[11px] font-medium"
-                :class="plugin.manifest.kind === 'external_sidecar' ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-600'"
+                class="px-2 py-0.5 rounded-md text-[11px] font-medium"
+                :class="
+                  plugin.manifest.kind === 'external_sidecar'
+                    ? 'bg-[var(--brand-50)] text-[var(--accent-primary)]'
+                    : 'bg-[var(--surface-inset)] text-[var(--text-secondary)]'
+                "
               >
-                {{ plugin.manifest.kind === 'external_sidecar' ? '外部 Sidecar' : '内置插件' }}
+                {{ plugin.manifest.kind === 'external_sidecar' ? 'Sidecar' : '内置' }}
               </span>
               <span
                 class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium"
@@ -374,7 +411,7 @@ onMounted(() => {
               </span>
             </div>
 
-            <p v-if="plugin.manifest.description" class="text-xs text-slate-600 leading-relaxed">
+            <p v-if="plugin.manifest.description" class="text-xs text-[var(--text-secondary)] leading-relaxed">
               {{ plugin.manifest.description }}
             </p>
 
@@ -382,13 +419,13 @@ onMounted(() => {
               <span
                 v-for="cap in plugin.manifest.capabilities"
                 :key="cap"
-                class="px-2 py-0.5 rounded-md bg-teal-50/70 text-teal-800 text-[11px] font-medium"
+                class="px-2 py-0.5 rounded-md bg-[var(--surface-inset)] text-[var(--text-secondary)] text-[11px] font-medium"
               >
                 {{ capabilityLabel(cap) }}
               </span>
               <span
                 v-if="plugin.endpoint"
-                class="font-mono text-[11px] text-slate-500 ml-1"
+                class="font-mono text-[11px] text-[var(--text-muted)] ml-1"
                 :data-testid="`plugin-endpoint-${plugin.manifest.id}`"
               >
                 {{ plugin.endpoint }}
@@ -397,37 +434,46 @@ onMounted(() => {
 
             <p
               v-if="plugin.health?.message && plugin.health.status !== 'healthy'"
-              class="text-[11px] text-amber-700"
+              class="text-[11px] text-[var(--status-warning-fg)]"
             >
               {{ plugin.health.message }}
             </p>
           </div>
 
+          <!-- 右侧精简操作组：探测 + 直观拨动开关 + 注销 -->
           <div class="flex items-center gap-2 shrink-0">
             <UiButton
               v-if="adminWriteEnabled"
               variant="ghost"
               size="sm"
+              class="h-8 px-2.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               :disabled="probingIds.has(plugin.manifest.id)"
               :data-testid="`plugin-probe-btn-${plugin.manifest.id}`"
               @click="handleProbe(plugin)"
             >
-              <Icons name="activity" size="14" aria-hidden="true" />
-              <span>{{ probingIds.has(plugin.manifest.id) ? '探测中…' : '健康探测' }}</span>
+              <Icons name="activity" size="13" aria-hidden="true" />
+              <span>{{ probingIds.has(plugin.manifest.id) ? '探测中…' : '探测' }}</span>
             </UiButton>
 
             <button
               v-if="adminWriteEnabled"
               type="button"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
-              :class="plugin.enabled ? 'bg-teal-50 text-teal-700 hover:bg-teal-100' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+              role="switch"
+              class="relative inline-flex h-6 w-10 items-center rounded-full transition-colors duration-150 cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]/40"
+              :class="plugin.enabled ? 'bg-[var(--status-success-dot)]' : 'bg-[var(--surface-track)]'"
               :disabled="togglingIds.has(plugin.manifest.id)"
+              :aria-checked="plugin.enabled"
               :aria-pressed="plugin.enabled"
               :aria-label="`切换插件 ${plugin.manifest.display_name} 启用状态`"
+              :title="plugin.enabled ? '点击停用' : '点击启用'"
               :data-testid="`plugin-toggle-btn-${plugin.manifest.id}`"
               @click="handleToggle(plugin)"
             >
-              {{ plugin.enabled ? '已启用' : '已停用' }}
+              <span
+                class="inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform duration-150"
+                :class="plugin.enabled ? 'translate-x-5' : 'translate-x-1'"
+              />
+              <span class="sr-only">{{ plugin.enabled ? '已启用' : '已停用' }}</span>
             </button>
 
             <template v-if="adminWriteEnabled && plugin.manifest.kind === 'external_sidecar'">
@@ -435,18 +481,19 @@ onMounted(() => {
                 v-if="confirmingDeleteId !== plugin.manifest.id"
                 variant="ghost"
                 size="sm"
+                class="h-8 w-8 p-0 text-[var(--text-muted)] hover:text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)]"
                 :aria-label="`注销外部插件 ${plugin.manifest.display_name}`"
                 :data-testid="`plugin-delete-btn-${plugin.manifest.id}`"
                 @click="confirmingDeleteId = plugin.manifest.id"
               >
-                <Icons name="trash" size="14" class="text-rose-500" aria-hidden="true" />
+                <Icons name="trash" size="14" aria-hidden="true" />
               </UiButton>
-              <div v-else class="inline-flex items-center gap-1.5">
+              <div v-else class="inline-flex items-center gap-1">
                 <UiButton
                   variant="ghost"
                   size="sm"
                   :disabled="deletingIds.has(plugin.manifest.id)"
-                  class="text-rose-600"
+                  class="text-xs text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)]"
                   :data-testid="`plugin-confirm-delete-btn-${plugin.manifest.id}`"
                   @click="handleConfirmDelete(plugin)"
                 >
@@ -455,6 +502,7 @@ onMounted(() => {
                 <UiButton
                   variant="ghost"
                   size="sm"
+                  class="text-xs"
                   @click="confirmingDeleteId = null"
                 >
                   取消
@@ -464,25 +512,25 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- 内联折叠：热点分层配置 Schema 预览 -->
-        <div class="pt-2 border-t border-slate-200/60">
+        <!-- 折叠配置 Schema 预览：简洁触发器 + 无边框轻凹槽 -->
+        <div>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             :aria-expanded="expandedSchemaIds.has(plugin.manifest.id)"
             :data-testid="`plugin-schema-toggle-${plugin.manifest.id}`"
             @click="toggleSchemaPreview(plugin.manifest.id)"
           >
             <Icons
               :name="expandedSchemaIds.has(plugin.manifest.id) ? 'chevron-down' : 'chevron-right'"
-              size="14"
+              size="13"
               aria-hidden="true"
             />
-            <span>配置参数结构（热点分层 Schema）</span>
+            <span>配置参数结构</span>
           </button>
 
           <UiCollapsible :open="expandedSchemaIds.has(plugin.manifest.id)">
-            <div class="pt-3">
+            <div class="mt-3 rounded-xl bg-[var(--surface-inset)] p-4">
               <PluginSchemaForm
                 :schema="plugin.config_schema"
                 :readonly="true"

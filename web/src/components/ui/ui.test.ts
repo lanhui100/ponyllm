@@ -249,13 +249,13 @@ describe('UI Primitives & Modern Design System', () => {
     const msgEl = container.querySelector('[data-testid="toast-message"]');
     expect(msgEl?.textContent?.trim()).toBe('配置同步成功');
     const iconWrap = container.querySelector('[data-testid="toast-icon-wrap"]');
-    expect(iconWrap?.className).toContain('text-emerald-700');
+    expect(iconWrap?.className).toContain('text-[var(--status-success-fg)]');
 
     // 手动关闭
     const closeBtn = container.querySelector('[data-testid="toast-close-btn"]') as HTMLButtonElement;
     expect(closeBtn).not.toBeNull();
     expect(closeBtn.className).toContain('rounded-full');
-    expect(closeBtn.className).toContain('hover:bg-slate-500/15');
+    expect(closeBtn.className).toContain('hover:bg-[var(--surface-hover)]');
     expect(closeBtn.className).toContain('border-0');
     expect(closeBtn.className).toContain('top-2.5');
     expect(closeBtn.className).toContain('right-2.5');

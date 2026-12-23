@@ -5,17 +5,9 @@ import UiBadge from '../ui/UiBadge.vue';
 import UiButton from '../ui/UiButton.vue';
 import type { AggregateModelView, ModelView } from '../../types/admin';
 
-/**
- * 聚合模型（虚拟名 + 有序优先级链）编辑区。
- *
- * 语义契约：`.agents/notes/implemented/architecture/2026-11-23-aggregate-model-priority-chain.md`
- * —— 链序即执行序（不参与价格/延迟重排）；某项失败后冷却 `cooldown_secs`，
- * 到期自动回到原位，从而"以免费主力为主、异源兜底、到期回主"。
- */
 const props = defineProps<{
   adminWriteEnabled: boolean;
   aggregateModels?: AggregateModelView[];
-  /** 全量模型目录（`useAdminConfig.models`），用于链项建议列表。 */
   allModels?: ModelView[];
 }>();
 
@@ -45,7 +37,11 @@ watch(
   { deep: true },
 );
 
-/** 目录里出现过的 provider（升序），作为链项第一段的下拉选项。 */
+const isDirty = computed(() => {
+  const orig = props.aggregateModels || [];
+  return JSON.stringify(orig) !== JSON.stringify(localModels.value);
+});
+
 const providerOptions = computed(() => {
   const set = new Set<string>();
   for (const m of props.allModels || []) {
@@ -60,11 +56,6 @@ function modelsForProvider(provider: string): string[] {
     .map((m) => m.name);
 }
 
-/**
- * 链项 `provider/model` 的分解：取**第一段**为 provider，其余归 model
- * （与后端 `split_once('/')` 一致，因此 `magpie/trae-cn/xxx` 这类
- * 自带斜杠的物理名不会被截断）。
- */
 function splitEntry(entry: string): { provider: string; model: string } {
   const i = entry.indexOf('/');
   if (i < 0) return { provider: '', model: entry };
@@ -77,14 +68,12 @@ function composeEntry(provider: string, model: string): string {
   return `${provider}/${model}`;
 }
 
-/** 链项自身的 provider 选项：目录里的，加上当前值（未登记时不静默丢弃）。 */
 function entryProviders(entry: string): string[] {
   const { provider } = splitEntry(entry);
   const opts = providerOptions.value;
   return provider && !opts.includes(provider) ? [provider, ...opts] : opts;
 }
 
-/** 链项自身的模型选项：该 provider 下的，加上当前值（未登记时不静默丢弃）。 */
 function entryModels(entry: string): string[] {
   const { provider, model } = splitEntry(entry);
   const opts = modelsForProvider(provider);
@@ -171,7 +160,6 @@ function setChainProvider(modelIndex: number, entryIndex: number, provider: stri
   const chain = [...entry.chain];
   const current = splitEntry(chain[entryIndex] || '');
   const candidates = modelsForProvider(provider);
-  // 保留仍属该 provider 的当前模型；否则落到该 provider 的第一个模型。
   const nextModel = candidates.includes(current.model) ? current.model : candidates[0] || '';
   chain[entryIndex] = composeEntry(provider, nextModel);
   entry.chain = chain;
@@ -203,7 +191,6 @@ async function handleSave() {
     formError.value = `聚合模型 '${invalid.name}' 至少要有一个链项`;
     return;
   }
-  // 链项两侧空白会让路由匹配落空（后端按逐字 `provider/model` 解析）。
   const payload = localModels.value.map((m) => ({
     ...m,
     name: m.name.trim(),
@@ -222,27 +209,36 @@ async function handleSave() {
 </script>
 
 <template>
-  <div class="swiss-card p-6">
-    <div class="flex items-start justify-between mb-4 gap-3">
-      <div>
-        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-          <Icons name="repeat" size="18" class="text-teal-600" />
-          聚合模型（优先级链）
-        </h2>
-        <p class="text-xs text-slate-500 mt-1">
-          一个客户端可见的虚拟模型名 + 一条有序 <code class="px-1 py-0.5 bg-slate-100 rounded text-slate-800 font-mono">provider/model</code> 链。
-          链序即执行顺序：主力失败进入冷却（默认 90s），冷却期内由下一项顶上，到期自动回到原位。
+  <section class="swiss-card overflow-hidden">
+    <!-- 顶部标题与操作栏 -->
+    <div class="px-6 py-5 flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-row)]">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h2 class="text-[15px] font-semibold text-[var(--text-primary)] tracking-[-0.01em] flex items-center gap-2">
+            <Icons name="layers" size="16" class="text-[var(--accent-primary)]" />
+            聚合模型（优先级链）
+          </h2>
+          <span class="text-xs text-[var(--text-muted)] tabular-nums">
+            {{ localModels.length }} 组
+          </span>
+          <UiBadge v-if="isDirty" variant="warning" dot class="text-[11px]">
+            未保存
+          </UiBadge>
+        </div>
+        <p class="text-xs text-[var(--text-muted)] leading-relaxed">
+          将虚拟模型名映射到有序 <code class="px-1.5 py-0.5 bg-[var(--surface-inset)] rounded text-[var(--text-primary)] font-mono text-[11px]">provider/model</code> 链；主力失败进入冷却期并由下一项接管，到期自动回主。
         </p>
       </div>
+
       <div class="flex items-center gap-2 shrink-0">
         <UiButton
-          variant="ghost"
+          variant="outline"
           size="sm"
           data-testid="aggregate-model-add"
           :disabled="!adminWriteEnabled"
           @click="addModel"
         >
-          <Icons name="plus" size="14" class="mr-1" />
+          <Icons name="plus" size="14" />
           新建聚合模型
         </UiButton>
         <UiButton
@@ -252,63 +248,69 @@ async function handleSave() {
           :disabled="!canSave"
           @click="handleSave"
         >
-          <Icons v-if="saving" name="refresh" size="14" class="animate-spin mr-1" />
-          <Icons v-else name="check" size="14" class="mr-1" />
+          <Icons v-if="saving" name="refresh" size="14" class="animate-spin" />
+          <Icons v-else name="check" size="14" />
           保存聚合配置
         </UiButton>
       </div>
     </div>
 
-    <p
-      v-if="hasDuplicateName"
-      class="mb-3 text-xs text-rose-600"
-      data-testid="aggregate-model-duplicate-error"
-    >
-      聚合模型名重复：每个虚拟名必须唯一。
-    </p>
-    <p v-if="formError" class="mb-3 text-xs text-rose-600" data-testid="aggregate-model-error">
-      {{ formError }}
-    </p>
-
+    <!-- 校验提示条 -->
     <div
-      v-if="localModels.length === 0"
-      class="text-center py-6 border border-dashed rounded-xl text-slate-400 text-xs"
-      data-testid="aggregate-model-empty"
+      v-if="hasDuplicateName || formError"
+      class="px-6 py-3 bg-[var(--status-danger-bg)] border-b border-[var(--status-danger-border)] text-xs text-[var(--status-danger-fg)] space-y-1"
     >
-      暂无聚合模型。新建一个即可把「以免费主力为先、异源兜底、到期回主」固化为一条链。
+      <p v-if="hasDuplicateName" data-testid="aggregate-model-duplicate-error">
+        聚合模型名重复：每个虚拟名必须唯一。
+      </p>
+      <p v-if="formError" data-testid="aggregate-model-error">
+        {{ formError }}
+      </p>
     </div>
 
-    <div class="space-y-3">
+    <!-- 空状态 -->
+    <div
+      v-if="localModels.length === 0"
+      class="p-6"
+      data-testid="aggregate-model-empty"
+    >
+      <div class="text-center py-10 rounded-xl bg-[var(--surface-inset)] text-[var(--text-muted)] text-xs">
+        暂无聚合模型。点击「新建聚合模型」即可配置主力优先、异源兜底与冷却回主策略。
+      </div>
+    </div>
+
+    <!-- 单层分隔列表：去掉多层嵌套边框 -->
+    <div v-else class="divide-y divide-[var(--border-row)]">
       <div
         v-for="(model, modelIndex) in localModels"
         :key="`aggregate-${modelIndex}`"
-        class="p-3 bg-slate-100/60 border border-slate-200/70 rounded-xl space-y-3"
+        class="px-6 py-5 space-y-3.5"
         data-testid="aggregate-model-card"
       >
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2.5">
           <input
             :value="model.name"
             data-testid="aggregate-model-name"
             placeholder="虚拟模型名，如 deepseek-free"
             :disabled="!adminWriteEnabled"
-            class="flex-1 min-w-[180px] bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+            class="flex-1 min-w-[200px] bg-[var(--surface-inset)] border border-transparent hover:border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-[13px] font-mono font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--surface-elevated)] focus:border-[var(--focus-ring)] transition-colors"
             @input="model.name = ($event.target as HTMLInputElement).value"
           />
-          <label class="flex items-center gap-1 text-[11px] text-slate-600">
-            冷却
+          <label class="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] bg-[var(--surface-inset)] rounded-lg px-2.5 py-1">
+            <span>冷却</span>
             <input
               :value="model.cooldown_secs"
               data-testid="aggregate-model-cooldown"
               type="number"
               min="1"
               :disabled="!adminWriteEnabled"
-              class="w-20 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+              class="w-14 bg-transparent text-center font-mono text-xs font-medium text-[var(--text-primary)] focus:outline-none tabular-nums"
               @input="setCooldown(modelIndex, ($event.target as HTMLInputElement).value)"
             />
-            秒
+            <span>秒</span>
           </label>
           <span
-            class="text-[11px] text-slate-400"
+            class="text-[11px] text-[var(--text-muted)] px-1"
             data-testid="aggregate-model-chain-is-authorization"
           >
             链即授权
@@ -316,7 +318,7 @@ async function handleSave() {
           <UiButton
             variant="ghost"
             size="sm"
-            class="h-7 px-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
+            class="h-7 px-2.5 text-xs text-[var(--text-muted)] hover:text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)]"
             :data-testid="`aggregate-model-remove-${modelIndex}`"
             :disabled="!adminWriteEnabled"
             @click="removeModel(modelIndex)"
@@ -325,29 +327,36 @@ async function handleSave() {
           </UiButton>
         </div>
 
-        <div class="space-y-1.5">
-          <div class="flex items-center justify-between text-[11px] font-medium text-slate-600 px-0.5">
-            <span>优先级链（从上到下尝试）</span>
-            <span>{{ model.chain.length }} 项</span>
+        <!-- 优先级链：无边框轻凹槽 + 极细分隔线 -->
+        <div class="rounded-xl bg-[var(--surface-inset)] p-2 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)] px-2 pt-0.5">
+            <span>执行优先级链（从上到下尝试）</span>
+            <span class="tabular-nums">{{ model.chain.length }} 项</span>
           </div>
 
           <div
             v-for="(entry, entryIndex) in model.chain"
             :key="`entry-${modelIndex}-${entryIndex}`"
-            class="flex items-center gap-1.5"
+            class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[var(--surface-hover)] transition-colors"
             data-testid="aggregate-chain-row"
           >
             <span
-              class="w-5 h-5 rounded-full bg-white border border-slate-200 flex items-center justify-center text-[10px] font-bold text-slate-600 shrink-0"
+              class="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-mono font-semibold shrink-0 tabular-nums"
+              :class="
+                entryIndex === 0
+                  ? 'bg-[var(--brand-50)] text-[var(--accent-primary)]'
+                  : 'bg-[var(--surface-l2)] text-[var(--text-muted)]'
+              "
             >
               {{ entryIndex + 1 }}
             </span>
+
             <select
               :value="splitEntry(entry).provider"
               :data-testid="`aggregate-chain-provider-${entryIndex}`"
               :disabled="!adminWriteEnabled"
               aria-label="链项 provider"
-              class="w-32 shrink-0 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+              class="w-36 shrink-0 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--focus-ring)]"
               @change="
                 setChainProvider(
                   modelIndex,
@@ -359,12 +368,13 @@ async function handleSave() {
               <option value="">（裸模型名）</option>
               <option v-for="p in entryProviders(entry)" :key="p" :value="p">{{ p }}</option>
             </select>
+
             <select
               :value="splitEntry(entry).model"
               :data-testid="`aggregate-chain-entry-${entryIndex}`"
               :disabled="!adminWriteEnabled"
               aria-label="链项模型"
-              class="flex-1 min-w-0 bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+              class="flex-1 min-w-0 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--focus-ring)]"
               @change="
                 setChainModel(modelIndex, entryIndex, ($event.target as HTMLSelectElement).value)
               "
@@ -372,64 +382,74 @@ async function handleSave() {
               <option value="">（选择模型）</option>
               <option v-for="m in entryModels(entry)" :key="m" :value="m">{{ m }}</option>
             </select>
-            <UiBadge v-if="entryIndex === 0" variant="default" class="text-[10px] scale-90">
+
+            <UiBadge
+              v-if="entryIndex === 0"
+              variant="secondary"
+              class="text-[10px] py-0 px-2 text-[var(--accent-primary)] bg-[var(--brand-50)] border-transparent shrink-0"
+            >
               主力
             </UiBadge>
-            <UiButton
-              variant="ghost"
-              size="sm"
-              class="h-7 w-7 p-0"
-              :data-testid="`aggregate-chain-up-${entryIndex}`"
-              :disabled="entryIndex === 0 || !adminWriteEnabled"
-              title="上移"
-              :aria-label="`上移第 ${entryIndex + 1} 项`"
-              @click="moveChainEntry(modelIndex, entryIndex, -1)"
-            >
-              <span class="text-xs font-bold">↑</span>
-            </UiButton>
-            <UiButton
-              variant="ghost"
-              size="sm"
-              class="h-7 w-7 p-0"
-              :data-testid="`aggregate-chain-down-${entryIndex}`"
-              :disabled="entryIndex === model.chain.length - 1 || !adminWriteEnabled"
-              title="下移"
-              :aria-label="`下移第 ${entryIndex + 1} 项`"
-              @click="moveChainEntry(modelIndex, entryIndex, 1)"
-            >
-              <span class="text-xs font-bold">↓</span>
-            </UiButton>
-            <UiButton
-              variant="ghost"
-              size="sm"
-              class="h-7 w-7 p-0 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
-              :data-testid="`aggregate-chain-remove-${entryIndex}`"
-              :disabled="!adminWriteEnabled"
-              title="删除该项"
-              :aria-label="`删除第 ${entryIndex + 1} 项`"
-              @click="removeChainEntry(modelIndex, entryIndex)"
-            >
-              ×
-            </UiButton>
+
+            <div class="flex items-center gap-0.5 shrink-0">
+              <UiButton
+                variant="ghost"
+                size="sm"
+                class="h-7 w-7 p-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                :data-testid="`aggregate-chain-up-${entryIndex}`"
+                :disabled="entryIndex === 0 || !adminWriteEnabled"
+                title="上移"
+                :aria-label="`上移第 ${entryIndex + 1} 项`"
+                @click="moveChainEntry(modelIndex, entryIndex, -1)"
+              >
+                <span class="text-xs font-medium">↑</span>
+              </UiButton>
+              <UiButton
+                variant="ghost"
+                size="sm"
+                class="h-7 w-7 p-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                :data-testid="`aggregate-chain-down-${entryIndex}`"
+                :disabled="entryIndex === model.chain.length - 1 || !adminWriteEnabled"
+                title="下移"
+                :aria-label="`下移第 ${entryIndex + 1} 项`"
+                @click="moveChainEntry(modelIndex, entryIndex, 1)"
+              >
+                <span class="text-xs font-medium">↓</span>
+              </UiButton>
+              <UiButton
+                variant="ghost"
+                size="sm"
+                class="h-7 w-7 p-0 text-[var(--text-muted)] hover:text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)]"
+                :data-testid="`aggregate-chain-remove-${entryIndex}`"
+                :disabled="!adminWriteEnabled"
+                title="删除该项"
+                :aria-label="`删除第 ${entryIndex + 1} 项`"
+                @click="removeChainEntry(modelIndex, entryIndex)"
+              >
+                ×
+              </UiButton>
+            </div>
           </div>
 
-          <UiButton
-            variant="ghost"
-            size="sm"
-            :data-testid="`aggregate-chain-add-${modelIndex}`"
-            :disabled="!adminWriteEnabled"
-            @click="addChainEntry(modelIndex)"
-          >
-            <Icons name="plus" size="12" class="mr-1" />
-            添加链项
-          </UiButton>
+          <div class="px-1 pt-0.5">
+            <UiButton
+              variant="ghost"
+              size="sm"
+              class="h-7 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              :data-testid="`aggregate-chain-add-${modelIndex}`"
+              :disabled="!adminWriteEnabled"
+              @click="addChainEntry(modelIndex)"
+            >
+              <Icons name="plus" size="12" />
+              添加链项
+            </UiButton>
+          </div>
         </div>
       </div>
     </div>
 
-    <p class="mt-3 text-[11px] text-slate-400">
-      提示：链项多写 `provider/model` 可消解各家命名差异（sense/deepseek-flash →
-      magpie/deepseek-v4.1-flash → workbuddy/deepseek-v4.1-flash）；写成裸模型名则表示「任意提供该名的 provider」。
-    </p>
-  </div>
+    <div class="px-6 py-3 border-t border-[var(--border-row)] text-[11px] text-[var(--text-muted)]">
+      提示：链项写成 <code class="font-mono text-[var(--text-secondary)]">provider/model</code> 可精确区分同名上游；写成裸模型名则自动匹配任意提供该模型的服务商。
+    </div>
+  </section>
 </template>

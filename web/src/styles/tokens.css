@@ -74,7 +74,7 @@
   /* Liquid Glass Surfaces (Light — Warm Pearl Glass) */
   --raw-glass-l1-light: rgba(255, 255, 255, 0.76);
   --raw-glass-l2-light: rgba(255, 255, 255, 0.86);
-  --raw-glass-l2-nav-light: rgba(255, 255, 255, 0.78);
+  --raw-glass-l2-nav-light: rgba(255, 255, 255, 0.62);
   --raw-glass-l3-light: rgba(255, 255, 255, 0.94);
   --raw-border-l1-light: rgba(22, 21, 20, 0.075);
   --raw-border-l3-light: rgba(22, 21, 20, 0.10);
@@ -93,7 +93,7 @@
   /* Liquid Glass Surfaces (Dark — Obsidian Smoked Glass) */
   --raw-glass-l1-dark: rgba(24, 24, 28, 0.74);
   --raw-glass-l2-dark: rgba(31, 31, 36, 0.84);
-  --raw-glass-l2-nav-dark: rgba(20, 20, 24, 0.78);
+  --raw-glass-l2-nav-dark: rgba(20, 20, 24, 0.64);
   --raw-glass-l3-dark: rgba(36, 36, 42, 0.94);
   --raw-border-l1-dark: rgba(255, 255, 255, 0.09);
   --raw-border-l3-dark: rgba(255, 255, 255, 0.14);
