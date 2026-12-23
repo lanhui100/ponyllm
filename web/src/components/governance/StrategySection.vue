@@ -4,6 +4,7 @@ import Icons from '../ui/Icons.vue';
 import { toast } from '../../composables/useToast';
 import UiBadge from '../ui/UiBadge.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiCollapsible from '../ui/UiCollapsible.vue';
 import UiModal from '../ui/UiModal.vue';
 import type { ModelView } from '../../types/admin';
 
@@ -12,6 +13,7 @@ const props = defineProps<{
   autoModels?: string[];
   /** 全量模型目录（来自 useAdminConfig.models），用于「添加候选」弹窗的复选列表。 */
   allModels?: ModelView[];
+  defaultExpanded?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -20,6 +22,7 @@ const emit = defineEmits<{
 
 const localAutoModels = ref<string[]>([...(props.autoModels || [])]);
 const savingAutoModels = ref(false);
+const expanded = ref(props.defaultExpanded ?? false);
 
 const canReorder = computed(() => props.adminWriteEnabled);
 
@@ -178,6 +181,7 @@ function confirmPicker() {
   pickerOpen.value = false;
   checkedModelIds.value = [];
   if (appended > 0) {
+    expanded.value = true;
     toast.success(`已添加 ${appended} 个候选模型，点击保存后生效`);
   }
 }
@@ -200,8 +204,13 @@ async function handleSaveAutoModels() {
   <div class="space-y-6">
     <!-- 单层毛玻璃卡片：无嵌套多层边框 -->
     <section class="swiss-card overflow-hidden">
-      <!-- 顶部标题与操作栏 -->
-      <div class="px-6 py-5 flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-row)]">
+      <!-- 顶部标题与操作栏（可点击展开/收起列表） -->
+      <div
+        class="px-6 py-5 flex flex-wrap items-start justify-between gap-4 cursor-pointer hover:bg-[var(--surface-hover)] transition-colors select-none"
+        :class="expanded ? 'border-b border-[var(--border-row)]' : ''"
+        data-testid="auto-model-header"
+        @click="expanded = !expanded"
+      >
         <div class="space-y-1 min-w-0">
           <div class="flex flex-wrap items-center gap-2.5">
             <h2 class="text-[15px] font-semibold text-[var(--text-primary)] tracking-[-0.01em] flex items-center gap-2">
@@ -210,6 +219,12 @@ async function handleSaveAutoModels() {
             </h2>
             <span class="text-xs text-[var(--text-muted)] tabular-nums">
               {{ localAutoModels.length }} 项
+            </span>
+            <span
+              v-if="!expanded && localAutoModels.length > 0"
+              class="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-md bg-[var(--surface-inset)] text-[var(--text-secondary)] border border-[var(--border-subtle)] truncate max-w-[220px]"
+            >
+              首选 {{ localAutoModels[0] }}
             </span>
             <UiBadge v-if="isDirty" variant="warning" dot class="text-[11px]">
               未保存
@@ -220,7 +235,7 @@ async function handleSaveAutoModels() {
           </p>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-2 shrink-0" @click.stop>
           <UiButton
             v-if="adminWriteEnabled"
             variant="outline"
@@ -242,11 +257,28 @@ async function handleSaveAutoModels() {
             <Icons v-else name="check" size="14" />
             保存配置
           </UiButton>
+          <UiButton
+            variant="ghost"
+            size="icon"
+            data-testid="auto-model-collapse-toggle"
+            :aria-expanded="expanded"
+            :aria-label="expanded ? '收起 Auto 路由列表' : '展开 Auto 路由列表'"
+            class="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            @click="expanded = !expanded"
+          >
+            <Icons
+              name="chevron-down"
+              size="16"
+              class="transition-transform duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)]"
+              :class="expanded ? 'rotate-0' : '-rotate-90'"
+            />
+          </UiButton>
         </div>
       </div>
 
-      <!-- 扁平列表区：单层轻背景 + 极细分隔线 -->
-      <div class="p-4 sm:p-5 space-y-2.5">
+      <!-- 可折叠候选列表区 -->
+      <UiCollapsible :open="expanded" data-testid="auto-model-collapsible">
+        <div class="p-4 sm:p-5 space-y-2.5">
         <div class="flex items-center justify-between px-1 text-[11px] font-medium text-[var(--text-muted)]">
           <span>Auto路由模型顺序</span>
           <span v-if="canReorder && localAutoModels.length > 1">拖动左侧手柄或点击上下箭头调整优先级</span>
@@ -379,7 +411,8 @@ async function handleSaveAutoModels() {
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      </UiCollapsible>
     </section>
 
     <!-- 添加候选弹窗：整行可点击切换 -->

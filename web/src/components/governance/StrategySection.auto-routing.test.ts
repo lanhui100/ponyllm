@@ -518,4 +518,44 @@ describe('StrategySection — wave-2 Auto 智能路由', () => {
 
     app.unmount();
   });
+
+  it('defaults to collapsed and toggles expand/collapse via header or button, auto-expanding on add', async () => {
+    const { app, container } = mountSection({
+      adminWriteEnabled: true,
+      autoModels: AUTO_MODELS,
+      allModels: ALL_MODELS,
+    });
+    await flush();
+
+    const toggle = need(q(container, 'auto-model-collapse-toggle'), 'auto-model-collapse-toggle');
+    const collapsible = need(q(container, 'auto-model-collapsible'), 'auto-model-collapsible');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(collapsible.getAttribute('data-open')).toBe('false');
+
+    // Clicking toggle expands the list
+    toggle.click();
+    await flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(collapsible.getAttribute('data-open')).toBe('true');
+
+    // Clicking header collapses it again
+    click(q(container, 'auto-model-header'), 'auto-model-header');
+    await flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(collapsible.getAttribute('data-open')).toBe('false');
+
+    // Adding a candidate auto-expands the list
+    click(q(container, 'auto-model-add-open'), 'auto-model-add-open');
+    await flush();
+    const dialog = need(q(document.body, 'auto-model-picker'), 'auto-model-picker');
+    const boxes = qa(dialog, '[data-testid="auto-model-option"] input');
+    (boxes[2] as HTMLInputElement).click();
+    await flush();
+    click(q(document.body, 'auto-model-picker-confirm'), 'auto-model-picker-confirm');
+    await flush();
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(collapsible.getAttribute('data-open')).toBe('true');
+    app.unmount();
+  });
 });

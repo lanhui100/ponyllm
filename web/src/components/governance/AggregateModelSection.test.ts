@@ -202,4 +202,59 @@ describe('AggregateModelSection', () => {
     expect(nameInput.disabled).toBe(true);
     cleanup();
   });
+
+  it('defaults section and each aggregate group to collapsed and toggles independently', async () => {
+    const { container, cleanup } = mountSection({
+      aggregateModels: [
+        { name: 'deepseek-free', chain: ['sense/deepseek-flash'], cooldown_secs: 90 },
+        { name: 'deepseek-alt', chain: ['magpie/deepseek-v4.1-flash'], cooldown_secs: 60 },
+      ],
+    });
+    await nextTick();
+
+    const sectionToggle = container.querySelector(
+      '[data-testid="aggregate-section-collapse-toggle"]',
+    ) as HTMLButtonElement;
+    const sectionCollapsible = container.querySelector(
+      '[data-testid="aggregate-section-collapsible"]',
+    ) as HTMLElement;
+    expect(sectionToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(sectionCollapsible.getAttribute('data-open')).toBe('false');
+
+    // Expand section
+    sectionToggle.click();
+    await nextTick();
+    expect(sectionToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(sectionCollapsible.getAttribute('data-open')).toBe('true');
+
+    // Both groups start collapsed
+    const group0Toggle = container.querySelector(
+      '[data-testid="aggregate-model-toggle-0"]',
+    ) as HTMLButtonElement;
+    const group0Collapsible = container.querySelector(
+      '[data-testid="aggregate-model-collapsible-0"]',
+    ) as HTMLElement;
+    const group1Collapsible = container.querySelector(
+      '[data-testid="aggregate-model-collapsible-1"]',
+    ) as HTMLElement;
+    expect(group0Toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(group0Collapsible.getAttribute('data-open')).toBe('false');
+    expect(group1Collapsible.getAttribute('data-open')).toBe('false');
+
+    // Expand only group 0
+    group0Toggle.click();
+    await nextTick();
+    expect(group0Toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(group0Collapsible.getAttribute('data-open')).toBe('true');
+    expect(group1Collapsible.getAttribute('data-open')).toBe('false');
+
+    // Adding a new aggregate model auto-expands it
+    (container.querySelector('[data-testid="aggregate-model-add"]') as HTMLButtonElement).click();
+    await nextTick();
+    const group2Collapsible = container.querySelector(
+      '[data-testid="aggregate-model-collapsible-2"]',
+    ) as HTMLElement;
+    expect(group2Collapsible.getAttribute('data-open')).toBe('true');
+    cleanup();
+  });
 });
