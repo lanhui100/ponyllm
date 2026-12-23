@@ -98,6 +98,8 @@ impl WriteTestHarness {
                 proxy: None,
                 timeout_secs: None,
                 fallbacks: Vec::new(),
+                expires_at: None,
+                lifecycle_note: None,
             }],
             keys: raw_keys.clone(),
             default_protocol: None,
@@ -161,6 +163,8 @@ impl WriteTestHarness {
             proxy: None,
             timeout_secs: None,
             fallbacks: Vec::new(),
+            expires_at: None,
+            lifecycle_note: None,
         };
 
         gw_config.providers.insert(

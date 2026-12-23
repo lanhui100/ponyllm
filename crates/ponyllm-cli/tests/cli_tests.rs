@@ -315,6 +315,8 @@ fn test_model_config_crud_and_params() {
         proxy: None,
         timeout_secs: None,
         fallbacks: Vec::new(),
+        expires_at: None,
+        lifecycle_note: None,
     };
 
     cfg.upsert_model_config("ai-hub", custom_model.clone()).unwrap();

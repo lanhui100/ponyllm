@@ -157,6 +157,7 @@ python3 <Z> plan step-5-preview-free --tier xx       # 非法 tier → 退出码
 | pricing_mode | 固定 | 小写 `uniform`（`Uniform` 网关 400） |
 | base_url | — | **不写** |
 | proxy | `--proxy` / `/api/admin/proxy/status` | 默认不写（直连）；地域封锁模型可传 `--proxy auto`（自动查网关代理状态）或显式 HTTP(S) URL，禁 `socks5` |
+| expires_at | `--expires-at` / `--ttl` | 可选，互斥参数；支持 RFC 3339 绝对时间或相对租期（如 `--ttl 14d`），自动归一为 UTC RFC 3339 |
 
 `payload.json`（`step-5-preview-free` 实形——此 JSON 块是验收用的可解析示例，字段勿删）：
 

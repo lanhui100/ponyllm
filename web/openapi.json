@@ -1625,6 +1625,13 @@
               "null"
             ]
           },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional RFC 3339 UTC expiration timestamp (`None` = never expires)."
+          },
           "fallbacks": {
             "type": [
               "array",
@@ -1649,6 +1656,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "lifecycle_note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional lifecycle provenance/source note."
           },
           "max_output": {
             "type": [
@@ -2379,6 +2393,13 @@
               "null"
             ]
           },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional RFC 3339 UTC expiration timestamp (`None` = never expires)."
+          },
           "fallbacks": {
             "type": "array",
             "items": {
@@ -2399,6 +2420,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "is_expired": {
+            "type": "boolean",
+            "description": "Computed flag: true when `expires_at` is set and `<= now`."
+          },
+          "lifecycle_note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional lifecycle provenance/source note."
           },
           "max_output": {
             "type": "string"
@@ -3115,6 +3147,13 @@
               "null"
             ]
           },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional RFC 3339 UTC expiration timestamp (`None` = never expires)."
+          },
           "fallbacks": {
             "type": [
               "array",
@@ -3139,6 +3178,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "lifecycle_note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional lifecycle provenance/source note."
           },
           "max_output": {
             "type": [

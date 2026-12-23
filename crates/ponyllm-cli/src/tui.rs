@@ -1469,6 +1469,8 @@ fn handle_modal_key(app: &mut TuiApp, key: KeyCode, modifiers: KeyModifiers) {
                             proxy: None,
                             timeout_secs: None,
                             fallbacks: Vec::new(),
+                            expires_at: None,
+                            lifecycle_note: None,
                         };
 
 
@@ -1668,6 +1670,8 @@ fn handle_modal_key(app: &mut TuiApp, key: KeyCode, modifiers: KeyModifiers) {
                     proxy: None,
                     timeout_secs: None,
                     fallbacks: Vec::new(),
+                    expires_at: None,
+                    lifecycle_note: None,
                 };
 
 

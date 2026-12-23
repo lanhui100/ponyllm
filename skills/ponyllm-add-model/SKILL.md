@@ -73,6 +73,7 @@ curl -s '<UPSTREAM_BASE>/models' | python3 -c "import json,sys; print([m.get('id
 | pricing | 价格 | free 模型 `pricing_mode` 小写 `uniform`（`Uniform` 报 400），价格继承 provider 零价，不单独定价 | `uniform` |
 | provider | 归属 | 同上游同 key 池不拆 provider；zen free 一律 `opencode-zen` | `opencode-zen` |
 | proxy | 网关代理状态 | 可选，默认不填（直连）；仅单模型地域封锁时从 `GET /api/admin/proxy/status` 取 `proxy_url` 填入，仅支持 `http://`/`https://`（禁 `socks5`） | `http://127.0.0.1:8899`（仅封锁模型） |
+| expires_at | 活动截止日 / 租期 | 可选，严格 RFC 3339 UTC 未来时间（如 `2026-12-31T23:59:59Z`）；不填表示永不过期，限时/野生免费模型建议填写截止日或默认 14 天租期 | `2026-12-31T23:59:59Z` |
 
 ### 步骤 3——Admin API 写入
 

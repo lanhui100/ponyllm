@@ -156,6 +156,8 @@ fn make_provider_cfg(
         priority: None,
         rate_limits: None,
         fallbacks: Vec::new(),
+        expires_at: None,
+        lifecycle_note: None,
     };
     ProviderConfig {
         base_url,

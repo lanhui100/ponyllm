@@ -42,6 +42,77 @@ const HOT_RELOAD_MS: u64 = crate::state::FILE_CONFIG_POLL_MS;
 
 use super::*;
 
+/// Validate an optional `expires_at` input for Admin Create/Update model endpoints.
+/// - `None` -> `Ok(None)` (leave unset / unchanged)
+/// - `Some("")` or `Some("never")` -> `Ok(Some(None))` (explicitly clear expiry)
+/// - `Some(ts)` -> parses RFC 3339, rejects past timestamps (`expires_at_in_past`),
+///   normalizes to canonical UTC RFC 3339 (`YYYY-MM-DDTHH:MM:SSZ`).
+fn parse_admin_expires_at(
+    raw: Option<&str>,
+) -> Result<Option<Option<String>>, (StatusCode, Json<serde_json::Value>)> {
+    let Some(s) = raw else {
+        return Ok(None);
+    };
+    let trimmed = s.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("never") {
+        return Ok(Some(None));
+    }
+    let dt = ponyllm_config::parse_expires_at(trimmed).map_err(|msg| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": {"message": msg, "code": "invalid_expires_at"}})),
+        )
+    })?;
+    if dt <= chrono::Utc::now() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": {
+                "message": format!(
+                    "expires_at '{}' must be in the future (UTC)",
+                    trimmed.chars().take(64).collect::<String>()
+                ),
+                "code": "expires_at_in_past"
+            }})),
+        ));
+    }
+    Ok(Some(Some(
+        dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+    )))
+}
+
+const MAX_LIFECYCLE_NOTE_CHARS: usize = 512;
+
+fn parse_admin_lifecycle_note(
+    raw: Option<&str>,
+) -> Result<Option<Option<String>>, (StatusCode, Json<serde_json::Value>)> {
+    let Some(s) = raw else {
+        return Ok(None);
+    };
+    let trimmed = s.trim();
+    if trimmed.is_empty() {
+        return Ok(Some(None));
+    }
+    if trimmed.chars().count() > MAX_LIFECYCLE_NOTE_CHARS {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": {
+                "message": format!("lifecycle_note exceeds maximum length of {} characters", MAX_LIFECYCLE_NOTE_CHARS),
+                "code": "invalid_lifecycle_note"
+            }})),
+        ));
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": {
+                "message": "lifecycle_note must not contain control characters",
+                "code": "invalid_lifecycle_note"
+            }})),
+        ));
+    }
+    Ok(Some(Some(trimmed.to_string())))
+}
+
 #[utoipa::path(get, path = "/api/admin/models", responses((status = 200, body = [ModelView])))]
 pub async fn handle_admin_models(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let cfg = state.config.read();
@@ -84,6 +155,9 @@ pub async fn handle_admin_models(State(state): State<Arc<AppState>>) -> impl Int
                 proxy: m.proxy.clone(),
                 rate_limits: m.rate_limits.map(Into::into),
                 fallbacks: m.fallbacks.clone(),
+                expires_at: m.expires_at.clone(),
+                is_expired: m.is_expired(),
+                lifecycle_note: m.lifecycle_note.clone(),
             });
         }
     }
@@ -258,6 +332,18 @@ pub async fn handle_admin_create_model(
             .into_response();
     }
 
+    let expires_at: Option<String> = match parse_admin_expires_at(payload.expires_at.as_deref()) {
+        Ok(Some(val)) => val,
+        Ok(None) => None,
+        Err(resp) => return resp.into_response(),
+    };
+    let lifecycle_note: Option<String> =
+        match parse_admin_lifecycle_note(payload.lifecycle_note.as_deref()) {
+            Ok(Some(v)) => v,
+            Ok(None) => None,
+            Err(resp) => return resp.into_response(),
+        };
+
     let m_cfg = ModelConfig {
         rate_limits: payload.rate_limits.map(Into::into),
         name: model_name.clone(),
@@ -290,6 +376,8 @@ pub async fn handle_admin_create_model(
         proxy: model_proxy.clone(),
         timeout_secs: payload.timeout_secs,
         fallbacks: payload.fallbacks.clone().unwrap_or_default(),
+        expires_at: expires_at.clone(),
+        lifecycle_note: lifecycle_note.clone(),
     };
 
     p_sec.models.push(model_name.clone());
@@ -331,6 +419,8 @@ pub async fn handle_admin_create_model(
         proxy: model_proxy.clone(),
         timeout_secs: payload.timeout_secs,
         fallbacks: payload.fallbacks.clone().unwrap_or_default(),
+        expires_at: expires_at.clone(),
+        lifecycle_note: lifecycle_note.clone(),
     };
 
     let spec_obj = m_spec.thinking_spec();
@@ -394,6 +484,9 @@ pub async fn handle_admin_create_model(
             proxy: model_proxy,
             rate_limits: payload.rate_limits,
             fallbacks: payload.fallbacks.clone().unwrap_or_default(),
+            expires_at: expires_at.clone(),
+            is_expired: ponyllm_config::is_expires_at_expired(expires_at.as_deref(), chrono::Utc::now()),
+            lifecycle_note,
         }),
     )
         .into_response()
@@ -521,6 +614,8 @@ pub async fn handle_admin_update_model(
             proxy: None,
             timeout_secs: None,
             fallbacks: Vec::new(),
+            expires_at: None,
+            lifecycle_note: None,
         });
 
     if let Some(ref t) = payload.tier {
@@ -646,6 +741,17 @@ pub async fn handle_admin_update_model(
         }
     }
 
+    match parse_admin_expires_at(payload.expires_at.as_deref()) {
+        Ok(Some(val)) => existing_config.expires_at = val,
+        Ok(None) => {}
+        Err(resp) => return resp.into_response(),
+    }
+    match parse_admin_lifecycle_note(payload.lifecycle_note.as_deref()) {
+        Ok(Some(new_note)) => existing_config.lifecycle_note = new_note,
+        Ok(None) => {}
+        Err(resp) => return resp.into_response(),
+    }
+
     p_sec.model_configs.retain(|m| m.name != name);
     p_sec.model_configs.push(existing_config.clone());
     if !p_sec.models.contains(&name) {
@@ -683,6 +789,8 @@ pub async fn handle_admin_update_model(
         proxy: existing_config.proxy.clone(),
         timeout_secs: existing_config.timeout_secs,
         fallbacks: existing_config.fallbacks.clone(),
+        expires_at: existing_config.expires_at.clone(),
+        lifecycle_note: existing_config.lifecycle_note.clone(),
     };
 
     let spec_obj = m_spec.thinking_spec();
@@ -753,6 +861,9 @@ pub async fn handle_admin_update_model(
         proxy: existing_config.proxy.clone(),
         rate_limits: existing_config.rate_limits.map(Into::into),
         fallbacks: existing_config.fallbacks.clone(),
+        is_expired: ponyllm_config::is_expires_at_expired(existing_config.expires_at.as_deref(), chrono::Utc::now()),
+        expires_at: existing_config.expires_at,
+        lifecycle_note: existing_config.lifecycle_note,
     })
     .into_response()
 }

@@ -277,6 +277,7 @@ pub fn run_interactive_init(output_path: &str) -> Result<(), Box<dyn std::error:
         },
         providers,
         commercial: Default::default(),
+        model_lifecycle: ponyllm_config::ModelLifecycleConfig::default(),
         config_version: 0,
     };
 

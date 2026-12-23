@@ -826,6 +826,9 @@ pub async fn handle_admin_provider_models(
                 proxy: m.proxy.clone(),
                 rate_limits: m.rate_limits.map(Into::into),
                 fallbacks: m.fallbacks.clone(),
+                expires_at: m.expires_at.clone(),
+                is_expired: m.is_expired(),
+                lifecycle_note: m.lifecycle_note.clone(),
             }
         })
         .collect();

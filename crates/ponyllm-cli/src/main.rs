@@ -99,6 +99,7 @@ fn build_gateway_config_and_pools(
     gw_config.trusted_proxies = config_file.gateway.trusted_proxies.clone();
     gw_config.admin_session_enabled = config_file.gateway.admin_session_enabled;
     gw_config.admin_session_ttl_secs = config_file.gateway.admin_session_ttl_secs;
+    gw_config.model_lifecycle = config_file.model_lifecycle.clone();
 
     // Startup observability for the quota-boundary default (bugfix 2026-10-02):
     // when cross-provider quota failover is disabled but ≥2 providers share a
@@ -161,6 +162,8 @@ fn build_gateway_config_and_pools(
                 timeout_secs: m.timeout_secs,
                 rate_limits: m.rate_limits,
                 fallbacks: m.fallbacks,
+                expires_at: m.expires_at,
+                lifecycle_note: m.lifecycle_note,
             })
             .collect();
 
@@ -1479,6 +1482,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         timeout_secs: None,
                         rate_limits: None,
                         fallbacks: Vec::new(),
+                        expires_at: None,
+                        lifecycle_note: None,
                     };
 
                     cfg.upsert_model_config(&provider, model_cfg)

@@ -2582,7 +2582,8 @@ impl AppState {
         let cached_provider = prompt.and_then(|p| self.hot_cache.probe_cached_provider(p));
 
         // 0. System One intent-classification routing (when enabled & trigger model matches).
-        if let Some(intent_targets) = self.try_resolve_intent_targets(
+        let now_utc = chrono::Utc::now();
+        if let Some(mut intent_targets) = self.try_resolve_intent_targets(
             parsed,
             prompt,
             strategy,
@@ -2592,7 +2593,15 @@ impl AppState {
             inbound,
             required_modalities,
         ) {
-            return Ok(intent_targets);
+            intent_targets.retain(|t| {
+                !config
+                    .providers
+                    .get(&t.provider_name)
+                    .is_some_and(|p| p.get_model_spec(&t.physical_model).is_expired_at(now_utc))
+            });
+            if !intent_targets.is_empty() {
+                return Ok(intent_targets);
+            }
         }
 
         // 1. Nested Routing Groups (`[[gateway.routing_groups]]`, with AutoStandIn)
@@ -2649,7 +2658,11 @@ impl AppState {
                 .providers
                 .get(&t.provider_name)
                 .is_some_and(|p| ponyllm_core::is_off_until_active(p.off_until, now_i64));
-            !paused && !self.is_provider_effectively_spend_capped(&t.provider_name, &config, now)
+            let expired = config
+                .providers
+                .get(&t.provider_name)
+                .is_some_and(|p| p.get_model_spec(&t.physical_model).is_expired_at(now_utc));
+            !paused && !expired && !self.is_provider_effectively_spend_capped(&t.provider_name, &config, now)
         });
 
         Ok(resolved)
@@ -4048,6 +4061,7 @@ impl AppState {
     pub fn list_all_models_with_capacity(&self) -> Vec<ListedModel> {
         // One config snapshot for the whole call (contract INV-10 / CAP-12).
         let config = self.config.read();
+        let now_utc = chrono::Utc::now();
         let provider_names = provider_names_ordered(&config.providers);
 
         // 1. Capacity groups (contract §4.1): contribution set is every
@@ -4065,6 +4079,9 @@ impl AppState {
             names.extend(cfg.models.iter().map(String::as_str));
             for name in names {
                 let spec = cfg.get_model_spec(name);
+                if spec.is_expired_at(now_utc) {
+                    continue;
+                }
                 let ctx = parse_context_capacity_tokens(&spec.context_window) as u64;
                 let out = parse_context_capacity_tokens(&spec.max_output) as u64;
                 let group = groups
@@ -4133,6 +4150,9 @@ impl AppState {
                         infer_legacy_protocol(provider_name, &cfg.base_url).to_string()
                     });
                 let spec = cfg.get_model_spec(m);
+                if spec.is_expired_at(now_utc) {
+                    return;
+                }
 
                 let prefixed = format!("{}/{}", provider_name, canonical_m);
                 if !seen.contains(&prefixed) {
@@ -4149,7 +4169,9 @@ impl AppState {
                 }
             };
 
-            if !cfg.default_model.is_empty() {
+            if !cfg.default_model.is_empty()
+                && !cfg.get_model_spec(&cfg.default_model).is_expired_at(now_utc)
+            {
                 add_model_and_alias(&cfg.default_model);
                 let canonical = cfg.default_model.clone();
                 for alias in model_aliases(&canonical) {
@@ -4157,7 +4179,7 @@ impl AppState {
                 }
             }
             for m in &cfg.models {
-                if m != &cfg.default_model {
+                if m != &cfg.default_model && !cfg.get_model_spec(m).is_expired_at(now_utc) {
                     add_model_and_alias(m);
                     for alias in model_aliases(m) {
                         add_model_and_alias(alias);
@@ -4173,6 +4195,27 @@ impl AppState {
             let name = aggr.name.trim();
             if name.is_empty() || seen.contains(name) {
                 continue;
+            }
+            // Skip aggregate models whose entire chain resolves to expired models.
+            if !aggr.chain.is_empty() {
+                let any_live = aggr.chain.iter().any(|entry| {
+                    if let Some((prov, model)) = entry.split_once('/') {
+                        config
+                            .providers
+                            .get(prov.trim())
+                            .map(|p| !p.get_model_spec(model.trim()).is_expired_at(now_utc))
+                            .unwrap_or(false)
+                    } else {
+                        config
+                            .providers
+                            .values()
+                            .any(|p| p.models.iter().any(|m| m == entry.trim())
+                                && !p.get_model_spec(entry.trim()).is_expired_at(now_utc))
+                    }
+                });
+                if !any_live {
+                    continue;
+                }
             }
             // Capacity = max over the chain's resolvable entries: an aggregate
             // is only as capable as its best entry, never more.

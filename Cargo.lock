@@ -1864,6 +1864,7 @@ dependencies = [
 name = "ponyllm-config"
 version = "0.2.50"
 dependencies = [
+ "chrono",
  "ponyllm-core",
  "ponyllm-protocol",
  "serde",

@@ -2032,3 +2032,42 @@ def test_p1_apply_proxy_auto_confirm_write_direct_and_proxy_branches(home):
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ---- Phase 2：Skill --expires-at 与 --ttl 有效期参数 ----
+
+
+def test_p2_plan_with_ttl_and_expires_at(sandbox, home):
+    """plan --ttl 7d 与 --expires-at 均输出规范化 UTC RFC 3339 expires_at。"""
+    cp_ttl = run_skill(sandbox, home, ["plan", STEP5["id"], "--ttl", "7d", "--json"], env_key=FAKE_KEY)
+    assert_exit(cp_ttl, 0, "plan --ttl 7d")
+    p_ttl = parse_json_stdout(cp_ttl, "plan --ttl 7d")
+    assert isinstance(p_ttl.get("expires_at"), str) and p_ttl["expires_at"].endswith("Z")
+
+    cp_exp = run_skill(
+        sandbox,
+        home,
+        ["plan", STEP5["id"], "--expires-at", "2099-01-01T08:00:00+08:00", "--json"],
+        env_key=FAKE_KEY,
+    )
+    assert_exit(cp_exp, 0, "plan --expires-at +08:00")
+    p_exp = parse_json_stdout(cp_exp, "plan --expires-at")
+    assert p_exp.get("expires_at") == "2099-01-01T00:00:00Z"
+
+
+@pytest.mark.parametrize(
+    "bad_args",
+    [
+        ["--ttl", "7d", "--expires-at", "2099-01-01T00:00:00Z"],
+        ["--ttl", "0d"],
+        ["--ttl", "abc"],
+        ["--expires-at", "2020-01-01T00:00:00Z"],
+        ["--expires-at", "2099-01-01T00:00:00"],
+        ["--expires-at", "not-a-date"],
+    ],
+)
+def test_p2_plan_rejects_invalid_or_conflicting_expiry(sandbox, home, bad_args):
+    """互斥参数、非法格式、缺时区或过去时间均返回退出码 2。"""
+    cp = run_skill(sandbox, home, ["plan", STEP5["id"], *bad_args, "--json"], env_key=FAKE_KEY)
+    assert_exit(cp, 2, f"plan {bad_args}")
+    assert cp.stderr.strip()

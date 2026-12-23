@@ -26,8 +26,10 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
+import re
 import secrets
 import socket
 import sys
@@ -363,7 +365,63 @@ def _fetch_gateway_proxy_url(gw: str, auth_headers: dict) -> str:
     return validated
 
 
-def build_payload(spec: dict, tier: str, protocol: str = DEFAULT_PROTOCOL, proxy=None) -> dict:
+_TTL_RE = re.compile(r"^(\d+)([mhd])$", re.I)
+
+
+def resolve_expires_at(expires_at_raw, ttl_raw):
+    """解析并校验互斥的 --expires-at（RFC 3339）与 --ttl（如 7d/48h/30m），归一为 UTC RFC 3339。"""
+    has_exp = isinstance(expires_at_raw, str) and bool(expires_at_raw.strip())
+    has_ttl = isinstance(ttl_raw, str) and bool(ttl_raw.strip())
+    if has_exp and has_ttl:
+        raise ZenFreeError("--expires-at 与 --ttl 互斥，请仅指定其一", EXIT_USAGE)
+    if not has_exp and not has_ttl:
+        return None
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if has_ttl:
+        m = _TTL_RE.match(ttl_raw.strip())
+        if not m:
+            raise ZenFreeError(
+                "非法 --ttl 格式 %r（示例：30m、48h、7d）" % ttl_raw, EXIT_USAGE
+            )
+        amount = int(m.group(1))
+        unit = m.group(2).lower()
+        if amount <= 0:
+            raise ZenFreeError("--ttl 数值必须大于 0：%r" % ttl_raw, EXIT_USAGE)
+        max_days = 3650
+        try:
+            delta = (
+                datetime.timedelta(minutes=amount)
+                if unit == "m"
+                else datetime.timedelta(hours=amount)
+                if unit == "h"
+                else datetime.timedelta(days=amount)
+            )
+            if delta > datetime.timedelta(days=max_days):
+                raise ZenFreeError(
+                    "--ttl 超过最大允许期限（%d 天）：%r" % (max_days, ttl_raw),
+                    EXIT_USAGE,
+                )
+            target = now + delta
+        except OverflowError:
+            raise ZenFreeError("--ttl 数值溢出：%r" % ttl_raw, EXIT_USAGE)
+        return target.strftime("%Y-%m-%dT%H:%M:%SZ")
+    raw = expires_at_raw.strip()
+    if raw.lower() == "never":
+        return None
+    iso = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
+    try:
+        dt = datetime.datetime.fromisoformat(iso)
+    except ValueError:
+        raise ZenFreeError("非法 --expires-at RFC 3339 时间戳：%r" % raw, EXIT_USAGE)
+    if dt.tzinfo is None:
+        raise ZenFreeError("--expires-at 必须包含时区（如 Z 或 +08:00）：%r" % raw, EXIT_USAGE)
+    dt_utc = dt.astimezone(datetime.timezone.utc)
+    if dt_utc <= now:
+        raise ZenFreeError("--expires-at 必须是未来时间（UTC）：%r" % raw, EXIT_USAGE)
+    return dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def build_payload(spec: dict, tier: str, protocol: str = DEFAULT_PROTOCOL, proxy=None, expires_at=None) -> dict:
     """上游元信息 → CreateModelPayload（契约 §4.2 + admin.rs:501）。
 
     契约 §3 I3（修订）：模型级 base_url 一律不写；模型级 proxy 默认不写（直连），
@@ -403,6 +461,8 @@ def build_payload(spec: dict, tier: str, protocol: str = DEFAULT_PROTOCOL, proxy
     validated_proxy = validate_proxy_url(proxy)
     if validated_proxy is not None:
         payload["proxy"] = validated_proxy
+    if expires_at is not None:
+        payload["expires_at"] = expires_at
     return payload
 
 
@@ -947,7 +1007,8 @@ def cmd_plan(args) -> int:
             % spec.get("id")
         )
         return EXIT_FAIL
-    payload = build_payload(spec, tier, args.protocol or DEFAULT_PROTOCOL, proxy=proxy_val)
+    expires_at_val = resolve_expires_at(getattr(args, 'expires_at', None), getattr(args, 'ttl', None))
+    payload = build_payload(spec, tier, args.protocol or DEFAULT_PROTOCOL, proxy=proxy_val, expires_at=expires_at_val)
     human = [
         "CreateModelPayload（%s，尚未写入网关）" % payload["name"],
         "  provider        = %s" % payload["provider"],
@@ -970,6 +1031,10 @@ def cmd_plan(args) -> int:
         human.append("  proxy            = %s（单模型地域封锁出站代理）" % redact_proxy_url(payload["proxy"]))
     else:
         human.append("  proxy            = 不写（默认直连；地域封锁可传 --proxy auto 或 HTTP(S) URL）")
+    if "expires_at" in payload:
+        human.append("  expires_at       = %s（到期停止路由，宽限期满自动清理）" % payload["expires_at"])
+    else:
+        human.append("  expires_at       = 不写（永不过期；免费限时模型建议传 --ttl 14d 或 --expires-at）")
     emit(payload, args.json, human)
     return EXIT_OK
 
@@ -1053,6 +1118,7 @@ def cmd_apply(args) -> int:
     raw_proxy = getattr(args, "proxy", None)
     auto_proxy = isinstance(raw_proxy, str) and raw_proxy.strip().lower() == "auto"
     explicit_proxy = None if auto_proxy else validate_proxy_url(raw_proxy)
+    expires_at_val = resolve_expires_at(getattr(args, 'expires_at', None), getattr(args, 'ttl', None))
 
     # 先完成所有静态校验（fail-fast，不触发任何网络副作用）
     spec = require_spec(load_catalog(), args.model)
@@ -1061,7 +1127,7 @@ def cmd_apply(args) -> int:
         return EXIT_FAIL
 
     if not args.confirm_write:
-        payload = build_payload(spec, tier, protocol, proxy=explicit_proxy)
+        payload = build_payload(spec, tier, protocol, proxy=explicit_proxy, expires_at=expires_at_val)
         redacted_display = dict(payload)
         if "proxy" in redacted_display:
             redacted_display["proxy"] = redact_proxy_url(redacted_display["proxy"])
@@ -1093,7 +1159,7 @@ def cmd_apply(args) -> int:
         else:
             proxy_val = None
 
-    payload = build_payload(spec, tier, protocol, proxy=proxy_val)
+    payload = build_payload(spec, tier, protocol, proxy=proxy_val, expires_at=expires_at_val)
     overview = _admin_get(gw + "/api/admin/overview", auth)
     version = overview.get("config_version")
     if version is None:
@@ -1200,6 +1266,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("--proxy", help="模型级代理：direct / auto（查网关 /api/admin/proxy/status）/ HTTP(S) URL")
     p_plan.add_argument("--gw", default=DEFAULT_GW, help="网关地址（仅 --proxy auto 时使用），默认 %s" % DEFAULT_GW)
     p_plan.add_argument("--gw-key", dest="gw_key", help="网关 Admin Key（仅 --proxy auto 时使用，默认读 $PONYLLM_ADMIN_KEY）")
+    p_plan.add_argument("--expires-at", dest="expires_at", help="可选：模型到期时间（RFC 3339 UTC，与 --ttl 互斥）")
+    p_plan.add_argument("--ttl", help="可选：相对有效期（如 30m/48h/7d，自动换算 UTC RFC 3339，与 --expires-at 互斥）")
     p_plan.add_argument("--json", action="store_true")
     add_key(p_plan)
     p_plan.set_defaults(func=cmd_plan)
@@ -1208,6 +1276,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("model")
     p_apply.add_argument("--gw", default=DEFAULT_GW, help="网关地址，默认 %s" % DEFAULT_GW)
     p_apply.add_argument("--gw-key", dest="gw_key", help="网关 Admin Key（真写及 --proxy auto 使用，默认读 $PONYLLM_ADMIN_KEY）")
+    p_apply.add_argument("--expires-at", dest="expires_at", help="可选：模型到期时间（RFC 3339 UTC，与 --ttl 互斥）")
+    p_apply.add_argument("--ttl", help="可选：相对有效期（如 30m/48h/7d，自动换算 UTC RFC 3339，与 --expires-at 互斥）")
     p_apply.add_argument("--tier", metavar="{F,S,L}")
     p_apply.add_argument("--protocol", choices=("chat", "responses"), default=DEFAULT_PROTOCOL)
     p_apply.add_argument("--proxy", help="模型级代理：direct / auto（按探活结果自动查网关代理）/ HTTP(S) URL")
