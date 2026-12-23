@@ -1,6 +1,6 @@
 # Agent Note: 模型生命周期治理：有效期自动清理、全模型定时探活与 Skill 代理增强
 
-Status: proposed
+Status: implemented
 
 ## Problem
 
@@ -17,7 +17,7 @@ Status: proposed
 - `.agents/notes/implemented/bug-fix/2026-10-18-fix-model-probe-protocols-and-proxy.md`
 - `.agents/notes/implemented/feature/2026-12-12-admin-write-hardgate-and-audit-trail.md`
 
-## Proposal
+## Decision
 
 拟引入一套统一的 **模型生命周期治理机制**，将“已知有效期自动清理（TTL/Expiry）”、“全模型低频定时探活（Liveness Probing）”与“Skill 代理/有效期接入规范”整合为四个解耦但协同的层面。
 
@@ -129,12 +129,22 @@ Status: proposed
 5. **地域封锁时继续强制只配 Provider 级代理，不开放模型级代理**
    - 落选理由：同一 provider（如 `opencode-zen`）下往往只有个别模型存在地域封锁，强制全 provider 走代理会拖慢其余可直连模型的延迟并消耗代理带宽，且网关后端已支持模型级 `proxy` 与 egress 校验，更新 Skill 即可对齐最优实践。
 
-## Acceptance criteria
+## Verification
 
 1. **Skill 代理与有效期**：`ponyllm-add-model` 与 `ponyllm-zen-free` 在遇到地域封锁时可从 `/api/admin/proxy/status` 获取并写入模型级 `proxy`，且支持 `--expires-at` / `--ttl`；`pytest tests/acceptance/add_model_skill_test.py tests/acceptance/zen_free_skill_test.py` 全绿。
 2. **有效期拦截与自动清理**：配置 `expires_at` 到期后，`/v1/models` 与数据面路由在 1 秒内不再返回或调度该模型；宽限期内管理面仍可查看并续期；宽限期满后 Reaper 通过 CAS 物理删除并产生审计日志；未设 `expires_at` 的既有模型行为零变化。
 3. **全模型定时探活**：调度器按可配置频率（默认 6 小时/次）错峰低并发执行全量巡检；4 小时内有真实 200 流量的模型跳过主动拨测；连续失败 ≥ 2 次或命中 404/401/402/geo_blocked 时状态转为 `inactive`，429 仅标记 `degraded` 且不触发删除。
 4. **控制台展示**：Web 模型管理列表清晰展示各模型的存活状态徽章（失活醒目标识 + 错误原因 Tooltip）及有效期信息；手动点击测试按钮后状态即时更新；`cd web && npx vitest run`、`npm run typecheck`、`npm run lint` 与 `cargo test` 全绿。
+
+## Consequences
+
+- **已落地模块与文件**：
+  - Phase 1（Skill 代理对齐）：`skills/ponyllm-add-model/SKILL.md`、`skills/ponyllm-zen-free/SKILL.md`、`skills/ponyllm-zen-free/scripts/zen_free.py` 及验收测试 `tests/acceptance/add_model_skill_test.py`、`tests/acceptance/zen_free_skill_test.py`。
+  - Phase 2（配置与实时过期过滤）：`crates/ponyllm-config/src/config.rs`（`ModelConfig.{expires_at, lifecycle_note}`、`ModelLifecycleConfig`）、`crates/ponyllm-server/src/routes/admin/{types.rs, models.rs}`、`crates/ponyllm-server/src/routes/{models.rs, chat.rs, messages.rs, responses.rs}` 与 `crates/ponyllm-server/tests/model_expiry_tests.rs`。
+  - Phase 3（后台过期清理 Reaper）：`crates/ponyllm-server/src/model_lifecycle.rs`、`crates/ponyllm-cli/src/main.rs` 与 `crates/ponyllm-server/tests/model_expiry_reaper_tests.rs`。
+  - Phase 4（全模型定时探活与 PG 持久化）：`crates/ponyllm-server/src/model_liveness.rs`、`crates/ponyllm-server/src/pg_conn.rs`（TLS 配置缓存）、`crates/ponyllm-server/src/state.rs`、`migrations/0002_model_liveness_status.sql` 与 `crates/ponyllm-server/tests/model_liveness_tests.rs`。
+  - Phase 5（Web 控制台可视化）：`web/src/types/admin.ts`、`web/src/components/governance/ModelSubSection.vue`、`web/src/components/governance/ModelSubSection.test.ts` 与同步后的 `web/openapi.json`。
+- **边界保持**：探活失活（`inactive`）仅做告警标识、绝不自动删模型；仅显式设置 `expires_at` 且满宽限期的模型由 Reaper 自动清理并留存审计日志。
 
 ## Risks
 

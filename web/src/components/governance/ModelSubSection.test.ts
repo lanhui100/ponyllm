@@ -1049,3 +1049,264 @@ describe('ModelSubSection model update form (awaited emit contract)', () => {
     document.body.removeChild(container);
   });
 });
+describe('ModelSubSection lifecycle & liveness governance UI', () => {
+  it('renders liveness badges (失活/降级/健康), header inactive count, expiry badges, and filters rows', async () => {
+    const soonIso = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const pastIso = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const lifecycleModels: ModelView[] = [
+      {
+        ...mockModels[0],
+        name: 'dead-model',
+        liveness: {
+          status: 'inactive',
+          last_http_status: 404,
+          last_error_code: 'model_not_found',
+          last_error_message: 'upstream returned HTTP 404',
+          last_probed_at: '2026-12-22T10:00:00Z',
+          consecutive_failures: 2,
+        },
+      },
+      {
+        ...mockModels[0],
+        name: 'degraded-model',
+        expires_at: soonIso,
+        lifecycle_note: '限时体验',
+        liveness: {
+          status: 'degraded',
+          last_http_status: 429,
+          last_error_code: 'rate_limited',
+          last_error_message: 'rate limited',
+          consecutive_failures: 0,
+        },
+      },
+      {
+        ...mockModels[0],
+        name: 'healthy-model',
+        liveness: {
+          status: 'healthy',
+          last_latency_ms: 88,
+          last_http_status: 200,
+          consecutive_failures: 0,
+        },
+      },
+      {
+        ...mockModels[0],
+        name: 'expired-model',
+        expires_at: pastIso,
+        is_expired: true,
+        liveness: {
+          status: 'unknown',
+          consecutive_failures: 0,
+        },
+      },
+    ];
+
+    const { container, app } = mountSection({ defaultExpanded: true, models: lifecycleModels });
+    await nextTick();
+
+    // Header shows red 失活 1 count
+    const headerInactive = container.querySelector('[data-testid="models-header-inactive-count"]');
+    expect(headerInactive?.textContent).toContain('失活 1');
+
+    // Row liveness badges
+    expect(container.querySelectorAll('[data-testid="model-row-liveness-inactive"]').length).toBe(1);
+    expect(container.querySelectorAll('[data-testid="model-row-liveness-degraded"]').length).toBe(1);
+    expect(container.querySelectorAll('[data-testid="model-row-liveness-healthy"]').length).toBe(1);
+
+    // Expiry badges
+    expect(container.querySelectorAll('[data-testid="model-row-expired"]').length).toBe(1);
+    expect(container.querySelectorAll('[data-testid="model-row-expiring"]').length).toBe(1);
+
+    // Filter to inactive only
+    (container.querySelector('[data-testid="filter-models-inactive"]') as HTMLButtonElement).click();
+    await nextTick();
+    expect(container.querySelectorAll('[data-testid="model-row"]').length).toBe(1);
+    expect(container.textContent).toContain('dead-model');
+
+    // Filter to expiring/expired
+    (container.querySelector('[data-testid="filter-models-expiring"]') as HTMLButtonElement).click();
+    await nextTick();
+    expect(container.querySelectorAll('[data-testid="model-row"]').length).toBe(2);
+
+    // Back to all
+    (container.querySelector('[data-testid="filter-models-all"]') as HTMLButtonElement).click();
+    await nextTick();
+    expect(container.querySelectorAll('[data-testid="model-row"]').length).toBe(4);
+
+    app.unmount();
+    document.body.removeChild(container);
+  });
+
+  it('updates row liveness badge immediately after clicking manual test button', async () => {
+    modelTestImpl = async () => ({
+      success: false,
+      latency_ms: 95,
+      http_status: 404,
+      error_code: 'model_not_found',
+      message: 'upstream returned HTTP 404',
+    });
+
+    const { container, app } = mountSection({ defaultExpanded: true, models: mockModels });
+    await nextTick();
+    expect(container.querySelector('[data-testid="model-row-liveness-inactive"]')).toBeNull();
+
+    (container.querySelector('[data-testid="test-model-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    await nextTick();
+
+    const inactiveBadge = container.querySelector('[data-testid="model-row-liveness-inactive"]');
+    expect(inactiveBadge).not.toBeNull();
+    expect(inactiveBadge?.textContent).toContain('失活');
+
+    app.unmount();
+    document.body.removeChild(container);
+  });
+
+  it('submits expires_at via TTL preset on create and clears expires_at on edit', async () => {
+    let created: any = null;
+    const { container, app } = mountSection({
+      models: [],
+      onCreateModel: async (payload: any) => {
+        created = payload;
+      },
+    });
+    await nextTick();
+
+    (container.querySelector('[data-testid="add-model-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    await nextTick();
+
+    const nameEl = container.querySelector('[data-testid="model-name-input"]') as HTMLInputElement;
+    nameEl.value = 'promo-free-model';
+    nameEl.dispatchEvent(new Event('input'));
+
+    (container.querySelector('[data-testid="toggle-advanced-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+
+    (container.querySelector('[data-testid="ttl-preset-30d"]') as HTMLButtonElement).click();
+    const noteEl = container.querySelector('[data-testid="model-lifecycle-note-input"]') as HTMLInputElement;
+    noteEl.value = '30天限免';
+    noteEl.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    (container.querySelector('[data-testid="submit-model-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    await nextTick();
+
+    expect(created).not.toBeNull();
+    expect(created.expires_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(created.lifecycle_note).toBe('30天限免');
+
+    app.unmount();
+    document.body.removeChild(container);
+
+    // Edit existing model and clear expires_at via 永久 preset
+    let updated: any = null;
+    const futureIso = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const editRes = mountSection({
+      defaultExpanded: true,
+      models: [{ ...mockModels[0], name: 'promo-free-model', expires_at: futureIso, lifecycle_note: '旧备注' }],
+      onUpdateModel: async (_name: string, payload: any) => {
+        updated = payload;
+      },
+    });
+    await nextTick();
+
+    (editRes.container.querySelector('[data-testid="edit-model-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+
+    const permanentBtns = editRes.container.querySelectorAll('[data-testid="ttl-preset-permanent"]');
+    (permanentBtns[permanentBtns.length - 1] as HTMLButtonElement).click();
+    await nextTick();
+
+    (editRes.container.querySelector('[data-testid="update-model-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    await nextTick();
+
+    expect(updated).not.toBeNull();
+    expect(updated.expires_at).toBe('');
+
+    editRes.app.unmount();
+    document.body.removeChild(editRes.container);
+  });
+  it('resets modelFilter back to all when the last inactive model recovers after manual test', async () => {
+    modelTestImpl = async () => ({
+      success: true,
+      latency_ms: 42,
+      http_status: 200,
+      error_code: null,
+      message: 'probe ok',
+    });
+
+    const models: ModelView[] = [
+      {
+        ...mockModels[0],
+        name: 'recovering-model',
+        liveness: {
+          status: 'inactive',
+          last_http_status: 404,
+          last_error_code: 'model_not_found',
+          last_error_message: 'not found',
+          consecutive_failures: 1,
+        },
+      },
+      {
+        ...mockModels[0],
+        name: 'other-model',
+      },
+    ];
+
+    const { container, app } = mountSection({ defaultExpanded: true, models });
+    await nextTick();
+
+    // Filter to inactive only -> 1 row
+    (container.querySelector('[data-testid="filter-models-inactive"]') as HTMLButtonElement).click();
+    await nextTick();
+    expect(container.querySelectorAll('[data-testid="model-row"]').length).toBe(1);
+
+    // Manually test the last inactive model -> recovers to healthy -> filter resets to all (2 rows visible)
+    (container.querySelector('[data-testid="test-model-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    await nextTick();
+    await nextTick();
+
+    expect(container.querySelectorAll('[data-testid="model-row"]').length).toBe(2);
+    expect(container.querySelector('[data-testid="model-row-liveness-healthy"]')).not.toBeNull();
+
+    app.unmount();
+    document.body.removeChild(container);
+  });
+
+  it('omits unchanged past expires_at when editing another field on an already-expired model', async () => {
+    let updated: any = null;
+    const pastIso = '2025-01-01T00:00:00Z';
+    const { container, app } = mountSection({
+      defaultExpanded: true,
+      models: [{ ...mockModels[0], name: 'expired-model', expires_at: pastIso, is_expired: true }],
+      onUpdateModel: async (_name: string, payload: any) => {
+        updated = payload;
+      },
+    });
+    await nextTick();
+
+    (container.querySelector('[data-testid="edit-model-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+
+    const displayInputs = container.querySelectorAll('[data-testid="model-display-name-input"]');
+    const displayEl = displayInputs[displayInputs.length - 1] as HTMLInputElement;
+    displayEl.value = 'Expired Renamed';
+    displayEl.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    (container.querySelector('[data-testid="update-model-btn"]') as HTMLButtonElement).click();
+    await nextTick();
+    await nextTick();
+
+    expect(updated).not.toBeNull();
+    expect(updated.display_name).toBe('Expired Renamed');
+    expect('expires_at' in updated).toBe(false);
+
+    app.unmount();
+    document.body.removeChild(container);
+  });
+});
