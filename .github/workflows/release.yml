@@ -61,14 +61,15 @@ jobs:
             target: x86_64-unknown-linux-gnu
             artifact_name: ponyllm-linux-x86_64.tar.gz
             bin_path: target/x86_64-unknown-linux-gnu/release/ponyllm
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            artifact_name: ponyllm-windows-x86_64.zip
-            bin_path: target/x86_64-pc-windows-msvc/release/ponyllm.exe
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            artifact_name: ponyllm-macos-arm64.tar.gz
-            bin_path: target/aarch64-apple-darwin/release/ponyllm
+          # Temporarily disabled Windows and macOS release builds (Linux-only deployment target)
+          # - os: windows-latest
+          #   target: x86_64-pc-windows-msvc
+          #   artifact_name: ponyllm-windows-x86_64.zip
+          #   bin_path: target/x86_64-pc-windows-msvc/release/ponyllm.exe
+          # - os: macos-latest
+          #   target: aarch64-apple-darwin
+          #   artifact_name: ponyllm-macos-arm64.tar.gz
+          #   bin_path: target/aarch64-apple-darwin/release/ponyllm
 
     steps:
       - name: Checkout code
