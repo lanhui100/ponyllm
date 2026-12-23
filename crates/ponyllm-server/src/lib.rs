@@ -13,6 +13,7 @@ pub mod egress;
 pub mod extractors;
 pub mod frames;
 pub mod model_lifecycle;
+pub mod model_liveness;
 pub mod pg_conn;
 pub mod refresh_lock;
 pub mod routes;

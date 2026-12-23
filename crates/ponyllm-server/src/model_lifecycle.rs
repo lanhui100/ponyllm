@@ -459,11 +459,15 @@ fn sync_reap_to_memory(
     drop(cfg);
 
     // Mirror handle_admin_delete_provider: purge runtime pool/projection state
+    for (p, m) in reaped_pairs {
+        state.model_liveness.remove_model(p, m);
+    }
     for p_name in removed_providers {
         state.pools.write().remove(p_name);
         state.egress_pools.write().remove(p_name);
         state.stream_proj.remove_node(p_name);
         state.connectivity_sampler.remove_provider(p_name);
+        state.model_liveness.remove_provider(p_name);
     }
 }
 

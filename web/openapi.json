@@ -2323,6 +2323,79 @@
           }
         }
       },
+      "ModelLivenessStatus": {
+        "type": "string",
+        "description": "Liveness classification for a `(provider, model)` pair.",
+        "enum": [
+          "unknown",
+          "healthy",
+          "degraded",
+          "inactive"
+        ]
+      },
+      "ModelLivenessView": {
+        "type": "object",
+        "description": "Snapshot of a model's liveness state exposed via `GET /api/admin/models`.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "consecutive_failures": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "last_error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_http_status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "last_latency_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "last_live_traffic_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_ok_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_probed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ModelLivenessStatus"
+          }
+        }
+      },
       "ModelTestView": {
         "type": "object",
         "description": "Result of one admin model availability probe (WEB-06): the server dials\nthe model's provider with a real, minimal (1 token) chat-completion\nrequest and reports the outcome. The web console calls this instead of\nthe data plane `/v1/chat/completions` (whose auth middleware rejects the\nadmin JWT — the 401 → logout regression).",
@@ -2431,6 +2504,17 @@
               "null"
             ],
             "description": "Optional lifecycle provenance/source note."
+          },
+          "liveness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelLivenessView",
+                "description": "Latest scheduled or manual liveness probe status (`None` if never probed or seen)."
+              }
+            ]
           },
           "max_output": {
             "type": "string"

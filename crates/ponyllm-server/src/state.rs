@@ -277,6 +277,7 @@ pub struct AppState {
     pub metrics_proj: Arc<MetricsProjection>,
     pub stream_proj: Arc<StreamProjection>,
     pub connectivity_sampler: Arc<ConnectivitySampler>,
+    pub model_liveness: Arc<crate::model_liveness::ModelLivenessRegistry>,
     pub timeseries_proj: Arc<TimeseriesProjection>,
     /// Global reusable HTTP client with connection pool and TCP nodelay.
     pub http_client: reqwest::Client,
@@ -593,12 +594,14 @@ impl AppState {
         }
 
         let connectivity_sampler = Arc::new(ConnectivitySampler::default());
+        let model_liveness = Arc::new(crate::model_liveness::ModelLivenessRegistry::new());
         let timeseries_proj = Arc::new(TimeseriesProjection::default());
 
         bus.add_projection(metrics_proj.clone());
         bus.add_projection(stream_proj.clone());
         bus.add_projection(timeseries_proj.clone());
         bus.add_projection(connectivity_sampler.clone());
+        bus.add_projection(model_liveness.clone());
         bus.add_projection(Arc::new(FrameConverter::new(flight_recorder.clone())));
         // Proactive performance alerting (opt-in). Registered after the
         // telemetry projections so it observes the same StreamCompleted flow
@@ -785,6 +788,7 @@ impl AppState {
             metrics_proj,
             stream_proj,
             connectivity_sampler,
+            model_liveness,
             timeseries_proj,
             http_client,
             direct_client,
@@ -1383,12 +1387,24 @@ impl AppState {
     /// policy and timeouts differ), but never follows redirects. Used by the
     /// admin quota/model-list probes whose target URL is operator-controlled.
     pub fn probe_http_client_for_provider(&self, provider_name: &str) -> reqwest::Client {
+        self.probe_http_client_for_model(provider_name, "")
+    }
+
+    /// Model-aware probe HTTP client: inherits model-level `proxy` override >
+    /// provider `proxy` > gateway `proxy` (so geo-blocked models with a
+    /// per-model proxy are probed through their configured proxy), while
+    /// never following redirects.
+    pub fn probe_http_client_for_model(
+        &self,
+        provider_name: &str,
+        model_name: &str,
+    ) -> reqwest::Client {
         let proxy_url = {
             let cfg = self.config.read();
             match cfg
                 .providers
                 .get(provider_name)
-                .map(|p| p.effective_proxy_for_model(""))
+                .map(|p| p.effective_proxy_for_model(model_name))
                 .unwrap_or(crate::config::EffectiveProxy::InheritGateway)
             {
                 crate::config::EffectiveProxy::Custom(url) => Some(url.to_string()),
@@ -1396,11 +1412,6 @@ impl AppState {
                 crate::config::EffectiveProxy::InheritGateway => cfg.proxy.clone(),
             }
         };
-        // Empty string = explicit direct (mirrors create_upstream semantics:
-        // empty/None both mean "no proxy", and the probe builder treats them
-        // identically). Mirror the data-plane rule: no ambient system proxy
-        // unless the deployment opted in — the probe builder never inherits
-        // system proxy, matching the fail-closed posture.
         let proxy_opt = proxy_url.as_deref().filter(|s| !s.is_empty());
         ponyllm_core::executor::create_probe_http_client_with_options(proxy_opt)
     }

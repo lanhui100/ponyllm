@@ -853,6 +853,7 @@ async fn run_server(opts: ServerOptions) -> Result<(), Box<dyn std::error::Error
     // deadline → force exit. The drain deadline must stay below the
     // Deployment `terminationGracePeriodSeconds` minus `preStop` sleep.
     let _expiry_reaper_task = ponyllm_server::model_lifecycle::spawn_expiry_reaper(state.clone());
+    let _liveness_prober_task = ponyllm_server::model_liveness::spawn_liveness_prober(state.clone());
     let mut serve_task = tokio::spawn(ponyllm_server::serve::serve_with_shutdown(
         listener,
         app,

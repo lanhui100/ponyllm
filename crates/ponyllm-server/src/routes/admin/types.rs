@@ -269,6 +269,9 @@ pub struct ModelView {
     /// Optional lifecycle provenance/source note.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lifecycle_note: Option<String>,
+    /// Latest scheduled or manual liveness probe status (`None` if never probed or seen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub liveness: Option<crate::model_liveness::ModelLivenessView>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
