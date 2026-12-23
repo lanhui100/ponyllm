@@ -33,6 +33,7 @@ import socket
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 # --------------------------------------------------------------------------
@@ -241,11 +242,132 @@ def thinking_levels(spec: dict) -> list:
     return levels
 
 
-def build_payload(spec: dict, tier: str, protocol: str = DEFAULT_PROTOCOL) -> dict:
+def redact_proxy_url(raw) -> str:
+    """脱敏代理 URL 中的 userinfo（username/password）以便安全打印到日志/stderr/evidence。"""
+    if raw is None:
+        return ""
+    text = str(raw).strip()
+    if not text:
+        return ""
+    try:
+        parsed = urllib.parse.urlsplit(text)
+    except ValueError:
+        return "<invalid-proxy-url>"
+    if "@" not in parsed.netloc:
+        return text
+    _, hostport = parsed.netloc.rsplit("@", 1)
+    return urllib.parse.urlunsplit((parsed.scheme, "***@" + hostport, parsed.path, "", ""))
+
+
+def _validate_gw_url(gw: str) -> str:
+    """校验网关地址：非本机回环地址禁止通过明文 http:// 传输 Admin Key。"""
+    cleaned = str(gw or "").strip().rstrip("/")
+    parsed = urllib.parse.urlsplit(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    if scheme not in ("http", "https") or not host:
+        raise ZenFreeError("网关地址非法：%r" % cleaned, EXIT_USAGE)
+    if scheme == "http" and host not in ("127.0.0.1", "localhost", "::1"):
+        raise ZenFreeError(
+            "安全拒绝：禁止通过明文 http:// 向非本机网关（%s）发送 Admin Key，请改用 https://" % host,
+            EXIT_USAGE,
+        )
+    return cleaned
+
+
+def resolve_gw_key(explicit) -> str:
+    """解析网关 Admin API Key（与上游 OPENCODE_ZEN_KEY 严格分离，绝不混用）。"""
+    candidate = explicit or os.environ.get("PONYLLM_ADMIN_KEY") or os.environ.get("PONYLLM_API_KEY")
+    if not isinstance(candidate, str) or not candidate.strip():
+        raise ZenFreeError(
+            "缺少网关 Admin Key：请传 --gw-key 或设置环境变量 PONYLLM_ADMIN_KEY（禁止复用上游 OPENCODE_ZEN_KEY）",
+            EXIT_USAGE,
+        )
+    cleaned = candidate.strip()
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in cleaned):
+        raise ZenFreeError("网关 Admin Key 含非法空白或控制字符", EXIT_USAGE)
+    return cleaned
+
+
+def validate_proxy_url(raw):
+    """校验模型级出站代理 URL（与 crates/ponyllm-server/src/egress.rs check_proxy_url_fast 对齐）。
+
+    None / "" / "direct" → 返回 None（不写 proxy 字段，保持直连）。
+    仅允许 http:// 或 https:// 且必须带合法 host 与可选合法端口（1..65535），
+    禁止空白/控制字符、query/fragment 与 socks5/socks5h；报错信息一律经 redact_proxy_url 脱敏。
+    """
+    if raw is None:
+        return None
+    trimmed = str(raw).strip()
+    if not trimmed or trimmed.lower() == "direct":
+        return None
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in trimmed):
+        raise ZenFreeError("代理地址包含非法空白或控制字符", EXIT_USAGE)
+    try:
+        parsed = urllib.parse.urlsplit(trimmed)
+    except ValueError:
+        raise ZenFreeError("代理地址格式非法：%s" % redact_proxy_url(trimmed), EXIT_USAGE)
+    scheme = (parsed.scheme or "").lower()
+    if scheme in ("socks5", "socks5h"):
+        raise ZenFreeError(
+            "不支持 %s 代理（网关未启用 socks，请改用 http:// 或 https:// CONNECT 代理）" % scheme,
+            EXIT_USAGE,
+        )
+    if scheme not in ("http", "https"):
+        raise ZenFreeError(
+            "非法代理协议 %r（仅支持 http:// 或 https://，或传 direct/auto）" % (parsed.scheme or "<none>"),
+            EXIT_USAGE,
+        )
+    if parsed.query or parsed.fragment:
+        raise ZenFreeError("代理地址不允许包含 query 或 fragment：%s" % redact_proxy_url(trimmed), EXIT_USAGE)
+    if not parsed.hostname:
+        raise ZenFreeError("代理地址缺少主机名：%s" % redact_proxy_url(trimmed), EXIT_USAGE)
+    # 校验端口（显式拦截空冒号如 http://127.0.0.1: 以及非数字/越界端口）
+    hostport = parsed.netloc.rsplit("@", 1)[-1]
+    if hostport.startswith("["):
+        after_bracket = hostport.split("]", 1)[-1]
+        has_colon = after_bracket.startswith(":")
+        raw_port = after_bracket[1:] if has_colon else ""
+    else:
+        has_colon = ":" in hostport
+        raw_port = hostport.rsplit(":", 1)[1] if has_colon else ""
+    if has_colon and not raw_port:
+        raise ZenFreeError("代理地址端口为空：%s" % redact_proxy_url(trimmed), EXIT_USAGE)
+    try:
+        port = parsed.port
+    except ValueError:
+        raise ZenFreeError("代理地址端口非法：%s" % redact_proxy_url(trimmed), EXIT_USAGE)
+    if port is not None and not (1 <= port <= 65535):
+        raise ZenFreeError("代理地址端口越界（须在 1..65535）：%s" % redact_proxy_url(trimmed), EXIT_USAGE)
+    return trimmed
+
+
+def _fetch_gateway_proxy_url(gw: str, auth_headers: dict) -> str:
+    """查询网关 GET /api/admin/proxy/status 获取可用代理 URL。"""
+    gw_checked = _validate_gw_url(gw)
+    status = _admin_get(gw_checked + "/api/admin/proxy/status", auth_headers)
+    if not isinstance(status, dict):
+        raise ZenFreeError("网关 /api/admin/proxy/status 响应不是 JSON 对象", EXIT_FAIL)
+    if status.get("available") is not True:
+        hint = status.get("hint") or status.get("description") or "网关未配置可用出站代理"
+        raise ZenFreeError("网关代理不可用（/api/admin/proxy/status available=false）：%s" % hint, EXIT_FAIL)
+    proxy_url = status.get("proxy_url")
+    if not isinstance(proxy_url, str) or not proxy_url.strip() or proxy_url.strip().lower() == "direct":
+        raise ZenFreeError("网关 /api/admin/proxy/status 缺少有效的 proxy_url 字段", EXIT_FAIL)
+    try:
+        validated = validate_proxy_url(proxy_url)
+    except ZenFreeError as exc:
+        raise ZenFreeError("网关返回的 proxy_url 非法：%s" % exc, EXIT_FAIL)
+    if not validated:
+        raise ZenFreeError("网关返回的 proxy_url 为空或 direct", EXIT_FAIL)
+    return validated
+
+
+def build_payload(spec: dict, tier: str, protocol: str = DEFAULT_PROTOCOL, proxy=None) -> dict:
     """上游元信息 → CreateModelPayload（契约 §4.2 + admin.rs:501）。
 
-    契约 §3 I3：模型级 base_url / proxy 一律不写（填了触发 400 egress_blocked）。
-    输出保持扁平且不含这两个键，避免下游误接。
+    契约 §3 I3（修订）：模型级 base_url 一律不写；模型级 proxy 默认不写（直连），
+    仅在单模型地域封锁时允许写入经校验的 HTTP(S) 代理 URL。
     """
     model_id = spec.get("id")
     if not isinstance(model_id, str) or not model_id.strip():
@@ -278,6 +400,9 @@ def build_payload(spec: dict, tier: str, protocol: str = DEFAULT_PROTOCOL) -> di
     if levels:
         payload["thinking_default"] = levels[0]
         payload["thinking_max"] = levels[-1]
+    validated_proxy = validate_proxy_url(proxy)
+    if validated_proxy is not None:
+        payload["proxy"] = validated_proxy
     return payload
 
 
@@ -805,7 +930,16 @@ def cmd_probe(args) -> int:
 
 def cmd_plan(args) -> int:
     tier = resolve_tier(args.tier)  # 非法 tier → 退出码 2（先于任何网络/缓存动作）
-    resolve_key(args.key)  # 契约 §6 A8：plan 缺 key → 退出码 2
+    key = resolve_key(args.key)  # 契约 §6 A8：plan 缺 key → 退出码 2
+    raw_proxy = getattr(args, "proxy", None)
+    if isinstance(raw_proxy, str) and raw_proxy.strip().lower() == "auto":
+        gw_key = resolve_gw_key(getattr(args, "gw_key", None))
+        proxy_val = _fetch_gateway_proxy_url(
+            getattr(args, "gw", DEFAULT_GW),
+            {"authorization": "Bearer " + gw_key},
+        )
+    else:
+        proxy_val = validate_proxy_url(raw_proxy)
     spec = require_spec(load_catalog(), args.model)
     if not str(spec.get("id", "")).endswith("-free"):
         sys.stderr.write(
@@ -813,7 +947,7 @@ def cmd_plan(args) -> int:
             % spec.get("id")
         )
         return EXIT_FAIL
-    payload = build_payload(spec, tier, args.protocol or DEFAULT_PROTOCOL)
+    payload = build_payload(spec, tier, args.protocol or DEFAULT_PROTOCOL, proxy=proxy_val)
     human = [
         "CreateModelPayload（%s，尚未写入网关）" % payload["name"],
         "  provider        = %s" % payload["provider"],
@@ -831,7 +965,11 @@ def cmd_plan(args) -> int:
         human.append("  thinking_max     = %s" % payload["thinking_max"])
     else:
         human.append("  thinking_*       = 不写（上游未声明推理档位，契约 §4.2）")
-    human.append("  base_url/proxy   = 不写（契约 §3 I3，填了触发 400 egress_blocked）")
+    human.append("  base_url         = 不写（契约 §3 I3，填了触发 400 egress_blocked）")
+    if "proxy" in payload:
+        human.append("  proxy            = %s（单模型地域封锁出站代理）" % redact_proxy_url(payload["proxy"]))
+    else:
+        human.append("  proxy            = 不写（默认直连；地域封锁可传 --proxy auto 或 HTTP(S) URL）")
     emit(payload, args.json, human)
     return EXIT_OK
 
@@ -841,7 +979,7 @@ def cmd_plan(args) -> int:
 # --------------------------------------------------------------------------
 
 
-def evaluate_gates(model: str) -> dict:
+def evaluate_gates(model: str, proxy=None) -> dict:
     gates = []
     # I1：provider 前缀 opencode ⇒ is_opencode_zen_target 命中，头注入生效（upstream.rs:779）
     i1_ok = GATEWAY_PROVIDER.lower().startswith("opencode")
@@ -857,13 +995,27 @@ def evaluate_gates(model: str) -> dict:
         "evidence": "upstream.rs:794 zen_free_tier_forces_upstream_stream: id.endswith('-free') = %s"
                     % i2_ok,
     })
-    # I3：模型级不填 base_url/proxy（契约 §3 I3）—— build_payload 永不产出这两个键
+    # I3：模型级永不写 base_url；proxy 默认不写，仅允许合法 HTTP(S) 代理（禁止 socks5/socks5h）
     payload_keys = ("provider", "name", "tier", "context_window", "max_output",
                     "input_types", "output_types", "protocol", "pricing_mode")
-    i3_ok = all(k not in payload_keys for k in ("base_url", "proxy"))
+    proxy_ok = True
+    proxy_reason = "omitted(direct)"
+    if proxy is not None:
+        if isinstance(proxy, str) and proxy.strip().lower() == "auto":
+            proxy_ok = False
+            proxy_reason = "check-gate 为纯离线校验，请先解析为具体 HTTP(S) 代理 URL 或传 direct"
+        else:
+            try:
+                validated = validate_proxy_url(proxy)
+                proxy_reason = redact_proxy_url(validated) if validated else "direct"
+            except ZenFreeError as exc:
+                proxy_ok = False
+                proxy_reason = str(exc)
+    i3_ok = ("base_url" not in payload_keys) and proxy_ok
     gates.append({
         "id": "I3", "name": "配置面", "status": "PASS" if i3_ok else "FAIL",
-        "evidence": "契约 §3 I3：模型级不写 base_url/proxy（admin.rs:2362 仅 provider 级可配）= %s" % i3_ok,
+        "evidence": "契约 §3 I3：模型级不写 base_url，proxy 仅允许直连或 HTTP(S)（proxy=%s）= %s"
+                    % (proxy_reason, i3_ok),
     })
     return {
         "model": model,
@@ -874,7 +1026,7 @@ def evaluate_gates(model: str) -> dict:
 
 
 def cmd_check_gate(args) -> int:
-    result = evaluate_gates(args.model)
+    result = evaluate_gates(args.model, proxy=getattr(args, 'proxy', None))
     human = ["客户端身份门禁不变式核验（%s @ %s，纯静态、不联网）" % (result["model"], result["provider"])]
     for gate in result["gates"]:
         human.append("  [%s] %-6s %s" % (gate["status"], gate["id"], gate["name"]))
@@ -897,22 +1049,51 @@ def cmd_check_gate(args) -> int:
 def cmd_apply(args) -> int:
     tier = resolve_tier(args.tier)
     key = resolve_key(args.key)
+    protocol = getattr(args, "protocol", None) or DEFAULT_PROTOCOL
+    raw_proxy = getattr(args, "proxy", None)
+    auto_proxy = isinstance(raw_proxy, str) and raw_proxy.strip().lower() == "auto"
+    explicit_proxy = None if auto_proxy else validate_proxy_url(raw_proxy)
+
+    # 先完成所有静态校验（fail-fast，不触发任何网络副作用）
     spec = require_spec(load_catalog(), args.model)
-    payload = build_payload(spec, tier, DEFAULT_PROTOCOL)
     if not spec["id"].endswith("-free"):
         sys.stderr.write("zen_free: 拒绝写入非 -free 模型 %s（契约 §3 I2）\n" % spec["id"])
         return EXIT_FAIL
+
     if not args.confirm_write:
+        payload = build_payload(spec, tier, protocol, proxy=explicit_proxy)
+        redacted_display = dict(payload)
+        if "proxy" in redacted_display:
+            redacted_display["proxy"] = redact_proxy_url(redacted_display["proxy"])
+        note = "（--proxy auto 将在 --confirm-write 时结合探活与 /api/admin/proxy/status 解析）" if auto_proxy else ""
         emit(payload, args.json, [
-            "DRY-RUN：%s 的 CreateModelPayload（未写入网关）" % payload["name"],
-            json.dumps(payload, ensure_ascii=False, indent=2),
+            "DRY-RUN：%s 的 CreateModelPayload（未写入网关）%s" % (payload["name"], note),
+            json.dumps(redacted_display, ensure_ascii=False, indent=2),
             "",
-            "确认无误后加 --confirm-write 才会真正 POST（先跑 probe 确认可用）。",
+            "确认无误后加 --confirm-write（并配置 --gw-key / PONYLLM_ADMIN_KEY）才会真正 POST。",
         ])
         return EXIT_OK
 
-    gw = args.gw.rstrip("/")
-    auth = {"authorization": "Bearer " + key, "content-type": "application/json"}
+    gw = _validate_gw_url(args.gw)
+    gw_key = resolve_gw_key(getattr(args, "gw_key", None))
+    auth = {"authorization": "Bearer " + gw_key, "content-type": "application/json"}
+    proxy_val = explicit_proxy
+    if auto_proxy:
+        probe_res = run_probe(args.model, protocol, "auto", "default", key)
+        if not probe_res.get("ok"):
+            sys.stderr.write(
+                "zen_free: --proxy auto 探活失败（%s），拒绝写入网关\n"
+                % (probe_res.get("error_type") or "unknown")
+            )
+            return EXIT_FAIL
+        if probe_res.get("protocol") in ("chat", "responses"):
+            protocol = probe_res["protocol"]
+        if probe_res.get("transport") == "proxy":
+            proxy_val = _fetch_gateway_proxy_url(gw, auth)
+        else:
+            proxy_val = None
+
+    payload = build_payload(spec, tier, protocol, proxy=proxy_val)
     overview = _admin_get(gw + "/api/admin/overview", auth)
     version = overview.get("config_version")
     if version is None:
@@ -941,13 +1122,13 @@ def _admin_get(url: str, headers: dict) -> dict:
             raw = response.read()
     except urllib.error.HTTPError as exc:
         sys.stderr.write("zen_free: GET %s 失败 HTTP %s\n" % (url, exc.code))
-        raise ZenFreeError("读取网关 overview 失败（HTTP %s）：先确认网关已启动且 key 有 admin 权限" % exc.code, EXIT_FAIL)
+        raise ZenFreeError("读取网关 %s 失败（HTTP %s）：先确认网关已启动且 key 有 admin 权限" % (url, exc.code), EXIT_FAIL)
     except (urllib.error.URLError, socket.timeout, OSError) as exc:
         raise ZenFreeError("连接网关 %s 失败：%s" % (url, _short(exc)), EXIT_FAIL)
     try:
         parsed = json.loads(raw.decode("utf-8", "replace"))
     except ValueError as exc:
-        raise ZenFreeError("网关 overview 响应不是合法 JSON：%s" % exc, EXIT_FAIL)
+        raise ZenFreeError("网关 %s 响应不是合法 JSON：%s" % (url, exc), EXIT_FAIL)
     return parsed if isinstance(parsed, dict) else {}
 
 
@@ -1016,6 +1197,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("model")
     p_plan.add_argument("--tier", metavar="{F,S,L}", help="缺省 = L（轻量）")
     p_plan.add_argument("--protocol", choices=("chat", "responses"), default=DEFAULT_PROTOCOL)
+    p_plan.add_argument("--proxy", help="模型级代理：direct / auto（查网关 /api/admin/proxy/status）/ HTTP(S) URL")
+    p_plan.add_argument("--gw", default=DEFAULT_GW, help="网关地址（仅 --proxy auto 时使用），默认 %s" % DEFAULT_GW)
+    p_plan.add_argument("--gw-key", dest="gw_key", help="网关 Admin Key（仅 --proxy auto 时使用，默认读 $PONYLLM_ADMIN_KEY）")
     p_plan.add_argument("--json", action="store_true")
     add_key(p_plan)
     p_plan.set_defaults(func=cmd_plan)
@@ -1023,7 +1207,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply = subs.add_parser("apply", help="走 Admin API 写入网关（默认 dry-run）")
     p_apply.add_argument("model")
     p_apply.add_argument("--gw", default=DEFAULT_GW, help="网关地址，默认 %s" % DEFAULT_GW)
+    p_apply.add_argument("--gw-key", dest="gw_key", help="网关 Admin Key（真写及 --proxy auto 使用，默认读 $PONYLLM_ADMIN_KEY）")
     p_apply.add_argument("--tier", metavar="{F,S,L}")
+    p_apply.add_argument("--protocol", choices=("chat", "responses"), default=DEFAULT_PROTOCOL)
+    p_apply.add_argument("--proxy", help="模型级代理：direct / auto（按探活结果自动查网关代理）/ HTTP(S) URL")
     p_apply.add_argument("--dry-run", action="store_true", help="显式声明只打印 payload（默认行为）")
     p_apply.add_argument("--confirm-write", action="store_true", help="唯一能触发真实写入的开关")
     p_apply.add_argument("--json", action="store_true")
@@ -1032,6 +1219,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_gate = subs.add_parser("check-gate", help="核验客户端身份门禁三条不变式（纯静态、不联网）")
     p_gate.add_argument("model")
+    p_gate.add_argument("--proxy", help="可选：校验拟填写的模型级代理 URL 是否符合 I3 约束")
     p_gate.add_argument("--json", action="store_true")
     add_key(p_gate)
     p_gate.set_defaults(func=cmd_check_gate)
