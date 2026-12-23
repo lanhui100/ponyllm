@@ -12,6 +12,7 @@ pub mod config_poller;
 pub mod egress;
 pub mod extractors;
 pub mod frames;
+pub mod model_lifecycle;
 pub mod pg_conn;
 pub mod refresh_lock;
 pub mod routes;

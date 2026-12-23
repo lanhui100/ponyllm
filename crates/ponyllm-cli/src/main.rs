@@ -636,7 +636,7 @@ async fn run_server(opts: ServerOptions) -> Result<(), Box<dyn std::error::Error
         });
     }
 
-    let app = create_app(state);
+    let app = create_app(state.clone());
     let listener = tokio::net::TcpListener::bind(&gw_config.bind_addr).await?;
 
     let (host, p_str) = gw_config
@@ -852,6 +852,7 @@ async fn run_server(opts: ServerOptions) -> Result<(), Box<dyn std::error::Error
     // connections → drain in-flight requests (SSE included) up to the drain
     // deadline → force exit. The drain deadline must stay below the
     // Deployment `terminationGracePeriodSeconds` minus `preStop` sleep.
+    let _expiry_reaper_task = ponyllm_server::model_lifecycle::spawn_expiry_reaper(state.clone());
     let mut serve_task = tokio::spawn(ponyllm_server::serve::serve_with_shutdown(
         listener,
         app,
