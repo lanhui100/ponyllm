@@ -1265,32 +1265,19 @@ pub async fn probe_single_model(
         .base_url
         .as_deref()
         .is_some_and(|u| !u.trim().is_empty());
-    let probe_url = if let (false, Some(chat)) = (has_model_base_override, p_sec.chat_url.as_ref()) {
-        chat.clone()
-    } else {
+    let endpoint_base = if !has_model_base_override {
         match target_protocol {
-            UpstreamProtocol::Anthropic => {
-                if !has_model_base_override {
-                    p_sec
-                        .messages_url
-                        .clone()
-                        .unwrap_or_else(|| ponyllm_core::normalize_messages_url(effective_base_url))
-                } else {
-                    ponyllm_core::normalize_messages_url(effective_base_url)
-                }
-            }
-            UpstreamProtocol::Responses => {
-                if !has_model_base_override {
-                    p_sec
-                        .responses_url
-                        .clone()
-                        .unwrap_or_else(|| ponyllm_core::normalize_responses_url(effective_base_url))
-                } else {
-                    ponyllm_core::normalize_responses_url(effective_base_url)
-                }
-            }
-            _ => ponyllm_core::normalize_chat_completions_url(effective_base_url),
+            UpstreamProtocol::Anthropic => p_sec.messages_url.as_deref().unwrap_or(effective_base_url),
+            UpstreamProtocol::Responses => p_sec.responses_url.as_deref().unwrap_or(effective_base_url),
+            _ => p_sec.chat_url.as_deref().unwrap_or(effective_base_url),
         }
+    } else {
+        effective_base_url
+    };
+    let probe_url = match target_protocol {
+        UpstreamProtocol::Anthropic => ponyllm_core::normalize_messages_url(endpoint_base),
+        UpstreamProtocol::Responses => ponyllm_core::normalize_responses_url(endpoint_base),
+        _ => ponyllm_core::normalize_chat_completions_url(endpoint_base),
     };
 
     if let Err(reason) = crate::egress::check_probe_url(&probe_url).await {

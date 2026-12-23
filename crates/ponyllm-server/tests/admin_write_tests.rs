@@ -1261,6 +1261,198 @@ async fn test_model_dial_test_matrix() {
 }
 
 // -----------------------------------------------------------------------------
+// Test 7c: Dial-test URL normalization for provider endpoint overrides
+// -----------------------------------------------------------------------------
+#[tokio::test]
+async fn test_dial_test_normalizes_provider_endpoint_overrides() {
+    use axum::routing::{get, post};
+    let seen_paths = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let seen_chat = seen_paths.clone();
+    let seen_models = seen_paths.clone();
+    let seen_resp = seen_paths.clone();
+    let seen_msg = seen_paths.clone();
+    let mock_app = axum::Router::new()
+        .route(
+            "/chat/v1/chat/completions",
+            post(move |uri: axum::http::Uri| {
+                let seen = seen_chat.clone();
+                async move {
+                    seen.lock().unwrap().push(uri.path().to_string());
+                    (
+                        StatusCode::OK,
+                        axum::Json(serde_json::json!({
+                            "choices": [{"message": {"role": "assistant", "content": "hi"}}]
+                        })),
+                    )
+                }
+            }),
+        )
+        .route(
+            "/chat/v1/models",
+            get(move |uri: axum::http::Uri| {
+                let seen = seen_models.clone();
+                async move {
+                    seen.lock().unwrap().push(uri.path().to_string());
+                    (StatusCode::OK, "models ok")
+                }
+            }),
+        )
+        .route(
+            "/resp/v1/responses",
+            post(move |uri: axum::http::Uri| {
+                let seen = seen_resp.clone();
+                async move {
+                    seen.lock().unwrap().push(uri.path().to_string());
+                    (StatusCode::OK, axum::Json(serde_json::json!({"id": "mock-resp"})))
+                }
+            }),
+        )
+        .route(
+            "/msg/v1/messages",
+            post(move |uri: axum::http::Uri| {
+                let seen = seen_msg.clone();
+                async move {
+                    seen.lock().unwrap().push(uri.path().to_string());
+                    (StatusCode::OK, axum::Json(serde_json::json!({"id": "mock-msg"})))
+                }
+            }),
+        );
+    let mock_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = mock_listener.local_addr().unwrap();
+    let _mock_handle = tokio::spawn(async move {
+        axum::serve(mock_listener, mock_app).await.unwrap();
+    });
+
+    let harness = WriteTestHarness::new(true).await;
+    let client = reqwest::Client::new();
+    let auth = format!("Bearer {}", harness.api_key);
+    let mut ver = 0;
+
+    // Provider chat_url stored as a service root (the shape DeepSeek uses).
+    let resp = client
+        .post(format!("http://{}/api/admin/providers", harness.addr))
+        .header("Authorization", &auth)
+        .header("If-Match", format!("\"{ver}\""))
+        .json(&serde_json::json!({
+            "name": "prov-chat",
+            "base_url": format!("http://{}/chat", mock_addr),
+            "chat_url": format!("http://{}/chat", mock_addr),
+            "default_model": "m-chat"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    ver += 1;
+
+    // Provider responses_url stored as a service root.
+    let resp = client
+        .post(format!("http://{}/api/admin/providers", harness.addr))
+        .header("Authorization", &auth)
+        .header("If-Match", format!("\"{ver}\""))
+        .json(&serde_json::json!({
+            "name": "prov-resp",
+            "base_url": format!("http://{}/resp-base", mock_addr),
+            "responses_url": format!("http://{}/resp", mock_addr),
+            "default_protocol": "responses",
+            "default_model": "m-resp"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    ver += 1;
+
+    // Provider messages_url stored as an Anthropic-style service root.
+    let resp = client
+        .post(format!("http://{}/api/admin/providers", harness.addr))
+        .header("Authorization", &auth)
+        .header("If-Match", format!("\"{ver}\""))
+        .json(&serde_json::json!({
+            "name": "prov-msg",
+            "base_url": format!("http://{}/msg-base", mock_addr),
+            "messages_url": format!("http://{}/msg", mock_addr),
+            "default_protocol": "anthropic",
+            "default_model": "m-msg"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    ver += 1;
+
+    for (provider, key_id) in [
+        ("prov-chat", "k-chat"),
+        ("prov-resp", "k-resp"),
+        ("prov-msg", "k-msg"),
+    ] {
+        let resp = client
+            .post(format!("http://{}/api/admin/keys", harness.addr))
+            .header("Authorization", &auth)
+            .header("If-Match", format!("\"{ver}\""))
+            .json(&serde_json::json!({
+                "provider": provider,
+                "id": key_id,
+                "api_key": "test-key-material"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::CREATED);
+        ver += 1;
+    }
+
+    for (provider, model) in [
+        ("prov-chat", "m-chat"),
+        ("prov-resp", "m-resp"),
+        ("prov-msg", "m-msg"),
+    ] {
+        let resp = client
+            .post(format!(
+                "http://{}/api/admin/models/{model}/test?provider={provider}",
+                harness.addr
+            ))
+            .header("Authorization", &auth)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let view: serde_json::Value = resp.json().await.unwrap();
+        assert_eq!(
+            view["success"], true,
+            "model dial-test for {provider} should succeed after URL normalization: {view}"
+        );
+    }
+
+    // Key dial-test must derive `<normalized base>/models` from chat_url.
+    let resp = client
+        .post(format!("http://{}/api/admin/keys/k-chat/test", harness.addr))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let view: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(
+        view["success"], true,
+        "key dial-test should succeed after URL normalization: {view}"
+    );
+
+    let paths = seen_paths.lock().unwrap();
+    for expected in [
+        "/chat/v1/chat/completions",
+        "/chat/v1/models",
+        "/resp/v1/responses",
+        "/msg/v1/messages",
+    ] {
+        assert!(
+            paths.iter().any(|p| p == expected),
+            "expected probed path {expected}; seen: {paths:?}"
+        );
+    }
+}
+
+// -----------------------------------------------------------------------------
 // Test 8: Write queue serialization & concurrency safety
 // -----------------------------------------------------------------------------
 #[tokio::test]

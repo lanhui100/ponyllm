@@ -948,7 +948,13 @@ pub async fn handle_admin_test_key(
         || base_url.contains("anthropic");
 
     let probe_url = if let Some(ref chat) = p_sec.chat_url {
-        chat.clone()
+        // `chat_url` may be a service root, `/v1` version root, or a complete
+        // chat-completions URL; normalize first, then derive the models probe.
+        let chat_endpoint = ponyllm_core::normalize_chat_completions_url(chat);
+        let models_base = chat_endpoint
+            .strip_suffix("/chat/completions")
+            .unwrap_or(chat_endpoint.as_str());
+        format!("{}/models", models_base)
     } else {
         format!("{}/models", base_url.trim_end_matches('/'))
     };
