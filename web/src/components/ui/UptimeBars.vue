@@ -57,42 +57,39 @@ const hasValidSpeed24h = computed(() => {
   return typeof props.speed24h === 'number' && !isNaN(props.speed24h) && props.speed24h >= 0;
 });
 
-// 无背景（flat）模式：图例后面的指标只保留文字色，去掉胶囊背景与内边距
 const latencyClasses = computed(() => {
   if (!hasValidLatency.value) {
     const chip = props.flat ? '' : 'px-2.5 py-0.5 rounded-md';
-    return [chip, 'text-slate-500', props.flat ? '' : 'bg-slate-200/70'];
+    return [chip, 'text-[var(--text-muted)]', props.flat ? '' : 'bg-[var(--surface-inset)]'];
   }
   const ms = props.latestLatencyMs!;
-  let thresholdColor = 'text-emerald-800';
-  let bgColor = 'bg-emerald-100';
+  let thresholdColor = 'text-[var(--status-success-fg)]';
+  let bgColor = 'bg-[var(--status-success-bg)]';
 
   if (props.isProvider) {
-    // Provider TTFT: <5s 绿色, 5s~10s 黄色, 10s~60s 橙色, >=60s 红色
     if (ms < 5000) {
-      thresholdColor = 'text-emerald-800';
-      bgColor = 'bg-emerald-100';
+      thresholdColor = 'text-[var(--status-success-fg)]';
+      bgColor = 'bg-[var(--status-success-bg)]';
     } else if (ms < 10000) {
-      thresholdColor = 'text-amber-800';
-      bgColor = 'bg-amber-100';
+      thresholdColor = 'text-[var(--status-warning-fg)]';
+      bgColor = 'bg-[var(--status-warning-bg)]';
     } else if (ms < 60000) {
-      thresholdColor = 'text-brand-800';
-      bgColor = 'bg-brand-100';
+      thresholdColor = 'text-[var(--accent-primary)]';
+      bgColor = 'bg-[var(--brand-50)]';
     } else {
-      thresholdColor = 'text-rose-800';
-      bgColor = 'bg-rose-100';
+      thresholdColor = 'text-[var(--status-danger-fg)]';
+      bgColor = 'bg-[var(--status-danger-bg)]';
     }
   } else {
-    // Gateway: <300ms 绿色, 300ms~1000ms 黄色, >=1000ms 红色
     if (ms < 300) {
-      thresholdColor = 'text-emerald-800';
-      bgColor = 'bg-emerald-100';
+      thresholdColor = 'text-[var(--status-success-fg)]';
+      bgColor = 'bg-[var(--status-success-bg)]';
     } else if (ms < 1000) {
-      thresholdColor = 'text-amber-800';
-      bgColor = 'bg-amber-100';
+      thresholdColor = 'text-[var(--status-warning-fg)]';
+      bgColor = 'bg-[var(--status-warning-bg)]';
     } else {
-      thresholdColor = 'text-rose-800';
-      bgColor = 'bg-rose-100';
+      thresholdColor = 'text-[var(--status-danger-fg)]';
+      bgColor = 'bg-[var(--status-danger-bg)]';
     }
   }
 
@@ -139,7 +136,7 @@ function getSlotTooltip(slot: ConnectivitySlot): string {
         v-if="activeTooltipText"
         role="tooltip"
         data-testid="uptime-instant-tooltip"
-        class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 whitespace-nowrap rounded-lg bg-slate-900/95 px-2.5 py-1 text-[11px] font-mono text-white shadow-lg ring-1 ring-white/10"
+        class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 whitespace-nowrap rounded-lg bg-[var(--raw-neutral-900)] px-2.5 py-1 text-[11px] font-mono text-white shadow-lg ring-1 ring-white/10"
       >
         {{ activeTooltipText }}
       </div>
@@ -150,7 +147,7 @@ function getSlotTooltip(slot: ConnectivitySlot): string {
         :data-status="slot.status"
         :title="getSlotTooltip(slot)"
         tabindex="0"
-        class="shrink-0 transition-[background-color,opacity,transform,filter] duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
+        class="shrink-0 transition-[background-color,opacity,transform,filter] duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
         @mouseenter="hoveredIdx = idx"
         @focus="hoveredIdx = idx"
         @blur="hoveredIdx = null"
@@ -158,14 +155,14 @@ function getSlotTooltip(slot: ConnectivitySlot): string {
           barHeight,
           'w-1 rounded-xs',
           slot.status === 'ok'
-            ? 'bg-emerald-500 hover:scale-y-125 hover:brightness-110'
+            ? 'bg-[var(--status-success-dot)] hover:scale-y-125 hover:brightness-110'
             : slot.status === 'degraded'
-            ? 'bg-amber-400 hover:scale-y-125 hover:brightness-110'
+            ? 'bg-[var(--status-warning-dot)] hover:scale-y-125 hover:brightness-110'
             : slot.status === 'slow'
-            ? 'bg-brand-500 hover:scale-y-125 hover:brightness-110'
+            ? 'bg-[var(--accent-primary)] hover:scale-y-125 hover:brightness-110'
             : slot.status === 'down'
-            ? 'bg-rose-500 hover:scale-y-125 hover:brightness-110'
-            : 'bg-slate-400 hover:bg-slate-500',
+            ? 'bg-[var(--status-danger-dot)] hover:scale-y-125 hover:brightness-110'
+            : 'bg-[var(--surface-track)] hover:bg-[var(--text-muted)]',
         ]"
       />
     </div>
@@ -184,11 +181,11 @@ function getSlotTooltip(slot: ConnectivitySlot): string {
     <div
       v-if="showSpeed24h && speed24h !== undefined"
       data-testid="speed-24h"
-      class="text-[13px] font-mono font-medium inline-flex items-center gap-1.5 text-sky-800"
-      :class="!flat && 'px-2.5 py-0.5 rounded-md bg-sky-100'"
+      class="text-[13px] font-mono font-medium inline-flex items-center gap-1.5 text-[var(--text-secondary)]"
+      :class="!flat && 'px-2.5 py-0.5 rounded-md bg-[var(--surface-inset)]'"
       :title="`24小时平均速度: ${hasValidSpeed24h ? Math.round(speed24h!) : '--'} t/s`"
     >
-      <span class="text-xs text-sky-600 font-sans font-semibold">24h</span>
+      <span class="text-xs text-[var(--text-muted)] font-sans font-semibold">24h</span>
       <span>{{ hasValidSpeed24h ? `${Math.round(speed24h!)} t/s` : '-- t/s' }}</span>
     </div>
   </div>

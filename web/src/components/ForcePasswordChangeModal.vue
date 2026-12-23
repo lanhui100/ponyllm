@@ -75,31 +75,31 @@ async function handleLogout(): Promise<void> {
 
 <template>
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--backdrop-overlay)] backdrop-blur-sm p-4"
     role="dialog"
     aria-modal="true"
     aria-labelledby="force-pw-title"
   >
-    <div class="w-full max-w-md rounded-2xl border border-white/60 bg-white/95 shadow-2xl p-6 space-y-4">
+    <div class="glass-overlay w-full max-w-md p-6 space-y-4">
       <div class="space-y-1">
-        <h2 id="force-pw-title" class="text-lg font-semibold text-slate-900">
+        <h2 id="force-pw-title" class="text-lg font-semibold text-[var(--text-primary)]">
           需要立即重置密码
         </h2>
-        <p class="text-xs text-slate-600 leading-relaxed">
+        <p class="text-xs text-[var(--text-secondary)] leading-relaxed">
           检测到当前账号使用的是初始密码或管理员重置密码。出于安全考虑，在完成密码修改前无法访问控制台。
         </p>
       </div>
 
       <div
         v-if="error"
-        class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+        class="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs text-[var(--status-danger-fg)]"
       >
         {{ error }}
       </div>
 
       <form class="space-y-3" @submit.prevent="submit">
         <div>
-          <label for="fpc-old" class="block text-xs font-medium text-slate-700 mb-1">当前密码</label>
+          <label for="fpc-old" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">当前密码</label>
           <UiInput
             id="fpc-old"
             v-model="oldPassword"
@@ -110,7 +110,7 @@ async function handleLogout(): Promise<void> {
           />
         </div>
         <div>
-          <label for="fpc-new" class="block text-xs font-medium text-slate-700 mb-1">新密码</label>
+          <label for="fpc-new" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">新密码</label>
           <UiInput
             id="fpc-new"
             v-model="newPassword"
@@ -121,7 +121,7 @@ async function handleLogout(): Promise<void> {
           />
         </div>
         <div>
-          <label for="fpc-confirm" class="block text-xs font-medium text-slate-700 mb-1">确认新密码</label>
+          <label for="fpc-confirm" class="block text-xs font-medium text-[var(--text-secondary)] mb-1">确认新密码</label>
           <UiInput
             id="fpc-confirm"
             v-model="confirmPassword"

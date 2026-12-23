@@ -8,7 +8,6 @@ const SKILL_NAME = 'ponyllm-gateway-ops';
 const SKILL_ZIP_PATH = '/app/skills/ponyllm-gateway-ops.zip';
 
 const props = defineProps<{
-  /** Optional explicit gateway origin override (defaults to window.location.origin). */
   gatewayOrigin?: string;
 }>();
 
@@ -87,57 +86,67 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="swiss-card p-5 space-y-4" data-testid="skill-install-card">
-    <div class="flex flex-wrap items-start justify-between gap-3">
+  <!-- 单层毛玻璃面板：消除三层嵌套边框 -->
+  <section class="swiss-card overflow-hidden" data-testid="skill-install-card">
+    <div class="px-6 py-5 flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-row)]">
       <div class="space-y-1 min-w-0">
-        <div class="flex flex-wrap items-center gap-2">
-          <Icons name="sparkles" size="16" class="text-teal-600" />
-          <h3 class="text-base font-semibold text-slate-900">Agent 运维 Skill</h3>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <Icons name="cpu" size="16" class="text-[var(--accent-primary)]" />
+          <h3 class="text-[15px] font-semibold text-[var(--text-primary)] tracking-[-0.01em]">
+            Agent 运维 Skill
+          </h3>
           <UiBadge variant="secondary" class="font-mono text-[11px]">
             {{ SKILL_NAME }}
           </UiBadge>
         </div>
-        <p class="text-[13px] text-slate-500 leading-relaxed">
-          通过浏览器授权链接为 AI 助手授予最小写权限，支持管理聚合模型组（添加 / 排序 / 清理）及新增 Provider 与模型。
+        <p class="text-xs text-[var(--text-muted)] leading-relaxed">
+          通过浏览器授权链接为 AI 助手授予最小写权限，支持管理聚合模型组及新增服务商与模型。
         </p>
       </div>
 
       <a
         :href="SKILL_ZIP_PATH"
         :download="`${SKILL_NAME}.zip`"
-        class="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 py-2 rounded-lg text-[13px] font-medium bg-slate-900 text-white hover:bg-slate-800 shadow-2xs transition-[color,background-color,border-color,box-shadow,transform,opacity] shrink-0"
+        class="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-lg text-xs font-medium bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] hover:opacity-90 transition-opacity shrink-0"
         data-testid="skill-download-btn"
       >
-        <Icons name="download" size="14" />
+        <Icons name="download" size="13" />
         <span>下载 Skill (.zip)</span>
       </a>
     </div>
 
-    <div class="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="text-[12px] text-slate-600">
-          <span class="font-semibold text-slate-800">快捷安装提示词</span>
-          <span class="text-slate-400 mx-1.5">·</span>
-          <span>发给 AI 助手即可自动下载安装并拉起授权链接</span>
+    <!-- 单层无边框凹槽提示词区 -->
+    <div class="p-5">
+      <div class="rounded-xl bg-[var(--surface-inset)] p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs text-[var(--text-muted)]">
+            <span class="font-medium text-[var(--text-primary)]">快捷安装提示词</span>
+            <span class="mx-1.5 opacity-40">·</span>
+            <span>发给 AI 助手即可自动下载安装并拉起授权链接</span>
+          </div>
+
+          <UiButton
+            variant="ghost"
+            size="sm"
+            class="h-7 px-2.5 text-xs min-w-[92px]"
+            :class="
+              copied
+                ? 'text-[var(--status-success-fg)]! bg-[var(--status-success-bg)]!'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            "
+            data-testid="skill-copy-prompt-btn"
+            @click="copyInstallPrompt"
+          >
+            <Icons :name="copied ? 'check' : 'copy'" size="13" />
+            <span>{{ copied ? '已复制' : '复制提示词' }}</span>
+          </UiButton>
         </div>
 
-        <UiButton
-          variant="outline"
-          size="sm"
-          class="min-w-[96px]"
-          :class="copied ? 'text-emerald-700! border-emerald-200! bg-emerald-50/80!' : ''"
-          data-testid="skill-copy-prompt-btn"
-          @click="copyInstallPrompt"
-        >
-          <Icons :name="copied ? 'check' : 'copy'" size="13" />
-          <span>{{ copied ? '已复制' : '复制提示词' }}</span>
-        </UiButton>
+        <pre
+          class="text-xs leading-relaxed font-mono text-[var(--text-body)] overflow-x-auto whitespace-pre-wrap break-all select-all m-0"
+          data-testid="skill-install-prompt"
+        >{{ installPrompt }}</pre>
       </div>
-
-      <pre
-        class="text-[12px] leading-relaxed font-mono text-slate-700 bg-white/85 border border-slate-200/70 rounded-lg p-3 overflow-x-auto whitespace-pre-wrap break-all select-all"
-        data-testid="skill-install-prompt"
-      >{{ installPrompt }}</pre>
     </div>
   </section>
 </template>

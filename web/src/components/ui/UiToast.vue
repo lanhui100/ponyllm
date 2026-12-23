@@ -43,30 +43,30 @@ const typeConfig = computed(() => {
     case 'success':
       return {
         icon: 'check' as const,
-        iconWrap: 'text-emerald-700',
-        ring: 'ring-emerald-500/10',
+        iconWrap: 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)]',
+        accentBar: 'bg-[var(--status-success-dot)]',
         title: '操作成功',
       };
     case 'error':
       return {
         icon: 'cross' as const,
-        iconWrap: 'text-rose-700',
-        ring: 'ring-rose-500/10',
+        iconWrap: 'bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] border border-[var(--status-danger-border)]',
+        accentBar: 'bg-[var(--status-danger-dot)]',
         title: '发生错误',
       };
     case 'warning':
       return {
         icon: 'warning' as const,
-        iconWrap: 'text-amber-700',
-        ring: 'ring-amber-500/10',
+        iconWrap: 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border border-[var(--status-warning-border)]',
+        accentBar: 'bg-[var(--status-warning-dot)]',
         title: '提示警告',
       };
     case 'info':
     default:
       return {
         icon: 'info' as const,
-        iconWrap: 'text-teal-700',
-        ring: 'ring-teal-500/10',
+        iconWrap: 'bg-[var(--status-info-bg)] text-[var(--status-info-fg)] border border-[var(--status-info-border)]',
+        accentBar: 'bg-[var(--accent-primary)]',
         title: '系统通知',
       };
   }
@@ -74,17 +74,17 @@ const typeConfig = computed(() => {
 </script>
 
 <template>
-  <!-- 遮罩层 (如果是二次确认弹窗模式则提供温和半透明背景毛玻璃聚焦) -->
+  <!-- 遮罩层 (二次确认弹窗模式提供温和半透明毛玻璃背景) -->
   <Transition name="pony-overlay">
     <div
       v-if="activeItem && isConfirm"
-      class="fixed inset-0 z-50 bg-slate-950/28 backdrop-blur-xs transition-opacity"
+      class="fixed inset-0 z-50 bg-[var(--backdrop-overlay)] backdrop-blur-xs transition-opacity"
       data-testid="toast-overlay"
       @click="handleConfirmAction(false)"
     />
   </Transition>
 
-  <!-- 轻提示 Toast 落屏幕右下角；二次确认 Confirm 仍居中 -->
+  <!-- 轻提示 Toast 落屏幕右下角；二次确认 Confirm 居中 -->
   <Transition :name="isConfirm ? 'pony-toast-center' : 'pony-toast-corner'">
     <div
       v-if="activeItem"
@@ -97,45 +97,49 @@ const typeConfig = computed(() => {
       data-testid="ui-toast"
       role="alert"
     >
-      <!-- 手动关闭按钮 (位于卡片右上角，仅非 Confirm 或显式 closable 时展示) -->
+      <!-- 手动关闭按钮 -->
       <button
         v-if="activeItem.closable && !isConfirm"
         type="button"
-        class="absolute top-2.5 right-2.5 w-4 h-4 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-500/15 transition-colors cursor-pointer border-0 outline-none p-0 z-20"
+        class="absolute top-2.5 right-2.5 w-5 h-5 flex items-center justify-center rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer border-0 outline-none p-0 z-20"
         aria-label="关闭通知"
         data-testid="toast-close-btn"
         @click="dismissToast(activeItem.id)"
       >
-        <Icons name="cross" size="10" />
+        <Icons name="cross" size="11" />
       </button>
 
       <div
-        class="glass-overlay relative overflow-hidden p-5 transition-[opacity,transform] text-[var(--text-primary)]"
+        class="glass-overlay relative overflow-hidden p-4 pl-5 transition-[opacity,transform] text-[var(--text-primary)]"
       >
-        <!-- 内部顶层高透微渐变光感 (增强毛玻璃流光与通透度) -->
-        <div class="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-gradient-to-br from-white/30 to-transparent blur-lg pointer-events-none" />
+        <!-- 左侧克制 3px 语义指示线 -->
+        <div
+          class="absolute inset-y-0 left-0 w-[3px] pointer-events-none"
+          :class="typeConfig.accentBar"
+          aria-hidden="true"
+        />
 
-        <div class="relative flex items-start gap-3.5">
-          <!-- 语义图标 (无背景、无边框、颜色更深) -->
+        <div class="relative flex items-start gap-3">
+          <!-- 统一语义图标卡座 -->
           <div
-            class="w-7 h-7 flex items-center justify-center shrink-0 transition-transform duration-200"
+            class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-200"
             :class="typeConfig.iconWrap"
             data-testid="toast-icon-wrap"
           >
-            <Icons :name="typeConfig.icon" size="22" />
+            <Icons :name="typeConfig.icon" size="15" />
           </div>
 
           <!-- 内容主体 -->
-          <div class="flex-1 pt-0.5 min-w-0 pr-6">
+          <div class="flex-1 pt-0.5 min-w-0 pr-5">
             <h4
               v-if="activeItem.title || isConfirm"
-              class="text-sm font-bold text-slate-900 tracking-tight mb-1 flex items-center gap-2"
+              class="text-[13px] font-semibold text-[var(--text-primary)] tracking-tight mb-0.5 flex items-center gap-2"
               data-testid="toast-title"
             >
               {{ activeItem.title || typeConfig.title }}
             </h4>
             <div
-              class="text-sm font-medium text-slate-700 leading-relaxed break-words"
+              class="text-[13px] font-normal text-[var(--text-secondary)] leading-relaxed break-words"
               data-testid="toast-message"
             >
               {{ activeItem.message }}
@@ -146,13 +150,13 @@ const typeConfig = computed(() => {
         <!-- 二次确认交互按钮组 -->
         <div
           v-if="isConfirm"
-          class="mt-5 pt-3.5 border-t border-slate-900/10 flex items-center justify-end gap-2.5"
+          class="mt-4 pt-3.5 border-t border-[var(--border-row)] flex items-center justify-end gap-2"
           data-testid="toast-confirm-actions"
         >
           <UiButton
             variant="ghost"
             size="sm"
-            class="px-3.5 text-slate-700 hover:text-slate-900 hover:bg-white/40"
+            class="px-3.5"
             data-testid="toast-cancel-btn"
             @click="handleConfirmAction(false)"
           >
@@ -161,7 +165,7 @@ const typeConfig = computed(() => {
           <UiButton
             :variant="activeItem.variant || 'destructive'"
             size="sm"
-            class="px-4 font-semibold shadow-sm"
+            class="px-4 font-semibold"
             data-testid="toast-ok-btn"
             @click="handleConfirmAction(true)"
           >
@@ -174,7 +178,6 @@ const typeConfig = computed(() => {
 </template>
 
 <style scoped>
-/* 居中弹出与收缩动画：具有弹性与现代极简质感 */
 .pony-toast-center-enter-active {
   transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -183,14 +186,13 @@ const typeConfig = computed(() => {
 }
 .pony-toast-center-enter-from {
   opacity: 0;
-  transform: translate(-50%, -46%) scale(0.94);
+  transform: translate(-50%, -46%) scale(0.95);
 }
 .pony-toast-center-leave-to {
   opacity: 0;
-  transform: translate(-50%, -48%) scale(0.96);
+  transform: translate(-50%, -48%) scale(0.97);
 }
 
-/* 右下角 Toast：从右侧轻微滑入 */
 .pony-toast-corner-enter-active {
   transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }

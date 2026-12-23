@@ -26,7 +26,7 @@ describe('UptimeBars Component', () => {
     const bars = container.querySelectorAll('[data-testid="uptime-bar"]');
     expect(bars.length).toBe(40);
     // All empty bars should have neutral/slate color
-    expect(bars[0].className).toContain('bg-slate-400');
+    expect(bars[0].className).toContain('bg-[var(--surface-track)]');
     app.unmount();
   });
 
@@ -52,9 +52,9 @@ describe('UptimeBars Component', () => {
     const slotAmber = container.querySelector('[data-status="degraded"]');
     const slotRose = container.querySelector('[data-status="down"]');
 
-    expect(slotEmerald?.className).toContain('bg-emerald-500');
-    expect(slotAmber?.className).toContain('bg-amber-400');
-    expect(slotRose?.className).toContain('bg-rose-500');
+    expect(slotEmerald?.className).toContain('bg-[var(--status-success-dot)]');
+    expect(slotAmber?.className).toContain('bg-[var(--status-warning-dot)]');
+    expect(slotRose?.className).toContain('bg-[var(--status-danger-dot)]');
 
     // Verify latest latency is displayed
     const latencyLabel = container.querySelector('[data-testid="latest-latency"]');
@@ -73,7 +73,7 @@ describe('UptimeBars Component', () => {
 
     const latencyLabel = container.querySelector('[data-testid="latest-latency"]');
     expect(latencyLabel?.textContent?.trim()).toBe('--');
-    expect(latencyLabel?.className).toContain('text-slate-500');
+    expect(latencyLabel?.className).toContain('text-[var(--text-muted)]');
     app.unmount();
   });
 

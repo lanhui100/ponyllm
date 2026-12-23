@@ -582,17 +582,17 @@ onUnmounted(() => {
       </UiPageHeader>
 
       <!-- 拨测进度条 -->
-      <div v-if="batchTesting.running" class="h-1.5 w-full bg-slate-200/80 rounded-full mb-6 overflow-hidden">
+      <div v-if="batchTesting.running" class="h-1.5 w-full bg-[var(--surface-track)] rounded-full mb-6 overflow-hidden">
         <div
-          class="h-full bg-teal-600 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+          class="h-full bg-[var(--accent-primary)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
           :style="{ width: `${(batchTesting.current / Math.max(1, batchTesting.total)) * 100}%` }"
         />
       </div>
 
       <!-- 错误提示横幅 -->
-      <div v-if="error" class="flex items-center justify-between p-4 mb-6 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-700">
+      <div v-if="error" class="flex items-center justify-between p-4 mb-6 bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] rounded-xl text-sm text-[var(--status-danger-fg)]">
         <span>配置获取失败: {{ error }}</span>
-        <UiButton variant="ghost" size="sm" class="text-rose-700 hover:bg-rose-100/60 text-[13px]" @click="handleRefresh">
+        <UiButton variant="ghost" size="sm" class="text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] text-[13px]" @click="handleRefresh">
           重试
         </UiButton>
       </div>
@@ -610,7 +610,7 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <div v-if="providerFormError" class="p-3 mb-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm font-medium">
+          <div v-if="providerFormError" class="p-3 mb-4 bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-fg)] rounded-lg text-sm font-medium">
             {{ providerFormError }}
           </div>
 
