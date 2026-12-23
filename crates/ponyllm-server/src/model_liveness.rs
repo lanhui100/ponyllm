@@ -747,3 +747,71 @@ pub fn spawn_liveness_prober(state: Arc<AppState>) -> tokio::task::JoinHandle<()
         }
     })
 }
+
+impl AppState {
+    /// Probe-only variant of `http_client_for_provider`: resolves the same
+    /// effective proxy, but never follows redirects.
+    pub fn probe_http_client_for_provider(&self, provider_name: &str) -> reqwest::Client {
+        self.probe_http_client_for_model(provider_name, "")
+    }
+
+    /// Model-aware probe HTTP client: inherits model-level `proxy` override >
+    /// provider `proxy` > gateway `proxy`, while never following redirects.
+    pub fn probe_http_client_for_model(
+        &self,
+        provider_name: &str,
+        model_name: &str,
+    ) -> reqwest::Client {
+        let proxy_url = {
+            let cfg = self.config.read();
+            match cfg
+                .providers
+                .get(provider_name)
+                .map(|p| p.effective_proxy_for_model(model_name))
+                .unwrap_or(crate::config::EffectiveProxy::InheritGateway)
+            {
+                crate::config::EffectiveProxy::Custom(url) => Some(url.to_string()),
+                crate::config::EffectiveProxy::Direct => Some(String::new()),
+                crate::config::EffectiveProxy::InheritGateway => cfg.proxy.clone(),
+            }
+        };
+        let proxy_opt = proxy_url.as_deref().filter(|s| !s.is_empty());
+        ponyllm_core::executor::create_probe_http_client_with_options(proxy_opt)
+    }
+}
+
+pub(crate) fn is_target_expired(
+    config: &crate::config::GatewayConfig,
+    provider_name: &str,
+    model_name: &str,
+    now_utc: DateTime<Utc>,
+) -> bool {
+    config
+        .providers
+        .get(provider_name)
+        .is_some_and(|p| p.get_model_spec(model_name).is_expired_at(now_utc))
+}
+
+pub(crate) fn is_aggregate_all_expired(
+    config: &crate::config::GatewayConfig,
+    chain: &[String],
+    now_utc: DateTime<Utc>,
+) -> bool {
+    if chain.is_empty() {
+        return false;
+    }
+    !chain.iter().any(|entry| {
+        if let Some((prov, model)) = entry.split_once('/') {
+            config
+                .providers
+                .get(prov.trim())
+                .map(|p| !p.get_model_spec(model.trim()).is_expired_at(now_utc))
+                .unwrap_or(false)
+        } else {
+            config.providers.values().any(|p| {
+                p.models.iter().any(|m| m == entry.trim())
+                    && !p.get_model_spec(entry.trim()).is_expired_at(now_utc)
+            })
+        }
+    })
+}

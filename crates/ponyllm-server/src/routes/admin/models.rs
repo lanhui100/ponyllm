@@ -1265,8 +1265,8 @@ pub async fn probe_single_model(
         .base_url
         .as_deref()
         .is_some_and(|u| !u.trim().is_empty());
-    let probe_url = if !has_model_base_override && p_sec.chat_url.is_some() {
-        p_sec.chat_url.clone().unwrap()
+    let probe_url = if let (false, Some(chat)) = (has_model_base_override, p_sec.chat_url.as_ref()) {
+        chat.clone()
     } else {
         match target_protocol {
             UpstreamProtocol::Anthropic => {

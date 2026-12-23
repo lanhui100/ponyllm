@@ -7,6 +7,7 @@
 pub mod commercial;
 pub mod config;
 pub mod defaults;
+pub mod lifecycle;
 pub use ponyllm_core::executor::{RetryCodeDecision, RetryPolicyConfig};
 
 pub use commercial::*;

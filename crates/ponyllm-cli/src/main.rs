@@ -852,8 +852,7 @@ async fn run_server(opts: ServerOptions) -> Result<(), Box<dyn std::error::Error
     // connections → drain in-flight requests (SSE included) up to the drain
     // deadline → force exit. The drain deadline must stay below the
     // Deployment `terminationGracePeriodSeconds` minus `preStop` sleep.
-    let _expiry_reaper_task = ponyllm_server::model_lifecycle::spawn_expiry_reaper(state.clone());
-    let _liveness_prober_task = ponyllm_server::model_liveness::spawn_liveness_prober(state.clone());
+    let _lifecycle_tasks = (ponyllm_server::model_lifecycle::spawn_expiry_reaper(state.clone()), ponyllm_server::model_liveness::spawn_liveness_prober(state.clone()));
     let mut serve_task = tokio::spawn(ponyllm_server::serve::serve_with_shutdown(
         listener,
         app,
@@ -1470,22 +1469,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         input_price,
                         cached_price,
                         output_price,
-                        pricing_mode: None,
-                        pricing_periods: Vec::new(),
-                        display_name: None,
-                        temperature: None,
-                        top_p: None,
                         protocol,
-                        base_url: None,
                         thinking_default: thinking_default_effort,
                         thinking_max: thinking_max_effort,
-                        thinking_efforts: std::collections::BTreeMap::new(),
                         proxy: model_proxy.clone(),
-                        timeout_secs: None,
-                        rate_limits: None,
-                        fallbacks: Vec::new(),
-                        expires_at: None,
-                        lifecycle_note: None,
+                        ..Default::default()
                     };
 
                     cfg.upsert_model_config(&provider, model_cfg)

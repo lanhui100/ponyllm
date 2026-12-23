@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, getCurrentInstance } from 'vue';
-import type { ModelView, ModelLivenessView, ModelTestView, CreateModelPayload, UpdateModelPayload, PricingMode, PricingPeriod } from '../../types/admin';
+import type { ModelView, ModelLivenessView, CreateModelPayload, UpdateModelPayload, PricingMode, PricingPeriod } from '../../types/admin';
 import { adminApi } from '../../lib/adminApi';
 import { isUnauthorized, isAdminWriteDisabled } from '../../lib/alova';
 import Icons from '../ui/Icons.vue';
@@ -12,6 +12,11 @@ import ThinkingEffortSelect from './ThinkingEffortSelect.vue';
 import ThinkingEffortMapEditor from './ThinkingEffortMapEditor.vue';
 import UpstreamModelPicker from './UpstreamModelPicker.vue';
 import HourRangePicker from './HourRangePicker.vue';
+import ModelLifecycleFields from './ModelLifecycleFields.vue';
+import ModelLifecycleBadges from './ModelLifecycleBadges.vue';
+import ModelLifecycleFilterBar from './ModelLifecycleFilterBar.vue';
+import ModelRateLimitsFields from './ModelRateLimitsFields.vue';
+import { isModelExpired, deriveLivenessFromTestResult, buildLifecycleSubmitFields } from './modelLifecycleHelpers';
 import { formatTierLabel, formatContextWindow } from '../../utils/format';
 import {
   emptyRateLimits,
@@ -164,162 +169,9 @@ const rateLimitsCleared = ref(false);
 const originalExpiresAt = ref('');
 const originalLifecycleNote = ref('');
 
-/** 生命周期快捷预设（天）；0 表示永久（清空 expires_at）。 */
-const TTL_PRESETS = [
-  { label: '永久', days: 0, testid: 'ttl-preset-permanent' },
-  { label: '7天', days: 7, testid: 'ttl-preset-7d' },
-  { label: '30天', days: 30, testid: 'ttl-preset-30d' },
-  { label: '90天', days: 90, testid: 'ttl-preset-90d' },
-] as const;
-
-function applyTtlPreset(days: number) {
-  if (days <= 0) {
-    form.value.expires_at = '';
-    return;
-  }
-  const target = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-  form.value.expires_at = target.toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
-
-/** 本地拨测即时覆盖状态（点击“测试可用性”后不等父级刷新即更新行内徽标）。 */
 const localLivenessOverrides = reactive<Record<string, ModelLivenessView>>({});
-
-/** 模型列表筛选：全部 / 仅失活 / 限时或已过期。 */
 const modelFilter = ref<'all' | 'inactive' | 'expiring'>('all');
-
-function effectiveLiveness(m: ModelView): ModelLivenessView | null {
-  return localLivenessOverrides[m.name] ?? m.liveness ?? null;
-}
-
-function isModelExpired(m: ModelView): boolean {
-  if (m.is_expired) return true;
-  if (!m.expires_at) return false;
-  const ts = Date.parse(m.expires_at);
-  return Number.isFinite(ts) && ts <= Date.now();
-}
-
-function modelExpiryLabel(m: ModelView): { text: string; variant: 'destructive' | 'warning' | 'secondary'; testid: string } | null {
-  if (!m.expires_at && !m.is_expired) return null;
-  if (isModelExpired(m)) {
-    return { text: '已过期', variant: 'destructive', testid: 'model-row-expired' };
-  }
-  if (!m.expires_at) return null;
-  const ts = Date.parse(m.expires_at);
-  if (!Number.isFinite(ts)) {
-    return { text: `到期 ${m.expires_at.slice(0, 10)}`, variant: 'secondary', testid: 'model-row-expiring' };
-  }
-  const diffMs = ts - Date.now();
-  const diffHours = diffMs / (1000 * 60 * 60);
-  if (diffHours <= 24) {
-    return { text: '24h内过期', variant: 'warning', testid: 'model-row-expiring' };
-  }
-  const diffDays = Math.ceil(diffHours / 24);
-  if (diffDays <= 7) {
-    return { text: `${diffDays}天后过期`, variant: 'warning', testid: 'model-row-expiring' };
-  }
-  return { text: `到期 ${m.expires_at.slice(0, 10)}`, variant: 'secondary', testid: 'model-row-expiring' };
-}
-
-function modelExpiryTooltip(m: ModelView): string {
-  const parts: string[] = [];
-  if (m.expires_at) {
-    parts.push(`到期时间 (UTC): ${m.expires_at}`);
-  }
-  if (m.lifecycle_note) {
-    parts.push(`备注: ${m.lifecycle_note}`);
-  }
-  if (isModelExpired(m)) {
-    parts.push('该模型已从路由与 /v1/models 自动下线，宽限期后将自动清理');
-  }
-  return parts.join(' | ');
-}
-
-function livenessTooltip(lv: ModelLivenessView): string {
-  const parts: string[] = [];
-  if (lv.status === 'inactive') {
-    parts.push('状态: 失活（探测确认不可用，需人工核查或移除）');
-  } else if (lv.status === 'degraded') {
-    parts.push('状态: 降级（限流或临时异常）');
-  } else if (lv.status === 'healthy') {
-    parts.push('状态: 健康');
-  }
-  if (lv.last_http_status != null) {
-    parts.push(`HTTP ${lv.last_http_status}`);
-  }
-  if (lv.last_error_code) {
-    parts.push(`错误码: ${lv.last_error_code}`);
-  }
-  if (lv.last_error_message) {
-    parts.push(`详情: ${lv.last_error_message}`);
-  }
-  if (lv.consecutive_failures > 0) {
-    parts.push(`连续失败: ${lv.consecutive_failures} 次`);
-  }
-  if (lv.last_latency_ms != null && lv.status === 'healthy') {
-    parts.push(`延迟: ${lv.last_latency_ms} ms`);
-  }
-  if (lv.last_probed_at) {
-    parts.push(`最近探测: ${lv.last_probed_at}`);
-  } else if (lv.last_live_traffic_at) {
-    parts.push(`最近真实流量: ${lv.last_live_traffic_at}`);
-  }
-  return parts.join(' · ');
-}
-
-function deriveLivenessFromTestResult(res: ModelTestView, prev: ModelLivenessView | null): ModelLivenessView {
-  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-  if (res.success) {
-    return {
-      status: 'healthy',
-      last_probed_at: nowIso,
-      last_live_traffic_at: prev?.last_live_traffic_at ?? null,
-      last_ok_at: nowIso,
-      last_latency_ms: res.latency_ms,
-      last_http_status: res.http_status ?? 200,
-      last_error_code: null,
-      last_error_message: null,
-      consecutive_failures: 0,
-    };
-  }
-  const isRateLimited = res.http_status === 429 || res.error_code === 'rate_limited';
-  if (isRateLimited) {
-    return {
-      status: 'degraded',
-      last_probed_at: nowIso,
-      last_live_traffic_at: prev?.last_live_traffic_at ?? null,
-      last_ok_at: prev?.last_ok_at ?? null,
-      last_latency_ms: res.latency_ms,
-      last_http_status: res.http_status ?? 429,
-      last_error_code: res.error_code ?? 'rate_limited',
-      last_error_message: res.message,
-      consecutive_failures: prev?.consecutive_failures ?? 0,
-    };
-  }
-  const hardHttp =
-    res.http_status === 401 ||
-    res.http_status === 402 ||
-    res.http_status === 403 ||
-    res.http_status === 404 ||
-    res.http_status === 410;
-  const hardCode =
-    res.error_code === 'model_not_found' ||
-    res.error_code === 'unauthorized' ||
-    res.error_code === 'geo_blocked' ||
-    res.error_code === 'no_credentials' ||
-    res.error_code === 'invalid_credential';
-  const nextFailures = (prev?.consecutive_failures ?? 0) + 1;
-  return {
-    status: hardHttp || hardCode || nextFailures >= 2 ? 'inactive' : 'degraded',
-    last_probed_at: nowIso,
-    last_live_traffic_at: prev?.last_live_traffic_at ?? null,
-    last_ok_at: prev?.last_ok_at ?? null,
-    last_latency_ms: res.latency_ms,
-    last_http_status: res.http_status ?? null,
-    last_error_code: res.error_code ?? 'probe_failed',
-    last_error_message: res.message,
-    consecutive_failures: nextFailures,
-  };
-}
+const effectiveLiveness = (m: ModelView): ModelLivenessView | null => localLivenessOverrides[m.name] ?? m.liveness ?? null;
 
 const inactiveCount = computed(() =>
   props.models.filter((m) => effectiveLiveness(m)?.status === 'inactive').length,
@@ -733,42 +585,17 @@ async function handleSubmit() {
       });
     }
 
-    const trimmedExpiresAt = form.value.expires_at.trim();
-    const trimmedLifecycleNote = form.value.lifecycle_note.trim();
-    const expiresChanged = !editingModelName.value || trimmedExpiresAt !== originalExpiresAt.value;
-    const noteChanged = !editingModelName.value || trimmedLifecycleNote !== originalLifecycleNote.value;
-
-    if (trimmedLifecycleNote.length > 512) {
-      formError.value = '生命周期备注不能超过 512 个字符';
+    const lifecycleRes = buildLifecycleSubmitFields({
+      expiresAt: form.value.expires_at,
+      lifecycleNote: form.value.lifecycle_note,
+      isEditing: Boolean(editingModelName.value),
+      originalExpiresAt: originalExpiresAt.value,
+      originalLifecycleNote: originalLifecycleNote.value,
+    });
+    if (lifecycleRes.error) {
+      formError.value = lifecycleRes.error;
       submitting.value = false;
       return;
-    }
-
-    const rfc3339Re = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
-    let expiresField: { expires_at: string } | Record<string, never> = {};
-    if (trimmedExpiresAt && expiresChanged) {
-      const parsedMs = Date.parse(trimmedExpiresAt);
-      if (!rfc3339Re.test(trimmedExpiresAt) || !Number.isFinite(parsedMs)) {
-        formError.value = '过期时间格式无效，请使用 RFC 3339 格式（如 2027-01-31T00:00:00Z）';
-        submitting.value = false;
-        return;
-      }
-      if (parsedMs <= Date.now()) {
-        formError.value = '过期时间必须晚于当前时间';
-        submitting.value = false;
-        return;
-      }
-      expiresField = { expires_at: trimmedExpiresAt };
-    } else if (editingModelName.value && !trimmedExpiresAt && originalExpiresAt.value) {
-      // 显式清除已有过期时间 -> 传空字符串由后端置回永久
-      expiresField = { expires_at: '' };
-    }
-
-    let lifecycleNoteField: { lifecycle_note: string } | Record<string, never> = {};
-    if (trimmedLifecycleNote && noteChanged) {
-      lifecycleNoteField = { lifecycle_note: trimmedLifecycleNote };
-    } else if (editingModelName.value && !trimmedLifecycleNote && originalLifecycleNote.value) {
-      lifecycleNoteField = { lifecycle_note: '' };
     }
 
     const payloadData = {
@@ -795,8 +622,7 @@ async function handleSubmit() {
       ...(priority !== undefined ? { priority } : {}),
       // 显式清除 → rate_limits=null（后端置回 None）；未配置 → 缺省不改动既有值。
       ...(rateLimitsCleared.value ? { rate_limits: null } : rateLimits !== undefined ? { rate_limits: rateLimits } : {}),
-      ...expiresField,
-      ...lifecycleNoteField,
+      ...lifecycleRes.fields,
     };
 
     // 提交链路必须可等待：注入的 prop 回调优先，其次是 vnode 上的事件监听器
@@ -1306,130 +1132,8 @@ async function handleDelete(name: string) {
                       </div>
                     </div>
 
-                    <!-- 频率限额 (RPM/TPM/窗口秒数/并发，同一行2列) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
-                      <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
-                        <span class="flex items-center gap-1">
-                          <span>频率限额</span>
-                          <UiTooltip content="每 key 短窗限额（RPM/TPM/窗口秒数/并发）。留空 = 未配置（继承服务商默认）。cached token 是否计入 TPM 可按上游口径勾选。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
-                          </UiTooltip>
-                        </span>
-                        <p class="text-3xs text-slate-400 font-normal mt-0.5">RPM/TPM/窗口/并发</p>
-                      </div>
-                      <div class="sm:col-span-9 grid grid-cols-2 gap-2.5" data-testid="model-rate-limits">
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">RPM（每分钟请求数）</label>
-                          <input
-                            v-model="form.rate_limits.rpm"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 10"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-rpm-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">TPM（每分钟 token 数）</label>
-                          <input
-                            v-model="form.rate_limits.tpm"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 100000"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-tpm-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">窗口秒数</label>
-                          <input
-                            v-model="form.rate_limits.window_secs"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="默认 60"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-window-secs-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">并发上限</label>
-                          <input
-                            v-model="form.rate_limits.concurrency"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 4"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-concurrency-input"
-                          />
-                        </div>
-                        <label class="col-span-2 inline-flex items-center gap-1.5 text-xs text-slate-600 select-none cursor-pointer pt-0.5">
-                          <input
-                            v-model="form.rate_limits.count_cached"
-                            type="checkbox"
-                            class="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
-                            data-testid="model-count-cached-input"
-                          />
-                          <span>缓存 token 计入 TPM</span>
-                        </label>
-                        <div class="col-span-2 flex items-center gap-2 pt-0.5">
-                          <button
-                            type="button"
-                            class="text-3xs text-slate-400 hover:text-rose-600 underline underline-offset-2 cursor-pointer transition-colors"
-                            data-testid="model-rate-limits-clear"
-                            @click.prevent="clearRateLimits()"
-                          >
-                            清除限额（置回未配置）
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- 生命周期 / 有效期 (可选，用于限时免费模型自动下线) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
-                      <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
-                        <span class="flex items-center gap-1">
-                          <span>有效期</span>
-                          <UiTooltip content="可选 RFC 3339 UTC 过期时间（如 2027-01-31T00:00:00Z）。到期后自动从路由与 /v1/models 下线，留空表示永久有效。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
-                          </UiTooltip>
-                        </span>
-                      </div>
-                      <div class="sm:col-span-9 space-y-2">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                          <button
-                            v-for="preset in TTL_PRESETS"
-                            :key="preset.testid"
-                            type="button"
-                            :data-testid="preset.testid"
-                            class="px-2 py-0.5 rounded-md text-xs font-medium border transition-colors cursor-pointer"
-                            :class="[
-                              preset.days === 0 && !form.expires_at.trim()
-                                ? 'bg-slate-900 text-white border-slate-900'
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-                            ]"
-                            @click="applyTtlPreset(preset.days)"
-                          >
-                            {{ preset.label }}
-                          </button>
-                        </div>
-                        <input
-                          v-model="form.expires_at"
-                          type="text"
-                          placeholder="留空 = 永久有效；或填 RFC 3339 UTC 如 2027-01-31T00:00:00Z"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                          data-testid="model-expires-at-input"
-                        />
-                        <input
-                          v-model="form.lifecycle_note"
-                          type="text"
-                          maxlength="512"
-                          placeholder="生命周期备注（选填，如：限免活动截止 1 月底）"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                          data-testid="model-lifecycle-note-input"
-                        />
-                      </div>
-                    </div>
-
+                    <ModelRateLimitsFields :rate-limits="form.rate_limits" @clear="clearRateLimits()" />
+                    <ModelLifecycleFields v-model:expires-at="form.expires_at" v-model:lifecycle-note="form.lifecycle_note" />
                     <!-- 价格与峰谷模式 (同一行2列：默认价格为谷价，可添加峰价时段) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
                       <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
@@ -1601,43 +1305,7 @@ async function handleDelete(name: string) {
     </div>
 
     <div v-else class="space-y-1">
-      <!-- 生命周期/失活快速筛选条（仅当存在失活或限时/过期模型时展示） -->
-      <div
-        v-if="inactiveCount > 0 || expiringOrExpiredCount > 0"
-        class="flex flex-wrap items-center gap-1.5 px-2 pb-1.5 text-xs"
-        data-testid="model-lifecycle-filters"
-      >
-        <button
-          type="button"
-          data-testid="filter-models-all"
-          class="px-2 py-0.5 rounded-md border transition-colors cursor-pointer"
-          :class="modelFilter === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white/70 text-slate-600 border-slate-200 hover:border-slate-300'"
-          @click="modelFilter = 'all'"
-        >
-          全部 ({{ models.length }})
-        </button>
-        <button
-          v-if="inactiveCount > 0"
-          type="button"
-          data-testid="filter-models-inactive"
-          class="px-2 py-0.5 rounded-md border transition-colors cursor-pointer"
-          :class="modelFilter === 'inactive' ? 'bg-rose-600 text-white border-rose-600' : 'bg-rose-50 text-rose-700 border-rose-200 hover:border-rose-300'"
-          @click="modelFilter = 'inactive'"
-        >
-          仅失活 ({{ inactiveCount }})
-        </button>
-        <button
-          v-if="expiringOrExpiredCount > 0"
-          type="button"
-          data-testid="filter-models-expiring"
-          class="px-2 py-0.5 rounded-md border transition-colors cursor-pointer"
-          :class="modelFilter === 'expiring' ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 text-amber-800 border-amber-200 hover:border-amber-300'"
-          @click="modelFilter = 'expiring'"
-        >
-          限时/已过期 ({{ expiringOrExpiredCount }})
-        </button>
-      </div>
-
+      <ModelLifecycleFilterBar v-model="modelFilter" :total-count="models.length" :inactive-count="inactiveCount" :expiring-or-expired-count="expiringOrExpiredCount" />
       <div
         v-for="m in filteredModels"
         :key="m.name"
@@ -1659,49 +1327,7 @@ async function handleDelete(name: string) {
               免费
             </UiBadge>
 
-            <!-- 存活状态徽标：失活(醒目红告警) / 降级(琥珀) / 健康(绿点)；unknown 不展示 -->
-            <UiTooltip
-              v-if="effectiveLiveness(m) && effectiveLiveness(m)!.status !== 'unknown'"
-              :content="livenessTooltip(effectiveLiveness(m)!)"
-            >
-              <UiBadge
-                v-if="effectiveLiveness(m)!.status === 'inactive'"
-                variant="destructive"
-                dot
-                data-testid="model-row-liveness-inactive"
-              >
-                失活
-              </UiBadge>
-              <UiBadge
-                v-else-if="effectiveLiveness(m)!.status === 'degraded'"
-                variant="warning"
-                dot
-                data-testid="model-row-liveness-degraded"
-              >
-                降级
-              </UiBadge>
-              <UiBadge
-                v-else-if="effectiveLiveness(m)!.status === 'healthy'"
-                variant="success"
-                dot
-                data-testid="model-row-liveness-healthy"
-              >
-                健康
-              </UiBadge>
-            </UiTooltip>
-
-            <!-- 过期 / 限时徽标 -->
-            <UiTooltip
-              v-if="modelExpiryLabel(m)"
-              :content="modelExpiryTooltip(m)"
-            >
-              <UiBadge
-                :variant="modelExpiryLabel(m)!.variant"
-                :data-testid="modelExpiryLabel(m)!.testid"
-              >
-                {{ modelExpiryLabel(m)!.text }}
-              </UiBadge>
-            </UiTooltip>
+            <ModelLifecycleBadges :model="m" :liveness="effectiveLiveness(m)" />
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0">
@@ -2056,27 +1682,6 @@ async function handleDelete(name: string) {
                       </div>
                     </div>
 
-                    <!-- 路由优先级 (数值越大越优先；与其他服务商同名模型比较) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">
-                        <span class="flex items-center gap-1">
-                          <span>路由优先级</span>
-                          <UiTooltip content="数值越大，同名模型跨服务商时越优先被尝试（优先于价格/延迟等策略评分）。留空为 0。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
-                          </UiTooltip>
-                        </span>
-                      </label>
-                      <div class="sm:col-span-9">
-                        <input
-                          v-model="form.priority"
-                          type="text"
-                          inputmode="numeric"
-                          placeholder="例如 10（留空 = 0，无偏好）"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                          data-testid="model-priority-input"
-                        />
-                      </div>
-                    </div>
                     <!-- 默认采样参数 (请求未传时生效，同一行2列) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
                       <label class="sm:col-span-3 text-slate-600 font-medium text-xs">默认采样</label>
@@ -2125,130 +1730,8 @@ async function handleDelete(name: string) {
                       </div>
                     </div>
 
-                    <!-- 频率限额 (RPM/TPM/窗口秒数/并发，同一行2列) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
-                      <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
-                        <span class="flex items-center gap-1">
-                          <span>频率限额</span>
-                          <UiTooltip content="每 key 短窗限额（RPM/TPM/窗口秒数/并发）。留空 = 未配置（继承服务商默认）。cached token 是否计入 TPM 可按上游口径勾选。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
-                          </UiTooltip>
-                        </span>
-                        <p class="text-3xs text-slate-400 font-normal mt-0.5">RPM/TPM/窗口/并发</p>
-                      </div>
-                      <div class="sm:col-span-9 grid grid-cols-2 gap-2.5" data-testid="model-rate-limits">
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">RPM（每分钟请求数）</label>
-                          <input
-                            v-model="form.rate_limits.rpm"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 10"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-rpm-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">TPM（每分钟 token 数）</label>
-                          <input
-                            v-model="form.rate_limits.tpm"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 100000"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-tpm-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">窗口秒数</label>
-                          <input
-                            v-model="form.rate_limits.window_secs"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="默认 60"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-window-secs-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">并发上限</label>
-                          <input
-                            v-model="form.rate_limits.concurrency"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 4"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-concurrency-input"
-                          />
-                        </div>
-                        <label class="col-span-2 inline-flex items-center gap-1.5 text-xs text-slate-600 select-none cursor-pointer pt-0.5">
-                          <input
-                            v-model="form.rate_limits.count_cached"
-                            type="checkbox"
-                            class="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
-                            data-testid="model-count-cached-input"
-                          />
-                          <span>缓存 token 计入 TPM</span>
-                        </label>
-                        <div class="col-span-2 flex items-center gap-2 pt-0.5">
-                          <button
-                            type="button"
-                            class="text-3xs text-slate-400 hover:text-rose-600 underline underline-offset-2 cursor-pointer transition-colors"
-                            data-testid="model-rate-limits-clear"
-                            @click.prevent="clearRateLimits()"
-                          >
-                            清除限额（置回未配置）
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- 生命周期 / 有效期 (可选，用于限时免费模型自动下线) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
-                      <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
-                        <span class="flex items-center gap-1">
-                          <span>有效期</span>
-                          <UiTooltip content="可选 RFC 3339 UTC 过期时间（如 2027-01-31T00:00:00Z）。到期后自动从路由与 /v1/models 下线，留空表示永久有效。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
-                          </UiTooltip>
-                        </span>
-                      </div>
-                      <div class="sm:col-span-9 space-y-2">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                          <button
-                            v-for="preset in TTL_PRESETS"
-                            :key="preset.testid"
-                            type="button"
-                            :data-testid="preset.testid"
-                            class="px-2 py-0.5 rounded-md text-xs font-medium border transition-colors cursor-pointer"
-                            :class="[
-                              preset.days === 0 && !form.expires_at.trim()
-                                ? 'bg-slate-900 text-white border-slate-900'
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-                            ]"
-                            @click="applyTtlPreset(preset.days)"
-                          >
-                            {{ preset.label }}
-                          </button>
-                        </div>
-                        <input
-                          v-model="form.expires_at"
-                          type="text"
-                          placeholder="留空 = 永久有效；或填 RFC 3339 UTC 如 2027-01-31T00:00:00Z"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                          data-testid="model-expires-at-input"
-                        />
-                        <input
-                          v-model="form.lifecycle_note"
-                          type="text"
-                          maxlength="512"
-                          placeholder="生命周期备注（选填，如：限免活动截止 1 月底）"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                          data-testid="model-lifecycle-note-input"
-                        />
-                      </div>
-                    </div>
-
+                    <ModelRateLimitsFields :rate-limits="form.rate_limits" @clear="clearRateLimits()" />
+                    <ModelLifecycleFields v-model:expires-at="form.expires_at" v-model:lifecycle-note="form.lifecycle_note" />
                     <!-- 价格与峰谷模式 (同一行2列：默认价格为谷价，可添加峰价时段) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
                       <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">

@@ -1381,41 +1381,6 @@ impl AppState {
         }
     }
 
-    /// Probe-only variant of [`Self::http_client_for_provider`] (H2 red-team
-    /// B2): resolves the SAME effective proxy (so the probe shares the data
-    /// plane's egress IP — P0-7 consistency is preserved; only the redirect
-    /// policy and timeouts differ), but never follows redirects. Used by the
-    /// admin quota/model-list probes whose target URL is operator-controlled.
-    pub fn probe_http_client_for_provider(&self, provider_name: &str) -> reqwest::Client {
-        self.probe_http_client_for_model(provider_name, "")
-    }
-
-    /// Model-aware probe HTTP client: inherits model-level `proxy` override >
-    /// provider `proxy` > gateway `proxy` (so geo-blocked models with a
-    /// per-model proxy are probed through their configured proxy), while
-    /// never following redirects.
-    pub fn probe_http_client_for_model(
-        &self,
-        provider_name: &str,
-        model_name: &str,
-    ) -> reqwest::Client {
-        let proxy_url = {
-            let cfg = self.config.read();
-            match cfg
-                .providers
-                .get(provider_name)
-                .map(|p| p.effective_proxy_for_model(model_name))
-                .unwrap_or(crate::config::EffectiveProxy::InheritGateway)
-            {
-                crate::config::EffectiveProxy::Custom(url) => Some(url.to_string()),
-                crate::config::EffectiveProxy::Direct => Some(String::new()),
-                crate::config::EffectiveProxy::InheritGateway => cfg.proxy.clone(),
-            }
-        };
-        let proxy_opt = proxy_url.as_deref().filter(|s| !s.is_empty());
-        ponyllm_core::executor::create_probe_http_client_with_options(proxy_opt)
-    }
-
     /// Data-plane egress guard for DIRECT dials (VULN-07/F6, R3): re-validate
     /// a routed upstream URL immediately before dialing so a provider
     /// hostname that rebinds to an internal address AFTER the write-time
@@ -2604,12 +2569,7 @@ impl AppState {
             inbound,
             required_modalities,
         ) {
-            intent_targets.retain(|t| {
-                !config
-                    .providers
-                    .get(&t.provider_name)
-                    .is_some_and(|p| p.get_model_spec(&t.physical_model).is_expired_at(now_utc))
-            });
+            intent_targets.retain(|t| !crate::model_liveness::is_target_expired(&config, &t.provider_name, &t.physical_model, now_utc));
             if !intent_targets.is_empty() {
                 return Ok(intent_targets);
             }
@@ -2669,10 +2629,7 @@ impl AppState {
                 .providers
                 .get(&t.provider_name)
                 .is_some_and(|p| ponyllm_core::is_off_until_active(p.off_until, now_i64));
-            let expired = config
-                .providers
-                .get(&t.provider_name)
-                .is_some_and(|p| p.get_model_spec(&t.physical_model).is_expired_at(now_utc));
+            let expired = crate::model_liveness::is_target_expired(&config, &t.provider_name, &t.physical_model, now_utc);
             !paused && !expired && !self.is_provider_effectively_spend_capped(&t.provider_name, &config, now)
         });
 
@@ -4207,26 +4164,8 @@ impl AppState {
             if name.is_empty() || seen.contains(name) {
                 continue;
             }
-            // Skip aggregate models whose entire chain resolves to expired models.
-            if !aggr.chain.is_empty() {
-                let any_live = aggr.chain.iter().any(|entry| {
-                    if let Some((prov, model)) = entry.split_once('/') {
-                        config
-                            .providers
-                            .get(prov.trim())
-                            .map(|p| !p.get_model_spec(model.trim()).is_expired_at(now_utc))
-                            .unwrap_or(false)
-                    } else {
-                        config
-                            .providers
-                            .values()
-                            .any(|p| p.models.iter().any(|m| m == entry.trim())
-                                && !p.get_model_spec(entry.trim()).is_expired_at(now_utc))
-                    }
-                });
-                if !any_live {
-                    continue;
-                }
+            if crate::model_liveness::is_aggregate_all_expired(&config, &aggr.chain, now_utc) {
+                continue;
             }
             // Capacity = max over the chain's resolvable entries: an aggregate
             // is only as capable as its best entry, never more.
