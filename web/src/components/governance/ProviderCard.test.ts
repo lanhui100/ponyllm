@@ -64,10 +64,10 @@ describe('ProviderCard UI and Phase 2 Requirements', () => {
     app.mount(container);
     await nextTick();
 
-    // 1. Warm orange icon
-    const iconContainer = container.querySelector('.bg-brand-50');
+    // 1. Restrained frosted icon tile
+    const iconContainer = container.querySelector('.w-10.h-10');
     expect(iconContainer).not.toBeNull();
-    expect(iconContainer?.className).toContain('text-brand-600');
+    expect(iconContainer?.className).toContain('bg-[var(--surface-inset)]');
 
     // 2. Sensitive base_url stripped from text under name
     expect(container.textContent).not.toContain('secret123');
@@ -94,16 +94,14 @@ describe('ProviderCard UI and Phase 2 Requirements', () => {
     expect(container.textContent).not.toContain('密钥凭证');
     expect(container.textContent).not.toContain('挂载模型');
 
-    // 6. Header badges: light background with dark text, borderless
+    // 6. Header badges: semantic surface & restrained mineral-sage status tokens
     const modelBadge = Array.from(container.querySelectorAll('span')).find((el) => el.textContent?.includes('模型') && el.textContent?.includes('1'));
-    expect(modelBadge?.className).toContain('bg-slate-100/90');
-    expect(modelBadge?.className).toContain('text-slate-700');
-    expect(modelBadge?.className).not.toContain('border');
+    expect(modelBadge?.className).toContain('bg-[var(--surface-inset)]');
+    expect(modelBadge?.className).toContain('text-[var(--text-secondary)]');
 
     const keyBadge = Array.from(container.querySelectorAll('span')).find((el) => el.textContent?.includes('密钥可用'));
-    expect(keyBadge?.className).toContain('bg-emerald-50');
-    expect(keyBadge?.className).toContain('text-emerald-700');
-    expect(keyBadge?.className).not.toContain('border');
+    expect(keyBadge?.className).toContain('bg-[var(--status-success-bg)]');
+    expect(keyBadge?.className).toContain('text-[var(--status-success-fg)]');
 
     app.unmount();
     document.body.removeChild(container);
@@ -538,7 +536,7 @@ describe('ProviderCard UI and Phase 2 Requirements', () => {
     expect(currentInput.value).toBe('https://anthropic.direct.com/v1');
 
     const activeMessagesPill = container.querySelector('[data-testid="protocol-pill-messages"]');
-    expect(activeMessagesPill?.className).toContain('bg-slate-900');
+    expect(activeMessagesPill?.className).toContain('bg-[var(--action-primary-bg)]');
 
     app.unmount();
     document.body.removeChild(container);
@@ -621,8 +619,8 @@ describe('ProviderCard protocol multi-select persistence', () => {
 
     const chat = container.querySelector('[data-testid="protocol-pill-chat"]') as HTMLElement;
     const responses = container.querySelector('[data-testid="protocol-pill-responses"]') as HTMLElement;
-    expect(chat.className).toContain('bg-slate-900');
-    expect(responses.className).toContain('bg-slate-900');
+    expect(chat.className).toContain('bg-[var(--action-primary-bg)]');
+    expect(responses.className).toContain('bg-[var(--action-primary-bg)]');
     app.unmount();
     document.body.removeChild(container);
   });

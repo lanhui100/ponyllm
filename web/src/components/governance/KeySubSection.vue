@@ -161,7 +161,7 @@ function getQuotaProgressColor(fraction?: number | null): { bar: string; text: s
   }
   const f = fraction;
   if (f > 0.3) {
-    return { bar: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50' };
+    return { bar: 'bg-[var(--status-success-dot)]', text: 'text-[var(--status-success-fg)]', bg: 'bg-[var(--status-success-bg)]' };
   } else if (f > 0.1) {
     return { bar: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50' };
   } else {
@@ -431,8 +431,8 @@ async function handleRefreshAllQuotas() {
       class="flex items-center justify-between min-h-[32px] pb-1 cursor-pointer select-none"
       @click="isExpanded = !isExpanded"
     >
-      <div class="flex items-center gap-2 text-sm font-semibold text-slate-800 leading-6">
-        <Icons name="key" size="15" class="text-amber-600" />
+      <div class="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)] leading-6">
+        <Icons name="key" size="15" class="text-[var(--text-secondary)]" />
         密钥 ({{ keys.length }})
         <UiTooltip content="网关向该厂商转发请求所使用的 API 密钥池，支持多 Key 负载均衡">
           <Icons name="info" size="13" class="text-slate-400 hover:text-slate-600 cursor-pointer" />
@@ -606,13 +606,13 @@ async function handleRefreshAllQuotas() {
           <div
             v-for="k in keys"
             :key="k.id"
-            class="bg-transparent hover:bg-white/35 rounded-lg border-none transition-colors text-sm p-2.5 space-y-2"
+            class="bg-transparent hover:bg-[var(--surface-hover)] rounded-xl border-none transition-colors text-sm p-2.5 space-y-2"
             data-testid="key-row"
           >
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2.5 min-w-0">
                 <span
-                  class="font-mono text-slate-900 font-semibold text-sm truncate max-w-[280px]"
+                  class="font-mono text-[var(--text-primary)] font-semibold text-sm truncate max-w-[280px]"
                   :title="formatKeyDisplay(k, isAntigravity).title"
                 >
                   {{ formatKeyDisplay(k, isAntigravity).title }}
@@ -627,7 +627,7 @@ async function handleRefreshAllQuotas() {
                 <div class="flex items-center gap-1.5 text-xs text-slate-500 font-mono">
                   <UiTooltip content="优先级: 数值越小越优先，1耗尽自动故障顺延至2">
                     <span
-                      class="px-1.5 py-0.5 rounded bg-slate-100/80 hover:bg-slate-200/80 text-slate-700 font-semibold cursor-pointer border border-slate-200/60"
+                      class="px-1.5 py-0.5 rounded-md bg-[var(--surface-inset)] hover:bg-[var(--surface-hover)] text-[var(--text-secondary)] font-semibold cursor-pointer border border-[var(--border-subtle)]"
                       :data-testid="`key-priority-badge-${k.id}`"
                       @click="startEditKey(k)"
                     >
@@ -636,7 +636,7 @@ async function handleRefreshAllQuotas() {
                   </UiTooltip>
                   <UiTooltip content="权重 (轮询比重)">
                     <span
-                      class="px-1.5 py-0.5 rounded bg-slate-100/80 hover:bg-slate-200/80 text-slate-600 cursor-pointer border border-slate-200/60"
+                      class="px-1.5 py-0.5 rounded-md bg-[var(--surface-inset)] hover:bg-[var(--surface-hover)] text-[var(--text-muted)] cursor-pointer border border-[var(--border-subtle)]"
                       :data-testid="`key-weight-badge-${k.id}`"
                       @click="startEditKey(k)"
                     >

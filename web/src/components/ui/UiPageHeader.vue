@@ -12,11 +12,11 @@ defineProps<{
     :class="$props.class"
   >
     <div class="min-w-0">
-      <h1 class="text-2xl font-bold tracking-[-0.02em] text-slate-900 flex items-center gap-2.5">
+      <h1 class="text-2xl font-bold tracking-[-0.025em] text-[var(--text-primary)] flex items-center gap-2.5">
         <span>{{ title }}</span>
         <slot name="badge" />
       </h1>
-      <p v-if="description" class="text-sm text-slate-500 mt-1">
+      <p v-if="description" class="text-sm text-[var(--text-secondary)] mt-1">
         {{ description }}
       </p>
     </div>

@@ -1,47 +1,108 @@
 <template>
-  <div class="connect-page flex min-h-screen flex-col justify-center py-12 sm:px-6 lg:px-8 bg-transparent relative overflow-hidden select-none">
-    <div class="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
-      <!-- Brand icon & title -->
-      <div class="flex items-center justify-center gap-2.5 mb-2">
-        <PonyLogo :size="40" />
-        <span class="font-bold text-xl tracking-tight text-[var(--text-primary)]">PonyLLM</span>
-      </div>
-      <h2 class="text-center text-xl font-bold tracking-tight text-[var(--text-primary)]">
-        连接网关
-      </h2>
-      <p class="mt-1.5 text-center text-xs text-[var(--text-secondary)]">
-        轻量高效的统一大模型代理与遥测控制台
-      </p>
+  <div class="connect-page relative min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 py-10 select-none overflow-hidden">
+    <!-- 顶部右侧浮动主题切换 -->
+    <div class="fixed top-5 right-5 z-30">
+      <button
+        type="button"
+        class="glass-nav h-10 w-10 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+        :aria-label="theme === 'dark' ? '切换浅色模式' : '切换深色模式'"
+        data-testid="theme-toggle-btn"
+        @click="toggleTheme"
+      >
+        <Icons :name="theme === 'dark' ? 'sun' : 'moon'" size="16" />
+      </button>
     </div>
 
-    <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-[420px] px-4 sm:px-0 relative z-10">
-      <UiCard class="p-6 sm:p-8">
-        <div v-if="openMode" class="text-center py-4 space-y-4">
-          <div class="w-12 h-12 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto border border-emerald-200/70 dark:border-emerald-800/60">
-            <Icons name="check" size="22" />
+    <!-- 5+7 非对称 Apple Liquid Glass Bento 登录容器 -->
+    <div class="relative z-10 w-full max-w-[920px] grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      <!-- 左侧 5 列：单一暖赤陶橙焦点品牌面板 -->
+      <section class="lg:col-span-5 orange-focal-card p-7 sm:p-8 flex flex-col justify-between gap-8">
+        <div>
+          <div class="flex items-center gap-3">
+            <div class="rounded-2xl bg-white/14 p-1 ring-1 ring-white/25 backdrop-blur-sm">
+              <BrandLogo :size="44" />
+            </div>
+            <div>
+              <div class="text-lg font-bold tracking-[-0.02em] text-white leading-tight">
+                PonyLLM
+              </div>
+              <div class="text-[12px] text-white/78 mt-0.5">
+                AI Gateway Console
+              </div>
+            </div>
           </div>
-          <div>
-            <h3 class="text-sm font-semibold text-[var(--text-primary)]">网关处于免鉴权模式</h3>
-            <p class="mt-1 text-xs text-[var(--text-secondary)]">
-              当前网关未配置 API Key，无需验证即可直接管理与查看。
-            </p>
-          </div>
-          <UiButton
-            variant="default"
-            size="lg"
-            class="w-full min-h-11 mt-2"
-            @click="enterDashboard"
-          >
-            进入控制台
-          </UiButton>
+
+          <h1 class="mt-7 text-[26px] sm:text-[28px] font-bold tracking-[-0.03em] leading-[1.2] text-white">
+            统一大模型路由与遥测控制台
+          </h1>
+          <p class="mt-3 text-[13.5px] leading-relaxed text-white/82">
+            集中管理多服务商模型节点、密钥池健康状态与实时调用链路，让团队接入更稳定、更透明。
+          </p>
         </div>
 
-        <form v-else class="space-y-4" @submit.prevent="submit">
-          <div>
-            <label for="username-input" class="block text-xs font-medium text-[var(--text-primary)] mb-1.5">
-              用户名
-            </label>
-            <div class="relative">
+        <ul class="space-y-2.5 text-[13px] text-white/90">
+          <li class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur-xs">
+            <Icons name="globe" size="15" class="text-white/90 shrink-0" />
+            <span>多协议统一路由与智能容灾</span>
+          </li>
+          <li class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur-xs">
+            <Icons name="activity" size="15" class="text-white/90 shrink-0" />
+            <span>实时遥测、耗时分析与调用轨迹</span>
+          </li>
+          <li class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur-xs">
+            <Icons name="layers" size="15" class="text-white/90 shrink-0" />
+            <span>密钥池治理与团队配额管理</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 右侧 7 列：液态玻璃登录面板 -->
+      <section class="lg:col-span-7 glass-panel p-7 sm:p-9 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-[22px] font-bold tracking-[-0.025em] text-[var(--text-primary)]">
+                连接网关
+              </h2>
+              <p class="mt-1 text-[13px] text-[var(--text-secondary)]">
+                使用控制台账号登录以管理模型、密钥与调用观测
+              </p>
+            </div>
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)] shrink-0"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-[var(--status-success-dot)]" />
+              网关就绪
+            </span>
+          </div>
+
+          <div v-if="openMode" class="mt-8 text-center py-6 space-y-4">
+            <div
+              class="w-12 h-12 rounded-2xl bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)] flex items-center justify-center mx-auto"
+            >
+              <Icons name="check" size="22" />
+            </div>
+            <div>
+              <h3 class="text-[15px] font-semibold text-[var(--text-primary)]">网关已开放访问</h3>
+              <p class="mt-1 text-[13px] text-[var(--text-secondary)]">
+                当前网关无需账号验证，可直接进入控制台查看与管理。
+              </p>
+            </div>
+            <UiButton
+              variant="default"
+              size="lg"
+              class="w-full min-h-11 mt-2"
+              @click="enterDashboard"
+            >
+              进入控制台
+            </UiButton>
+          </div>
+
+          <form v-else class="mt-7 space-y-4.5" @submit.prevent="submit">
+            <div>
+              <label for="username-input" class="block text-[12.5px] font-medium text-[var(--text-secondary)] mb-1.5">
+                用户名
+              </label>
               <UiInput
                 id="username-input"
                 v-model="usernameInput"
@@ -56,13 +117,11 @@
                 :disabled="loading"
               />
             </div>
-          </div>
 
-          <div>
-            <label for="password-input" class="block text-xs font-medium text-[var(--text-primary)] mb-1.5">
-              密码
-            </label>
-            <div class="relative">
+            <div>
+              <label for="password-input" class="block text-[12.5px] font-medium text-[var(--text-secondary)] mb-1.5">
+                密码
+              </label>
               <UiInput
                 id="password-input"
                 v-model="passwordInput"
@@ -77,36 +136,42 @@
                 :disabled="loading"
               />
             </div>
-          </div>
 
-          <div v-if="upgradedNotice" class="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200/60 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2 animate-in fade-in duration-200">
-            <Icons name="info" size="14" class="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-            <span class="leading-relaxed">网关已发版，旧会话已清除，请重新登录。</span>
-          </div>
+            <div
+              v-if="upgradedNotice"
+              class="p-3 rounded-xl bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-xs text-[var(--status-warning-fg)] flex items-start gap-2"
+            >
+              <Icons name="info" size="14" class="mt-0.5 shrink-0" />
+              <span class="leading-relaxed">网关版本已更新，请重新登录以继续使用。</span>
+            </div>
 
-          <div v-if="error" class="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200/60 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-200 flex items-start gap-2 animate-in fade-in duration-200">
-            <Icons name="info" size="14" class="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
-            <span class="error leading-relaxed">{{ error }}</span>
-          </div>
+            <div
+              v-if="error"
+              class="p-3 rounded-xl bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-xs text-[var(--status-danger-fg)] flex items-start gap-2"
+            >
+              <Icons name="info" size="14" class="mt-0.5 shrink-0" />
+              <span class="error leading-relaxed">{{ error }}</span>
+            </div>
 
-          <UiButton
-            type="submit"
-            variant="default"
-            size="lg"
-            class="w-full min-h-11 text-sm font-medium gap-2 shadow-sm"
-            :disabled="loading"
-          >
-            <Icons v-if="loading" name="refresh" size="14" class="animate-spin" />
-            <Icons v-else name="lock" size="14" />
-            <span>{{ loading ? '登录中...' : '登录' }}</span>
-          </UiButton>
-        </form>
-
-        <div class="mt-6 pt-5 border-t border-[var(--border-subtle)] flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
-          <span>PonyLLM Console</span>
-          <span class="font-mono">Session Auth</span>
+            <UiButton
+              type="submit"
+              variant="default"
+              size="lg"
+              class="w-full min-h-11 text-sm font-semibold gap-2 mt-1"
+              :disabled="loading"
+            >
+              <Icons v-if="loading" name="refresh" size="15" class="animate-spin" />
+              <Icons v-else name="lock" size="15" />
+              <span>{{ loading ? '登录中...' : '登录控制台' }}</span>
+            </UiButton>
+          </form>
         </div>
-      </UiCard>
+
+        <div class="mt-8 pt-5 border-t border-[var(--border-subtle)] flex items-center justify-between text-[12px] text-[var(--text-muted)]">
+          <span>PonyLLM Gateway</span>
+          <span>本地控制台</span>
+        </div>
+      </section>
     </div>
   </div>
 </template>
@@ -115,12 +180,12 @@
 import { ref, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '../stores/session';
+import { useTheme } from '../composables/useTheme';
 import { probeOpenMode } from '../router';
-import UiCard from '../components/ui/UiCard.vue';
 import UiInput from '../components/ui/UiInput.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import Icons from '../components/ui/Icons.vue';
-import PonyLogo from '../components/ui/PonyLogo.vue';
+import BrandLogo from '../components/ui/BrandLogo.vue';
 
 const usernameInput = ref('');
 const passwordInput = ref('');
@@ -131,6 +196,7 @@ const upgradedNotice = ref(false);
 const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
+const { theme, toggleTheme } = useTheme();
 
 onMounted(async () => {
   // P2 发版强制 logout: /health 免鉴权，取服务端版本比对；版本变更则清会话。
@@ -210,6 +276,6 @@ async function submit(): Promise<void> {
 
 <style scoped>
 .connect-page {
-  /* Inherit global modern typography */
+  /* Inherit global Apple Liquid Glass typography */
 }
 </style>

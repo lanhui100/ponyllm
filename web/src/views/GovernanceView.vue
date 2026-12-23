@@ -526,7 +526,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-transparent text-slate-900 pb-16">
+  <div class="min-h-screen bg-transparent text-[var(--text-primary)] pb-16">
     <NavBar />
 
     <PageShell>
@@ -973,53 +973,70 @@ onUnmounted(() => {
         </div>
       </UiCollapsible>
 
-      <!-- L1 热点概览条：极简一屏态势（服务商 / 可用密钥 / 挂载模型 / 异常聚焦） -->
+      <!-- L1 非对称 Bento 态势条（3 + 3 + 2 + 4 比例，克制矿物鼠尾草绿 + 精致线性图标） -->
       <div
         v-if="!showSkeleton && !error"
-        class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5"
+        class="grid grid-cols-2 lg:grid-cols-12 gap-3.5 mb-6"
         data-testid="hotspot-summary-strip"
       >
-        <div class="swiss-card px-4 py-3 flex items-center justify-between">
+        <div class="lg:col-span-3 glass-panel px-4.5 py-4 flex items-center justify-between gap-3">
           <div>
-            <div class="text-[11px] font-medium text-slate-500">服务商</div>
-            <div class="font-mono text-lg font-semibold text-slate-900 tabular-nums mt-0.5">{{ providers.length }}</div>
-          </div>
-          <div class="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center">
-            <Icons name="server" size="16" />
-          </div>
-        </div>
-
-        <div class="swiss-card px-4 py-3 flex items-center justify-between">
-          <div>
-            <div class="text-[11px] font-medium text-slate-500">可用密钥</div>
-            <div class="font-mono text-lg font-semibold tabular-nums mt-0.5" :class="alertKeysTotal > 0 ? 'text-amber-700' : 'text-emerald-700'">
-              {{ activeKeysTotal }}<span class="text-xs font-normal text-slate-400">/{{ keys.length }}</span>
+            <div class="text-[11.5px] font-medium text-[var(--text-muted)]">服务商节点</div>
+            <div class="font-mono text-[22px] font-semibold text-[var(--text-primary)] tabular-nums leading-tight mt-1">
+              {{ providers.length }}
             </div>
           </div>
-          <div class="w-8 h-8 rounded-lg flex items-center justify-center" :class="alertKeysTotal > 0 ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'">
-            <Icons name="key" size="16" />
+          <div class="w-9 h-9 rounded-xl bg-[var(--surface-inset)] border border-[var(--border-subtle)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
+            <Icons name="globe" size="17" />
           </div>
         </div>
 
-        <div class="swiss-card px-4 py-3 flex items-center justify-between">
+        <div class="lg:col-span-3 glass-panel px-4.5 py-4 flex items-center justify-between gap-3">
           <div>
-            <div class="text-[11px] font-medium text-slate-500">挂载模型</div>
-            <div class="font-mono text-lg font-semibold text-slate-900 tabular-nums mt-0.5">{{ models.length }}</div>
+            <div class="text-[11.5px] font-medium text-[var(--text-muted)]">可用密钥池</div>
+            <div
+              class="font-mono text-[22px] font-semibold tabular-nums leading-tight mt-1"
+              :class="alertKeysTotal > 0 ? 'text-[var(--status-warning-fg)]' : 'text-[var(--text-primary)]'"
+            >
+              {{ activeKeysTotal }}<span class="text-xs font-normal text-[var(--text-muted)] ml-0.5">/{{ keys.length }}</span>
+            </div>
           </div>
-          <div class="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
-            <Icons name="sparkles" size="16" />
+          <div
+            class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0"
+            :class="alertKeysTotal > 0
+              ? 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border-[var(--status-warning-border)]'
+              : 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border-[var(--status-success-border)]'"
+          >
+            <Icons name="key" size="17" />
           </div>
         </div>
 
-        <div class="swiss-card px-4 py-3 flex items-center justify-between">
+        <div class="lg:col-span-2 glass-panel px-4.5 py-4 flex items-center justify-between gap-3">
           <div>
-            <div class="text-[11px] font-medium text-slate-500">运行态势</div>
-            <div class="flex items-center gap-1.5 mt-1">
+            <div class="text-[11.5px] font-medium text-[var(--text-muted)]">挂载模型</div>
+            <div class="font-mono text-[22px] font-semibold text-[var(--text-primary)] tabular-nums leading-tight mt-1">
+              {{ models.length }}
+            </div>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-[var(--surface-inset)] border border-[var(--border-subtle)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
+            <Icons name="layers" size="17" />
+          </div>
+        </div>
+
+        <div class="lg:col-span-4 glass-panel px-4.5 py-4 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[11.5px] font-medium text-[var(--text-muted)]">运行态势</div>
+            <div class="flex items-center gap-2 mt-1.5">
               <span
-                class="w-2 h-2 rounded-full"
-                :class="alertKeysTotal > 0 ? 'bg-brand-500' : 'bg-emerald-500'"
-              />
-              <span class="text-xs font-semibold" :class="alertKeysTotal > 0 ? 'text-brand-700' : 'text-emerald-700'">
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] font-medium border"
+                :class="alertKeysTotal > 0
+                  ? 'bg-[var(--brand-50)] text-[var(--brand-700)] border-[var(--brand-100)]'
+                  : 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border-[var(--status-success-border)]'"
+              >
+                <span
+                  class="w-1.5 h-1.5 rounded-full"
+                  :class="alertKeysTotal > 0 ? 'bg-[var(--accent-primary)]' : 'bg-[var(--status-success-dot)]'"
+                />
                 {{ alertKeysTotal > 0 ? `${alertKeysTotal} 密钥异常` : '全部健康' }}
               </span>
             </div>
@@ -1027,8 +1044,10 @@ onUnmounted(() => {
           <button
             v-if="alertKeysTotal > 0 && currentTab === 'providers'"
             type="button"
-            class="px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer"
-            :class="showOnlyAlertProviders ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-700 hover:bg-brand-100'"
+            class="px-2.5 py-1.5 rounded-xl text-[12px] font-medium transition-colors cursor-pointer shrink-0"
+            :class="showOnlyAlertProviders
+              ? 'bg-[var(--accent-primary)] text-white'
+              : 'bg-[var(--brand-50)] text-[var(--brand-700)] hover:bg-[var(--brand-100)]'"
             :aria-pressed="showOnlyAlertProviders"
             data-testid="filter-alerts-btn"
             @click="showOnlyAlertProviders = !showOnlyAlertProviders"
@@ -1038,12 +1057,14 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 视图与导航微标签 (兼具分类过滤与测试兼容) -->
-      <div class="flex items-center gap-2 mb-6 border-b border-white/50 pb-2">
+      <!-- 视图与导航微标签 (液态玻璃分段胶囊) -->
+      <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-[var(--surface-segment-track)] border border-[var(--border-subtle)] mb-6 overflow-x-auto max-w-full">
         <button
           type="button"
-          class="px-4 py-2 text-[14px] font-medium rounded-lg transition-colors cursor-pointer"
-          :class="currentTab === 'providers' ? 'bg-white/70 shadow-2xs text-slate-950 font-semibold border border-white/60 backdrop-blur-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-white/30'"
+          class="px-4 py-1.5 text-[13.5px] font-medium rounded-xl transition-[color,background-color,box-shadow] cursor-pointer whitespace-nowrap"
+          :class="currentTab === 'providers'
+            ? 'bg-[var(--surface-elevated)] shadow-2xs text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
           data-testid="tab-providers"
           @click="currentTab = 'providers'"
         >
@@ -1052,8 +1073,10 @@ onUnmounted(() => {
 
         <button
           type="button"
-          class="px-4 py-2 text-[14px] font-medium rounded-lg transition-colors cursor-pointer"
-          :class="currentTab === 'strategy' ? 'bg-white/70 shadow-2xs text-slate-950 font-semibold border border-white/60 backdrop-blur-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-white/30'"
+          class="px-4 py-1.5 text-[13.5px] font-medium rounded-xl transition-[color,background-color,box-shadow] cursor-pointer whitespace-nowrap"
+          :class="currentTab === 'strategy'
+            ? 'bg-[var(--surface-elevated)] shadow-2xs text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
           data-testid="tab-strategy"
           @click="currentTab = 'strategy'"
         >
@@ -1062,8 +1085,10 @@ onUnmounted(() => {
 
         <button
           type="button"
-          class="px-4 py-2 text-[14px] font-medium rounded-lg transition-colors cursor-pointer"
-          :class="currentTab === 'credentials' ? 'bg-white/70 shadow-2xs text-slate-950 font-semibold border border-white/60 backdrop-blur-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-white/30'"
+          class="px-4 py-1.5 text-[13.5px] font-medium rounded-xl transition-[color,background-color,box-shadow] cursor-pointer whitespace-nowrap"
+          :class="currentTab === 'credentials'
+            ? 'bg-[var(--surface-elevated)] shadow-2xs text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
           data-testid="tab-credentials"
           @click="currentTab = 'credentials'"
         >
@@ -1072,8 +1097,10 @@ onUnmounted(() => {
 
         <button
           type="button"
-          class="px-4 py-2 text-[14px] font-medium rounded-lg transition-colors cursor-pointer"
-          :class="currentTab === 'plugins' ? 'bg-white/70 shadow-2xs text-slate-950 font-semibold border border-white/60 backdrop-blur-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-white/30'"
+          class="px-4 py-1.5 text-[13.5px] font-medium rounded-xl transition-[color,background-color,box-shadow] cursor-pointer whitespace-nowrap"
+          :class="currentTab === 'plugins'
+            ? 'bg-[var(--surface-elevated)] shadow-2xs text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
           data-testid="tab-plugins"
           @click="currentTab = 'plugins'"
         >
@@ -1087,9 +1114,9 @@ onUnmounted(() => {
       <!-- 主视图：按服务商一级卡片排列 (三合一架构) -->
       <div v-else-if="currentTab === 'providers'" class="space-y-4">
         <div v-if="providers.length === 0" class="text-center py-16 swiss-card">
-          <Icons name="server" size="36" class="text-slate-300 mx-auto mb-2.5" />
-          <p class="text-base font-semibold text-slate-800">暂无模型服务商</p>
-          <p class="text-sm text-slate-500 mt-1 mb-4">点击上方「+ 服务商」按钮即可接入上游 LLM</p>
+          <Icons name="globe" size="34" class="text-[var(--text-muted)] mx-auto mb-2.5" />
+          <p class="text-base font-semibold text-[var(--text-primary)]">暂无模型服务商</p>
+          <p class="text-sm text-[var(--text-secondary)] mt-1 mb-4">点击上方「+ 服务商」按钮即可接入上游 LLM</p>
         </div>
 
         <template v-else>

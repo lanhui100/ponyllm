@@ -637,8 +637,8 @@ async function handleDelete(name: string) {
       class="flex items-center justify-between min-h-[32px] pb-1 cursor-pointer select-none"
       @click="isExpanded = !isExpanded"
     >
-      <div class="flex items-center gap-2 text-sm font-semibold text-slate-800 leading-6">
-        <Icons name="sparkles" size="15" class="text-amber-600" />
+      <div class="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)] leading-6">
+        <Icons name="layers" size="15" class="text-[var(--text-secondary)]" />
         模型 ({{ models.length }})
         <UiTooltip content="该服务商对外暴露的可路由模型字典及其上下文与思考强度参数">
           <Icons name="info" size="13" class="text-slate-400 cursor-pointer" />
@@ -651,7 +651,7 @@ async function handleDelete(name: string) {
           size="sm"
           :disabled="!adminWriteEnabled || isAdding || pickerLoading"
           data-testid="add-model-btn"
-          class="text-slate-800 hover:text-slate-950 hover:bg-slate-100/70 font-medium px-2.5 py-1 text-[13px]"
+          class="text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] font-medium px-2.5 py-1 text-[13px]"
           @click="handleAddClick"
         >
           <Icons name="plus" size="14" />
@@ -1286,13 +1286,13 @@ async function handleDelete(name: string) {
       <div
         v-for="m in models"
         :key="m.name"
-        class="bg-transparent hover:bg-white/35 rounded-lg border-none transition-colors text-xs"
+        class="bg-transparent hover:bg-[var(--surface-hover)] rounded-xl border-none transition-colors text-xs"
         data-testid="model-row"
       >
         <!-- 一等常显行 -->
         <div class="flex items-center justify-between px-3.5 py-2.5">
           <div class="flex items-center gap-2.5 min-w-0">
-            <span class="font-semibold text-slate-800 text-sm truncate" :title="m.display_name ? `${m.display_name} (${m.name})` : m.name">{{ m.display_name || m.name }}</span>
+            <span class="font-semibold text-[var(--text-primary)] text-sm truncate" :title="m.display_name ? `${m.display_name} (${m.name})` : m.name">{{ m.display_name || m.name }}</span>
             <span v-if="m.display_name" class="text-slate-400 text-xs font-mono truncate" :title="m.name">{{ m.name }}</span>
             <!-- 模型分级徽标 (统一为灰色) -->
             <UiBadge variant="secondary">
@@ -1361,7 +1361,7 @@ async function handleDelete(name: string) {
         <UiCollapsible :open="editingModelName === m.name">
           <div class="p-5 bg-white/70 backdrop-blur-md border border-white/60 shadow-xs rounded-xl text-xs space-y-4 my-2">
             <div class="flex items-center justify-between gap-3 min-w-0 pb-2 border-b border-slate-200/50">
-              <span class="font-semibold text-slate-800 text-sm truncate" :title="m.name">编辑模型: {{ m.name }}</span>
+              <span class="font-semibold text-[var(--text-primary)] text-sm truncate" :title="m.name">编辑模型: {{ m.name }}</span>
               <button
                 type="button"
                 class="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0 p-1"

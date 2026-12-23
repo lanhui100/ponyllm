@@ -17,42 +17,42 @@ const props = withDefaults(
 const variantClass = computed(() => {
   switch (props.variant) {
     case 'secondary':
-      return 'bg-slate-500/[0.08] text-slate-700 border border-slate-500/15';
+      return 'bg-[var(--surface-inset)] text-[var(--text-secondary)] border border-[var(--border-subtle)]';
     case 'success':
-      return 'bg-emerald-500/[0.12] text-emerald-800 border border-emerald-500/20';
+      return 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)]';
     case 'warning':
-      return 'bg-amber-500/[0.14] text-amber-800 border border-amber-500/25';
+      return 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border border-[var(--status-warning-border)]';
     case 'destructive':
-      return 'bg-rose-500/[0.12] text-rose-800 border border-rose-500/20';
+      return 'bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] border border-[var(--status-danger-border)]';
     case 'teal':
-      return 'bg-teal-500/[0.12] text-teal-800 border border-teal-500/20';
+      return 'bg-[var(--status-sky-bg)] text-[var(--status-sky-fg)] border border-[var(--status-sky-border)]';
     case 'outline':
-      return 'bg-white/75 text-slate-700 border border-slate-300/80';
+      return 'bg-[var(--surface-l2)] text-[var(--text-secondary)] border border-[var(--border-subtle)]';
     case 'default':
     default:
-      return 'bg-slate-900/[0.06] text-slate-800 border border-slate-900/[0.08]';
+      return 'bg-[var(--surface-inset)] text-[var(--text-primary)] border border-[var(--border-subtle)]';
   }
 });
 
 const dotClass = computed(() => {
   switch (props.variant) {
     case 'success':
-      return 'bg-emerald-500';
+      return 'bg-[var(--status-success-dot)]';
     case 'warning':
-      return 'bg-amber-500';
+      return 'bg-[var(--status-warning-dot)]';
     case 'destructive':
-      return 'bg-rose-500';
+      return 'bg-[var(--status-danger-dot)]';
     case 'teal':
-      return 'bg-teal-500';
+      return 'bg-[var(--status-success-dot)]';
     default:
-      return 'bg-slate-500';
+      return 'bg-[var(--text-muted)]';
   }
 });
 </script>
 
 <template>
   <span
-    class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium leading-snug tracking-normal"
+    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium leading-snug tracking-normal"
     :class="[variantClass, props.class]"
   >
     <span v-if="dot" class="w-1.5 h-1.5 rounded-full shrink-0" :class="dotClass" aria-hidden="true" />
