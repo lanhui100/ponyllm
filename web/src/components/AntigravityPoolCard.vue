@@ -1422,15 +1422,8 @@ function waterBarWidth(percent: number | null): string {
             <span class="text-[var(--text-muted)] font-mono ml-1">(置信度 {{ Math.round((selectedKeyData.usage?.confidence || 0) * 100) }}%)</span>
           </span>
         </div>
-        <UiButton
-          variant="ghost"
-          size="sm"
-          aria-label="关闭画像"
-          class="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] gap-1"
-          @click="selectedKeyId = null"
-        >
-          <Icons name="cross" size="13" />
-          <span>关闭画像</span>
+        <UiButton variant="ghost" size="sm" aria-label="关闭画像" class="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] gap-1" @click="selectedKeyId = null">
+          <Icons name="cross" size="13" /><span>关闭画像</span>
         </UiButton>
       </div>
 
