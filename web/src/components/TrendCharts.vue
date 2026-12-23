@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import * as echarts from 'echarts/core';
 import { LineChart, BarChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import Icons from './ui/Icons.vue';
 import UiTooltip from './ui/UiTooltip.vue';
+import UiSegmentedControl from './ui/UiSegmentedControl.vue';
+import { useTheme } from '../composables/useTheme';
 import type { TelemetryPoint } from '../composables/useTelemetry';
 import type { TimeseriesHistoryResponse } from '../types/telemetry';
 import { formatChartTimestamp } from '../utils/format';
@@ -59,35 +61,72 @@ let errorChart: echarts.ECharts | null = null;
 
 const formatTimestamp = formatChartTimestamp;
 
-function getXAxisLabelConfig() {
+const { theme } = useTheme();
+
+const dimensionOptions = [
+  { value: 'type', label: '类型' },
+  { value: 'provider', label: '提供商' },
+  { value: 'model', label: '模型' },
+];
+
+function readCssVar(name: string, fallback: string): string {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return fallback;
+  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return val || fallback;
+}
+
+function getChartTheme() {
+  const isDark = theme.value === 'dark';
+  return {
+    axisLine: readCssVar('--border-subtle', isDark ? 'rgba(255,255,255,0.09)' : 'rgba(22,21,20,0.09)'),
+    splitLine: readCssVar('--border-row', isDark ? 'rgba(255,255,255,0.07)' : 'rgba(22,21,20,0.06)'),
+    axisLabel: readCssVar('--text-muted', isDark ? '#848078' : '#68645d'),
+    tooltipBg: readCssVar('--surface-l3', isDark ? 'rgba(36,36,42,0.96)' : 'rgba(255,255,255,0.96)'),
+    tooltipBorder: readCssVar('--surface-l3-border', isDark ? 'rgba(255,255,255,0.14)' : 'rgba(22,21,20,0.10)'),
+    tooltipText: readCssVar('--text-primary', isDark ? '#f3f2ef' : '#161514'),
+    accentPrimary: readCssVar('--accent-primary', isDark ? '#e25822' : '#b94418'),
+    accentPrimarySoft: isDark ? 'rgba(226, 88, 34, 0.24)' : 'rgba(185, 68, 24, 0.20)',
+    accentPrimaryFade: isDark ? 'rgba(226, 88, 34, 0.01)' : 'rgba(185, 68, 24, 0.01)',
+    accentSecondary: readCssVar('--accent-secondary', isDark ? '#659c80' : '#3d755b'),
+    accentSecondarySoft: isDark ? 'rgba(101, 156, 128, 0.24)' : 'rgba(61, 117, 91, 0.20)',
+    accentSecondaryFade: isDark ? 'rgba(101, 156, 128, 0.01)' : 'rgba(61, 117, 91, 0.01)',
+    warningDot: readCssVar('--status-warning-dot', isDark ? '#d98c45' : '#c26a1b'),
+    dangerDot: readCssVar('--status-danger-dot', isDark ? '#e06c66' : '#b9322c'),
+    dangerSoft: isDark ? 'rgba(224, 108, 102, 0.22)' : 'rgba(185, 50, 44, 0.18)',
+    dangerFade: isDark ? 'rgba(224, 108, 102, 0.01)' : 'rgba(185, 50, 44, 0.01)',
+    neutralBar: isDark ? '#848078' : '#68645d',
+    neutralMuted: isDark ? '#5a5752' : '#aba69e',
+    reducedMotion: typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  };
+}
+
+function getXAxisLabelConfig(labelColor: string) {
   const r = props.range;
   return {
-    color: '#64748b',
+    color: labelColor,
     fontSize: 12,
     hideOverlap: true,
     interval: r === '30d' ? 4 : r === '7d' ? 3 : (index: number) => index % 2 === 0,
   };
 }
 
-const commonTooltip = {
-  trigger: 'axis' as const,
-  backgroundColor: 'rgba(15, 23, 42, 0.92)',
-  borderColor: '#334155',
-  borderWidth: 1,
-  padding: [8, 12],
-  textStyle: {
-    color: '#ffffff',
-    fontSize: 12,
-  },
-};
+function getCommonTooltip(ct: ReturnType<typeof getChartTheme>) {
+  return {
+    trigger: 'axis' as const,
+    backgroundColor: ct.tooltipBg,
+    borderColor: ct.tooltipBorder,
+    borderWidth: 1,
+    padding: [8, 12],
+    textStyle: {
+      color: ct.tooltipText,
+      fontSize: 12,
+    },
+  };
+}
 
 const commonGrid = { top: 24, right: 16, bottom: 24, left: 44 };
-
-// Colors
-const COLOR_WARM_ORANGE = '#f97316';
-const COLOR_SLATE_CYAN = '#0284c7';
-const COLOR_TEAL = '#0d9488';
-const COLOR_ROSE = '#e11d48';
 
 function formatAxisNumber(val: number): string {
   if (val >= 1_000_000) return `${Math.round(val / 1_000_000)}M`;
@@ -96,6 +135,9 @@ function formatAxisNumber(val: number): string {
 }
 
 function updateCharts() {
+  const ct = getChartTheme();
+  const commonTooltip = getCommonTooltip(ct);
+  const anim = !ct.reducedMotion;
   const points = props.historyData?.points || [];
   const useHistorical = points.length > 0;
 
@@ -107,23 +149,24 @@ function updateCharts() {
   // 1. QPS 折线面积图 (Smooth Line + Area)
   const qpsData = useHistorical ? points.map((p) => p.qps) : props.history.map((h) => h.qps);
   qpsChart?.setOption({
+    animation: anim,
     tooltip: commonTooltip,
     grid: commonGrid,
     xAxis: {
       type: 'category',
       data: timestamps,
       boundaryGap: false,
-      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisLine: { lineStyle: { color: ct.axisLine } },
       axisTick: { show: false },
-      axisLabel: getXAxisLabelConfig(),
+      axisLabel: getXAxisLabelConfig(ct.axisLabel),
     },
     yAxis: {
       type: 'value',
       min: 0,
       splitNumber: 4,
-      splitLine: { lineStyle: { color: '#f1f5f9' } },
+      splitLine: { lineStyle: { color: ct.splitLine } },
       axisLabel: {
-        color: '#64748b',
+        color: ct.axisLabel,
         fontSize: 12,
         formatter: (val: number, idx: number) => (idx % 2 === 0 ? formatAxisNumber(val) : ''),
       },
@@ -137,11 +180,11 @@ function updateCharts() {
         data: qpsData,
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(249, 115, 22, 0.28)' },
-            { offset: 1, color: 'rgba(249, 115, 22, 0.01)' },
+            { offset: 0, color: ct.accentPrimarySoft },
+            { offset: 1, color: ct.accentPrimaryFade },
           ]),
         },
-        itemStyle: { color: COLOR_WARM_ORANGE },
+        itemStyle: { color: ct.accentPrimary },
         lineStyle: { width: 2.5 },
       },
     ],
@@ -156,9 +199,9 @@ function updateCharts() {
       const totalComp = points.reduce((acc, p) => acc + (p.completion_tokens ?? 0), 0);
 
       activeLegendItems.value = [
-        { key: '未命中输入', color: '#64748b', total: totalFresh },
-        { key: '缓存命中', color: '#10b981', total: totalCached },
-        { key: '输出 Token', color: '#0284c7', total: totalComp },
+        { key: '未命中输入', color: ct.axisLabel, total: totalFresh },
+        { key: '缓存命中', color: ct.accentSecondary, total: totalCached },
+        { key: '输出 Token', color: ct.accentPrimary, total: totalComp },
       ];
 
       const barSeries = [
@@ -167,7 +210,7 @@ function updateCharts() {
           type: 'bar' as const,
           stack: 'total',
           barMaxWidth: 18,
-          itemStyle: { color: '#64748b', borderRadius: [0, 0, 0, 0] },
+          itemStyle: { color: ct.axisLabel, borderRadius: [0, 0, 0, 0] },
           data: points.map((p) => Math.max(0, (p.prompt_tokens ?? 0) - (p.cached_tokens ?? 0))),
         },
         {
@@ -175,7 +218,7 @@ function updateCharts() {
           type: 'bar' as const,
           stack: 'total',
           barMaxWidth: 18,
-          itemStyle: { color: '#10b981', borderRadius: [0, 0, 0, 0] },
+          itemStyle: { color: ct.accentSecondary, borderRadius: [0, 0, 0, 0] },
           data: points.map((p) => p.cached_tokens ?? 0),
         },
         {
@@ -183,7 +226,7 @@ function updateCharts() {
           type: 'bar' as const,
           stack: 'total',
           barMaxWidth: 18,
-          itemStyle: { color: '#0284c7', borderRadius: [2, 2, 0, 0] },
+          itemStyle: { color: ct.accentPrimary, borderRadius: [2, 2, 0, 0] },
           data: points.map((p) => p.completion_tokens ?? 0),
         },
       ];
@@ -232,7 +275,7 @@ function updateCharts() {
           show: true,
           top: 0,
           right: 0,
-          textStyle: { fontSize: 12, color: '#64748b' },
+          textStyle: { fontSize: 12, color: ct.axisLabel },
           itemWidth: 10,
           itemHeight: 10,
         },
@@ -240,17 +283,17 @@ function updateCharts() {
         xAxis: {
           type: 'category',
           data: timestamps,
-          axisLine: { lineStyle: { color: '#e2e8f0' } },
+          axisLine: { lineStyle: { color: ct.axisLine } },
           axisTick: { show: false },
-          axisLabel: getXAxisLabelConfig(),
+          axisLabel: getXAxisLabelConfig(ct.axisLabel),
         },
         yAxis: {
           type: 'value',
           min: 0,
           splitNumber: 4,
-          splitLine: { lineStyle: { color: '#f1f5f9' } },
+          splitLine: { lineStyle: { color: ct.splitLine } },
           axisLabel: {
-            color: '#64748b',
+            color: ct.axisLabel,
             fontSize: 12,
             formatter: (val: number, idx: number) => (idx % 2 === 0 ? formatAxisNumber(val) : ''),
           },
@@ -278,7 +321,7 @@ function updateCharts() {
       const topKeys = sortedKeys.slice(0, 5);
       const remainingKeys = sortedKeys.slice(5);
 
-      const palette = ['#0284c7', '#f97316', '#0d9488', '#f43f5e', '#ca8a04', '#94a3b8'];
+      const palette = [ct.accentPrimary, ct.accentSecondary, ct.warningDot, ct.neutralBar, ct.dangerDot, ct.neutralMuted];
 
       const barSeries = topKeys.map((key, idx) => ({
         name: key,
@@ -298,7 +341,7 @@ function updateCharts() {
           type: 'bar' as const,
           stack: 'total',
           barMaxWidth: 18,
-          itemStyle: { color: '#94a3b8', borderRadius: [2, 2, 0, 0] },
+          itemStyle: { color: ct.neutralMuted, borderRadius: [2, 2, 0, 0] },
           data: points.map((p) => {
             const dict = tokenDimension.value === 'provider' ? p.tokens_by_provider : p.tokens_by_model;
             if (!dict) return 0;
@@ -321,7 +364,7 @@ function updateCharts() {
           type: 'bar' as const,
           stack: 'total',
           barMaxWidth: 18,
-          itemStyle: { color: COLOR_SLATE_CYAN, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: ct.accentPrimary, borderRadius: [3, 3, 0, 0] },
           data: points.map((p) => p.total_tokens),
         });
         activeLegendItems.value = [];
@@ -366,17 +409,17 @@ function updateCharts() {
         xAxis: {
           type: 'category',
           data: timestamps,
-          axisLine: { lineStyle: { color: '#e2e8f0' } },
+          axisLine: { lineStyle: { color: ct.axisLine } },
           axisTick: { show: false },
-          axisLabel: getXAxisLabelConfig(),
+          axisLabel: getXAxisLabelConfig(ct.axisLabel),
         },
         yAxis: {
           type: 'value',
           min: 0,
           splitNumber: 4,
-          splitLine: { lineStyle: { color: '#f1f5f9' } },
+          splitLine: { lineStyle: { color: ct.splitLine } },
           axisLabel: {
-            color: '#64748b',
+            color: ct.axisLabel,
             fontSize: 12,
             formatter: (val: number, idx: number) => (idx % 2 === 0 ? formatAxisNumber(val) : ''),
           },
@@ -395,7 +438,7 @@ function updateCharts() {
         show: true,
         top: 0,
         right: 0,
-        textStyle: { fontSize: 12, color: '#64748b' },
+        textStyle: { fontSize: 12, color: ct.axisLabel },
         itemWidth: 10,
         itemHeight: 10,
       },
@@ -403,17 +446,17 @@ function updateCharts() {
       xAxis: {
         type: 'category',
         data: timestamps,
-        axisLine: { lineStyle: { color: '#e2e8f0' } },
+        axisLine: { lineStyle: { color: ct.axisLine } },
         axisTick: { show: false },
-        axisLabel: getXAxisLabelConfig(),
+        axisLabel: getXAxisLabelConfig(ct.axisLabel),
       },
       yAxis: {
         type: 'value',
         min: 0,
         splitNumber: 4,
-        splitLine: { lineStyle: { color: '#f1f5f9' } },
+        splitLine: { lineStyle: { color: ct.splitLine } },
         axisLabel: {
-          color: '#64748b',
+          color: ct.axisLabel,
           fontSize: 12,
           formatter: (val: number, idx: number) => (idx % 2 === 0 ? formatAxisNumber(val) : ''),
         },
@@ -424,7 +467,7 @@ function updateCharts() {
           type: 'bar',
           stack: 'realtime',
           barMaxWidth: 16,
-          itemStyle: { color: '#64748b' },
+          itemStyle: { color: ct.neutralBar },
           data: promptData,
         },
         {
@@ -432,7 +475,7 @@ function updateCharts() {
           type: 'bar',
           stack: 'realtime',
           barMaxWidth: 16,
-          itemStyle: { color: '#0284c7' },
+          itemStyle: { color: ct.accentPrimary },
           data: compData,
         },
         {
@@ -440,7 +483,7 @@ function updateCharts() {
           type: 'bar',
           stack: 'realtime',
           barMaxWidth: 16,
-          itemStyle: { color: '#10b981', borderRadius: [2, 2, 0, 0] },
+          itemStyle: { color: ct.accentSecondary, borderRadius: [2, 2, 0, 0] },
           data: cachedData,
         },
       ],
@@ -450,23 +493,24 @@ function updateCharts() {
   // 3. 延迟与速率 波形图 (Waveform / Spline Area)
   const latencyData = useHistorical ? points.map((p) => p.avg_latency_ms) : props.history.map((h) => h.latencyMs);
   latencyChart?.setOption({
+    animation: anim,
     tooltip: commonTooltip,
     grid: commonGrid,
     xAxis: {
       type: 'category',
       data: timestamps,
       boundaryGap: false,
-      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisLine: { lineStyle: { color: ct.axisLine } },
       axisTick: { show: false },
-      axisLabel: getXAxisLabelConfig(),
+      axisLabel: getXAxisLabelConfig(ct.axisLabel),
     },
     yAxis: {
       type: 'value',
       min: 0,
       splitNumber: 4,
-      splitLine: { lineStyle: { color: '#f1f5f9' } },
+      splitLine: { lineStyle: { color: ct.splitLine } },
       axisLabel: {
-        color: '#64748b',
+        color: ct.axisLabel,
         fontSize: 12,
         formatter: (val: number, idx: number) => (idx % 2 === 0 ? formatAxisNumber(val) : ''),
       },
@@ -480,11 +524,11 @@ function updateCharts() {
         data: latencyData,
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(13, 148, 136, 0.28)' },
-            { offset: 1, color: 'rgba(13, 148, 136, 0.01)' },
+            { offset: 0, color: ct.accentSecondarySoft },
+            { offset: 1, color: ct.accentSecondaryFade },
           ]),
         },
-        itemStyle: { color: COLOR_TEAL },
+        itemStyle: { color: ct.accentSecondary },
         lineStyle: { width: 2.2 },
       },
     ],
@@ -493,24 +537,25 @@ function updateCharts() {
   // 4. 故障率 微波阶梯图 (Step Line)
   const errorData = useHistorical ? points.map((p) => p.error_rate) : props.history.map((h) => h.errorRate);
   errorChart?.setOption({
+    animation: anim,
     tooltip: commonTooltip,
     grid: commonGrid,
     xAxis: {
       type: 'category',
       data: timestamps,
       boundaryGap: false,
-      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisLine: { lineStyle: { color: ct.axisLine } },
       axisTick: { show: false },
-      axisLabel: getXAxisLabelConfig(),
+      axisLabel: getXAxisLabelConfig(ct.axisLabel),
     },
     yAxis: {
       type: 'value',
       min: 0,
       max: 100,
       splitNumber: 4,
-      splitLine: { lineStyle: { color: '#f1f5f9' } },
+      splitLine: { lineStyle: { color: ct.splitLine } },
       axisLabel: {
-        color: '#64748b',
+        color: ct.axisLabel,
         fontSize: 12,
         formatter: (val: number, idx: number) => (idx % 2 === 0 ? `${Math.round(val)}%` : ''),
       },
@@ -524,11 +569,11 @@ function updateCharts() {
         data: errorData,
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(225, 29, 72, 0.22)' },
-            { offset: 1, color: 'rgba(225, 29, 72, 0.01)' },
+            { offset: 0, color: ct.dangerSoft },
+            { offset: 1, color: ct.dangerFade },
           ]),
         },
-        itemStyle: { color: COLOR_ROSE },
+        itemStyle: { color: ct.dangerDot },
         lineStyle: { width: 2 },
       },
     ],
@@ -598,6 +643,11 @@ watch(
   },
   { deep: true }
 );
+
+watch(theme, async () => {
+  await nextTick();
+  updateCharts();
+});
 </script>
 
 <template>
@@ -606,7 +656,7 @@ watch(
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
       <div>
         <div class="flex items-center gap-2">
-          <h2 class="text-base font-bold text-slate-900 tracking-tight">趋势与指标分布</h2>
+          <h2 class="text-base font-bold text-[var(--text-primary)] tracking-tight">趋势与指标分布</h2>
           <UiTooltip
             content="基于时序聚合引擎，支持 24小时、7天与30天多周期回溯分析，直观掌握并发洪峰、Token用量分布、延迟走势与异常波动。"
             wrap
@@ -614,41 +664,37 @@ watch(
             <button
               type="button"
               aria-label="指标分布概览说明"
-              class="text-slate-400 hover:text-slate-600 transition-colors cursor-help inline-flex items-center"
+              class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-help inline-flex items-center"
             >
               <Icons name="info" size="14" />
             </button>
           </UiTooltip>
+          <span
+            v-if="range === 'all'"
+            class="text-[11px] px-2 py-0.5 rounded-full bg-[var(--surface-inset)] text-[var(--text-muted)] border border-[var(--surface-inset-border)]"
+          >
+            仅支持近 30 天
+          </span>
         </div>
-        <p class="text-[13px] text-slate-500">多周期并发、吞吐柱状分布与延迟波形追踪</p>
+        <p class="text-[13px] text-[var(--text-muted)]">多周期并发、吞吐柱状分布与延迟波形追踪</p>
       </div>
 
       <!-- 24小时 / 7天 / 30天 Switch 选择器 -->
-      <div class="segment-track inline-flex items-center">
-        <button
-          v-for="opt in rangeOptions"
-          :key="opt.key"
-          type="button"
-          class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
-          :class="[
-            effectiveRange === opt.key
-              ? 'bg-white text-slate-950 font-semibold'
-              : 'text-slate-600 hover:text-slate-900',
-          ]"
-          @click="emit('update:range', opt.key)"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
+      <UiSegmentedControl
+        :model-value="effectiveRange"
+        :options="rangeOptions.map((o) => ({ value: o.key, label: o.label }))"
+        aria-label="趋势图表统计周期"
+        @update:model-value="emit('update:range', $event as '24h' | '7d' | '30d')"
+      />
     </div>
 
     <!-- 2x2 图表网格 -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <!-- 1. QPS 趋势 -->
-      <div class="swiss-card p-5">
+      <div class="swiss-card p-5 transition-[border-color,box-shadow] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)]">
         <div class="flex items-center justify-between mb-2">
           <div class="flex items-center gap-1.5">
-            <div class="text-[15px] font-semibold text-slate-900">QPS 并发洪峰</div>
+            <div class="text-[15px] font-semibold text-[var(--text-primary)]">QPS 并发洪峰</div>
             <UiTooltip
               content="展示选定周期（24小时/7天/30天）内，网关每秒处理的 API 请求频次（Queries Per Second），波峰反映系统流量高峰时刻。"
               wrap
@@ -656,23 +702,22 @@ watch(
               <button
                 type="button"
                 aria-label="QPS 说明"
-                class="text-slate-400 hover:text-slate-600 transition-colors cursor-help inline-flex items-center"
+                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-help inline-flex items-center"
               >
                 <Icons name="info" size="14" />
               </button>
             </UiTooltip>
           </div>
-          <span class="text-[13px] text-slate-500 font-mono">req/s</span>
+          <span class="text-[13px] text-[var(--text-muted)] font-mono">req/s</span>
         </div>
-        <div ref="qpsChartRef" class="w-full h-44" />
+        <div ref="qpsChartRef" class="w-full h-44" role="img" aria-label="QPS 并发洪峰趋势图" />
       </div>
 
-      <!-- 2. Token 吞吐量 (支持 类型 / 提供商 / 模型 切换 switch) -->
-      <div class="swiss-card p-5">
-        <!-- 卡片头部首行：标题与右上角 Switch 切换器 -->
-        <div class="flex items-center justify-between mb-2">
+      <!-- 2. Token 吞吐量 -->
+      <div class="swiss-card p-5 transition-[border-color,box-shadow] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)]">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-1.5">
-            <div class="text-[15px] font-semibold text-slate-900">Token 吞吐量分布</div>
+            <div class="text-[15px] font-semibold text-[var(--text-primary)]">Token 吞吐量分布</div>
             <UiTooltip
               content="展示各时间切片内消耗的 Token 总量，支持按「类型（输入/输出/缓存）」、「提供商」或「模型」维度进行堆叠拆解，直观掌握算力与费用分布。"
               wrap
@@ -680,66 +725,44 @@ watch(
               <button
                 type="button"
                 aria-label="Token 吞吐说明"
-                class="text-slate-400 hover:text-slate-600 transition-colors cursor-help inline-flex items-center"
+                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-help inline-flex items-center"
               >
                 <Icons name="info" size="14" />
               </button>
             </UiTooltip>
           </div>
 
-          <!-- 右上角：维度切换 switch（无“按”字，支持 类型 / 提供商 / 模型） -->
-          <div class="segment-track inline-flex items-center shrink-0">
-            <button
-              type="button"
-              class="px-2.5 py-1 text-[13px] font-medium rounded transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
-              :class="tokenDimension === 'type' ? 'bg-white text-slate-900 font-semibold' : 'text-slate-600'"
-              @click="tokenDimension = 'type'"
-            >
-              类型
-            </button>
-            <button
-              type="button"
-              class="px-2.5 py-1 text-[13px] font-medium rounded transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
-              :class="tokenDimension === 'provider' ? 'bg-white text-slate-900 font-semibold' : 'text-slate-600'"
-              @click="tokenDimension = 'provider'"
-            >
-              提供商
-            </button>
-            <button
-              type="button"
-              class="px-2.5 py-1 text-[13px] font-medium rounded transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
-              :class="tokenDimension === 'model' ? 'bg-white text-slate-900 font-semibold' : 'text-slate-600'"
-              @click="tokenDimension = 'model'"
-            >
-              模型
-            </button>
-          </div>
+          <UiSegmentedControl
+            :model-value="tokenDimension"
+            :options="dimensionOptions"
+            size="sm"
+            aria-label="Token 统计维度"
+            @update:model-value="tokenDimension = $event as 'type' | 'provider' | 'model'"
+          />
         </div>
 
-        <!-- Switch 之下行：提供商/模型下的 Top 2 常驻 + 其余 hover 展开图例（不占用首行标题空间） -->
+        <!-- Switch 之下行：提供商/模型下的 Top 2 常驻 + 其余 hover 展开图例 -->
         <div
           v-if="tokenDimension !== 'type' && activeLegendItems.length > 0"
           class="flex items-center justify-end gap-2 text-xs mb-1 h-5"
         >
-          <!-- Top 2 常驻色块 -->
           <div
             v-for="item in activeLegendItems.slice(0, 2)"
             :key="item.key"
-            class="flex items-center gap-1 max-w-[140px] truncate text-slate-600 font-mono"
+            class="flex items-center gap-1 max-w-[140px] truncate text-[var(--text-secondary)] font-mono"
             :title="item.key"
           >
             <span class="inline-block w-2.5 h-2.5 rounded-xs shrink-0" :style="{ backgroundColor: item.color }" />
             <span class="truncate">{{ item.key }}</span>
           </div>
 
-          <!-- 其余图例以“+N ...”徽标呈现，Hover 显示完整列表与用量 -->
           <UiTooltip v-if="activeLegendItems.length > 2" wrap>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80 cursor-help transition-colors select-none">
+            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-[var(--surface-inset)] text-[var(--text-secondary)] border border-[var(--surface-inset-border)] hover:text-[var(--text-primary)] cursor-help transition-colors select-none">
               +{{ activeLegendItems.length - 2 }} ...
             </span>
             <template #content>
               <div class="space-y-1.5 min-w-[160px] py-0.5">
-                <div class="text-[11px] font-semibold text-slate-400 pb-1 border-b border-slate-700">全部图例 ({{ activeLegendItems.length }})</div>
+                <div class="text-[11px] font-semibold text-[var(--tooltip-muted)] pb-1 border-b border-[var(--tooltip-divider)]">全部图例 ({{ activeLegendItems.length }})</div>
                 <div
                   v-for="it in activeLegendItems"
                   :key="it.key"
@@ -747,9 +770,9 @@ watch(
                 >
                   <div class="flex items-center gap-1.5 min-w-0">
                     <span class="inline-block w-2.5 h-2.5 rounded-xs shrink-0" :style="{ backgroundColor: it.color }" />
-                    <span class="truncate text-slate-200">{{ it.key }}</span>
+                    <span class="truncate text-white/90">{{ it.key }}</span>
                   </div>
-                  <span class="font-mono text-slate-400 tabular-nums shrink-0">{{ formatAxisNumber(it.total) }}</span>
+                  <span class="font-mono text-white/70 tabular-nums shrink-0">{{ formatAxisNumber(it.total) }}</span>
                 </div>
               </div>
             </template>
@@ -757,14 +780,14 @@ watch(
         </div>
         <div v-else-if="tokenDimension !== 'type'" class="h-5 mb-1" />
 
-        <div ref="tokenChartRef" class="w-full h-44" />
+        <div ref="tokenChartRef" class="w-full h-44" role="img" aria-label="Token 吞吐量分布图" />
       </div>
 
-      <!-- 3. TTFT 延迟与生成速率 -->
-      <div class="swiss-card p-5">
+      <!-- 3. 平均响应延迟 -->
+      <div class="swiss-card p-5 transition-[border-color,box-shadow] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)]">
         <div class="flex items-center justify-between mb-2">
           <div class="flex items-center gap-1.5">
-            <div class="text-[15px] font-semibold text-slate-900">延迟与速率起伏</div>
+            <div class="text-[15px] font-semibold text-[var(--text-primary)]">平均响应延迟</div>
             <UiTooltip
               content="展示网关端到端平均处理延迟（毫秒），平缓低位代表性能优异，尖峰通常代表上游排队或公网波动。"
               wrap
@@ -772,22 +795,22 @@ watch(
               <button
                 type="button"
                 aria-label="延迟说明"
-                class="text-slate-400 hover:text-slate-600 transition-colors cursor-help inline-flex items-center"
+                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-help inline-flex items-center"
               >
                 <Icons name="info" size="14" />
               </button>
             </UiTooltip>
           </div>
-          <span class="text-[13px] text-slate-500 font-mono">ms</span>
+          <span class="text-[13px] text-[var(--text-muted)] font-mono">ms</span>
         </div>
-        <div ref="latencyChartRef" class="w-full h-44" />
+        <div ref="latencyChartRef" class="w-full h-44" role="img" aria-label="平均响应延迟趋势图" />
       </div>
 
-      <!-- 4. 故障率异常台阶 -->
-      <div class="swiss-card p-5">
+      <!-- 4. 故障率异常波动 -->
+      <div class="swiss-card p-5 transition-[border-color,box-shadow] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)]">
         <div class="flex items-center justify-between mb-2">
           <div class="flex items-center gap-1.5">
-            <div class="text-[15px] font-semibold text-slate-900">故障率异常波动</div>
+            <div class="text-[15px] font-semibold text-[var(--text-primary)]">故障率异常波动</div>
             <UiTooltip
               content="展示各周期切片内失败请求（上游 5xx、超时或鉴权失败）占总请求的比例。系统正常运转时应稳定在 0% 底部基准线。"
               wrap
@@ -795,15 +818,15 @@ watch(
               <button
                 type="button"
                 aria-label="故障率说明"
-                class="text-slate-400 hover:text-slate-600 transition-colors cursor-help inline-flex items-center"
+                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-help inline-flex items-center"
               >
                 <Icons name="info" size="14" />
               </button>
             </UiTooltip>
           </div>
-          <span class="text-[13px] text-slate-500 font-mono">%</span>
+          <span class="text-[13px] text-[var(--text-muted)] font-mono">%</span>
         </div>
-        <div ref="errorChartRef" class="w-full h-44" />
+        <div ref="errorChartRef" class="w-full h-44" role="img" aria-label="故障率异常波动趋势图" />
       </div>
     </div>
   </div>

@@ -188,7 +188,7 @@ const activeStreamProviders = computed(() => {
   <div class="dashboard-page">
     <NavBar />
 
-    <PageShell class="page-content" :class="{ 'is-down': isDown }">
+    <PageShell class="page-content">
       <UiPageHeader
         title="系统仪表盘"
         description="实时遥测流、上游节点连通性微柱与多周期指标分析"
@@ -196,7 +196,7 @@ const activeStreamProviders = computed(() => {
 
       <DashboardSkeleton v-if="showSkeleton" />
 
-      <template v-else>
+      <div v-else class="pony-route-enter">
       <StatusBanner
         :health="health"
         :transport="transport"
@@ -206,6 +206,7 @@ const activeStreamProviders = computed(() => {
         @retry="retry"
       />
 
+      <div class="dashboard-data-region" :class="{ 'is-down': isDown }">
       <MetricCards
         :metrics="metrics"
         :latest-point="latestPoint"
@@ -243,7 +244,8 @@ const activeStreamProviders = computed(() => {
         :provider-cached-tokens="historyData?.provider_cached_tokens"
         @update:range="setRange"
       />
-      </template>
+      </div>
+      </div>
     </PageShell>
   </div>
 </template>
@@ -254,12 +256,13 @@ const activeStreamProviders = computed(() => {
   background: transparent;
 }
 
-.page-content {
-  transition: filter 0.3s ease;
+.dashboard-data-region {
+  transition: opacity var(--dur-smooth) var(--ease-out-expo), filter var(--dur-smooth) var(--ease-out-expo);
 }
 
-.page-content.is-down {
-  filter: grayscale(0.85);
+.dashboard-data-region.is-down {
+  opacity: 0.62;
+  filter: grayscale(0.5);
   pointer-events: auto;
 }
 

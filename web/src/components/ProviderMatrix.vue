@@ -4,6 +4,8 @@ import type { ProviderFlowSnapshot } from '../types/telemetry';
 import Icons from './ui/Icons.vue';
 import UiTooltip from './ui/UiTooltip.vue';
 import UptimeBars from './ui/UptimeBars.vue';
+import UiSegmentedControl from './ui/UiSegmentedControl.vue';
+import UiEmptyState from './ui/UiEmptyState.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -110,86 +112,85 @@ function getProviderTps(p: any): string {
 </script>
 
 <template>
-  <div class="swiss-card p-6 mb-6 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
+  <div class="swiss-card p-6 mb-6 transition-[border-color,box-shadow] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)]">
     <!-- 头部区域：标题与周期 Switch -->
-    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[var(--border-row)]">
       <div class="flex items-center gap-2.5">
-        <div class="flex items-center text-slate-900">
+        <div class="flex items-center text-[var(--text-primary)]">
           <Icons name="server" size="16" />
         </div>
         <div>
           <div class="flex items-center gap-2">
-            <h2 class="text-base font-bold text-slate-900 tracking-tight">提供商状态</h2>
+            <h2 class="text-base font-bold text-[var(--text-primary)] tracking-tight">提供商状态</h2>
             <UiTooltip
-              content="展示各上游供应商最近调用的连通性微柱（每柱一次调用，最近40次；绿色 <5s 畅通、黄色 5~10s 延迟、橙色 10~60s 较慢、红色 ≥60s 或失败）、统计周期内的累计 Token 消耗与占比，以及平均首字延迟（TTFT）和平均生成速率（TPS）。数据经服务端持久化，重启后可恢复。"
+              content="展示各上游供应商最近调用的连通性微柱（每柱一次调用，最近40次；绿色 <5s 畅通、赭黄 5~10s 延迟、赤陶橙 10~60s 较慢、砖红 ≥60s 或失败）、统计周期内的累计 Token 消耗与占比，以及平均首字延迟（TTFT）和平均生成速率（TPS）。"
               wrap
             >
               <button
                 type="button"
                 aria-label="提供商状态说明"
-                class="text-slate-400 hover:text-slate-600 transition-colors cursor-help inline-flex items-center"
+                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-help inline-flex items-center"
               >
                 <Icons name="info" size="14" />
               </button>
             </UiTooltip>
+            <span
+              v-if="range === 'all'"
+              class="text-[11px] px-2 py-0.5 rounded-full bg-[var(--surface-inset)] text-[var(--text-muted)] border border-[var(--surface-inset-border)]"
+            >
+              仅支持近 30 天
+            </span>
           </div>
-          <p class="text-[13px] text-slate-500">活跃上游节点的连通性微柱切片与吞吐概览</p>
+          <p class="text-[13px] text-[var(--text-muted)]">活跃上游节点的连通性微柱切片与吞吐概览</p>
         </div>
       </div>
 
       <!-- 24小时 / 7天 / 30天 Switch 选择器 -->
-      <div class="segment-track inline-flex items-center">
-          <button
-            v-for="opt in rangeOptions"
-            :key="opt.key"
-            type="button"
-            class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
-            :class="[
-              effectiveRange === opt.key
-                ? 'bg-white text-slate-950 font-semibold'
-                : 'text-slate-600 hover:text-slate-900',
-            ]"
-          @click="emit('update:range', opt.key)"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
+      <UiSegmentedControl
+        :model-value="effectiveRange"
+        :options="rangeOptions.map((o) => ({ value: o.key, label: o.label }))"
+        aria-label="提供商统计周期"
+        @update:model-value="emit('update:range', $event as '24h' | '7d' | '30d')"
+      />
     </div>
 
-    <div v-if="!providers || Object.keys(providers).length === 0" class="text-sm text-slate-500 py-8 text-center">
-      暂无活跃 Provider 节点数据
-    </div>
+    <UiEmptyState
+      v-if="!providers || Object.keys(providers).length === 0"
+      icon="server"
+      title="暂无活跃 Provider 节点数据"
+      description="配置上游提供商并发起请求后，此处将实时呈现连通性与吞吐指标。"
+    />
 
-    <div v-else class="overflow-x-auto">
-      <table class="w-full text-left text-[14px]">
+    <div v-else class="overflow-x-auto custom-scrollbar">
+      <table class="w-full text-left text-[14px] border-collapse">
         <thead>
-          <tr class="text-slate-500 font-medium text-[13px]">
-            <th class="pb-3 pt-2 px-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="server" size="14" />提供商</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="activity" size="14" />连通性状态</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="arrow-down-left" size="14" />输入</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="arrow-up-right" size="14" />输出</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="database" size="14" />缓存命中</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="repeat" size="14" />调用次数</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="zap" size="14" />平均 TTFT</span></th>
-            <th class="pb-3 pt-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="sparkles" size="14" />平均 TPS</span></th>
+          <tr class="text-[var(--text-muted)] font-medium text-[13px] border-b border-[var(--border-row)]">
+            <th class="pb-3 pt-2 px-2 font-semibold whitespace-nowrap sticky left-0 z-10 bg-[var(--surface-glass-solid)]"><span class="inline-flex items-center gap-1.5"><Icons name="server" size="14" />提供商</span></th>
+            <th class="pb-3 pt-2 px-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="activity" size="14" />连通性状态</span></th>
+            <th class="pb-3 pt-2 px-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="arrow-down-left" size="14" />输入</span></th>
+            <th class="pb-3 pt-2 px-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="arrow-up-right" size="14" />输出</span></th>
+            <th class="pb-3 pt-2 px-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="database" size="14" />缓存命中</span></th>
+            <th class="pb-3 pt-2 px-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="repeat" size="14" />调用次数</span></th>
+            <th class="pb-3 pt-2 px-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="zap" size="14" />平均 TTFT</span></th>
+            <th class="pb-3 pt-2 px-2 font-semibold whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><Icons name="sparkles" size="14" />平均 TPS</span></th>
             <th class="pb-3 pt-2 px-2 font-semibold text-right whitespace-nowrap"><span class="inline-flex items-center gap-1.5 justify-end"><Icons name="warning" size="14" />错误数</span></th>
           </tr>
         </thead>
-        <tbody>
+        <tbody class="divide-y divide-[var(--border-row)]">
           <tr
             v-for="{ name, snapshot: p } in sortedProviders"
             :key="name"
-            class="hover:bg-white/70 transition-colors group"
+            class="hover:bg-[var(--surface-hover)] transition-colors duration-[var(--dur-instant)] group"
           >
             <!-- Provider 名称 -->
-            <td class="py-3.5 px-2 font-bold text-slate-900 whitespace-nowrap">
-              <span class="text-slate-600 font-mono text-[13px] font-semibold">
+            <td class="py-3.5 px-2 font-bold text-[var(--text-primary)] whitespace-nowrap sticky left-0 z-10 bg-[var(--surface-glass-solid)] group-hover:bg-[var(--surface-hover)] transition-colors duration-[var(--dur-instant)]">
+              <span class="text-[var(--text-primary)] font-mono text-[13px] font-semibold">
                 {{ name }}
               </span>
             </td>
 
-            <!-- 柱状连续排列的连通性图例 (Uptime Bars, 5s/10s/60s 阈值) -->
-            <td class="py-3.5 whitespace-nowrap">
+            <!-- 柱状连续排列的连通性图例 -->
+            <td class="py-3.5 px-2 whitespace-nowrap">
               <UptimeBars
                 :slots="p.uptime_bars?.slots"
                 :latest-latency-ms="p.uptime_bars?.latest_latency_ms"
@@ -200,28 +201,28 @@ function getProviderTps(p: any): string {
             </td>
 
             <!-- 输入 -->
-            <td class="py-3.5 whitespace-nowrap">
-              <span class="font-mono font-semibold text-slate-600">
+            <td class="py-3.5 px-2 whitespace-nowrap">
+              <span class="font-mono tabular-nums font-semibold text-[var(--text-secondary)]">
                 {{ formatTokens(getProviderPromptTokens(name, p)) }}
               </span>
             </td>
 
             <!-- 输出 -->
-            <td class="py-3.5 whitespace-nowrap">
-              <span class="font-mono font-semibold text-slate-600">
+            <td class="py-3.5 px-2 whitespace-nowrap">
+              <span class="font-mono tabular-nums font-semibold text-[var(--text-secondary)]">
                 {{ formatTokens(getProviderCompletionTokens(name, p)) }}
               </span>
             </td>
 
             <!-- 缓存命中 -->
-            <td class="py-3.5 whitespace-nowrap">
+            <td class="py-3.5 px-2 whitespace-nowrap">
               <div class="flex items-baseline gap-1.5">
-                <span class="font-mono font-semibold text-slate-600">
+                <span class="font-mono tabular-nums font-semibold text-[var(--text-secondary)]">
                   {{ formatTokens(getProviderCachedTokens(name, p)) }}
                 </span>
                 <span
                   v-if="getProviderCachedTokens(name, p) > 0"
-                  class="text-xs font-mono font-semibold text-slate-500"
+                  class="text-xs font-mono tabular-nums font-semibold text-[var(--text-muted)]"
                 >
                   ({{ getProviderCachedPercent(name, p) }})
                 </span>
@@ -229,23 +230,25 @@ function getProviderTps(p: any): string {
             </td>
 
             <!-- 调用次数 -->
-            <td class="py-3.5 text-slate-600 font-mono text-[13px] whitespace-nowrap">
+            <td class="py-3.5 px-2 text-[var(--text-secondary)] font-mono tabular-nums text-[13px] whitespace-nowrap">
               {{ p.stream_count ?? 0 }}
             </td>
 
             <!-- 平均 TTFT -->
-            <td class="py-3.5 text-slate-600 font-mono text-[13px] whitespace-nowrap">
+            <td class="py-3.5 px-2 text-[var(--text-secondary)] font-mono tabular-nums text-[13px] whitespace-nowrap">
               {{ getProviderTtft(p) }}
             </td>
 
             <!-- 平均 TPS -->
-            <td class="py-3.5 text-slate-600 font-mono text-[13px] whitespace-nowrap">
+            <td class="py-3.5 px-2 text-[var(--text-secondary)] font-mono tabular-nums text-[13px] whitespace-nowrap">
               {{ getProviderTps(p) }}
             </td>
 
             <!-- 错误数 -->
             <td
-              class="py-3.5 text-right font-mono text-[13px] font-semibold whitespace-nowrap text-rose-600"
+              class="py-3.5 px-2 text-right font-mono tabular-nums text-[13px] whitespace-nowrap"
+              :class="(p.error_count ?? 0) > 0 ? 'font-semibold text-[var(--status-danger-fg)]' : 'text-[var(--text-muted)]'"
+              :aria-label="(p.error_count ?? 0) > 0 ? `错误 ${p.error_count} 次` : '无错误'"
             >
               {{ p.error_count ?? 0 }}
             </td>

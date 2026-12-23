@@ -46,7 +46,7 @@ function handleLogout() {
             class="relative px-3.5 py-1.5 rounded-[9px] whitespace-nowrap transition-[color,background-color,box-shadow] duration-150"
             :class="
               isActive('/dashboard')
-                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[0_1px_3px_rgba(22,21,20,0.10),0_1px_1px_rgba(22,21,20,0.05)] ring-1 ring-[var(--border-subtle)] after:content-[\'\'] after:absolute after:left-3.5 after:right-3.5 after:bottom-[2px] after:h-[2px] after:rounded-full after:bg-[var(--accent-primary)]'
+                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-nav-pill)] ring-1 ring-[var(--border-subtle)] after:content-[\'\'] after:absolute after:left-3.5 after:right-3.5 after:bottom-[2px] after:h-[2px] after:rounded-full after:bg-[var(--accent-primary)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
             "
           >
@@ -58,7 +58,7 @@ function handleLogout() {
             class="relative px-3.5 py-1.5 rounded-[9px] whitespace-nowrap transition-[color,background-color,box-shadow] duration-150"
             :class="
               isActive('/governance')
-                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[0_1px_3px_rgba(22,21,20,0.10),0_1px_1px_rgba(22,21,20,0.05)] ring-1 ring-[var(--border-subtle)] after:content-[\'\'] after:absolute after:left-3.5 after:right-3.5 after:bottom-[2px] after:h-[2px] after:rounded-full after:bg-[var(--accent-primary)]'
+                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-nav-pill)] ring-1 ring-[var(--border-subtle)] after:content-[\'\'] after:absolute after:left-3.5 after:right-3.5 after:bottom-[2px] after:h-[2px] after:rounded-full after:bg-[var(--accent-primary)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
             "
           >
@@ -70,7 +70,7 @@ function handleLogout() {
             class="relative px-3.5 py-1.5 rounded-[9px] whitespace-nowrap transition-[color,background-color,box-shadow] duration-150"
             :class="
               isActive('/recorder')
-                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[0_1px_3px_rgba(22,21,20,0.10),0_1px_1px_rgba(22,21,20,0.05)] ring-1 ring-[var(--border-subtle)] after:content-[\'\'] after:absolute after:left-3.5 after:right-3.5 after:bottom-[2px] after:h-[2px] after:rounded-full after:bg-[var(--accent-primary)]'
+                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-nav-pill)] ring-1 ring-[var(--border-subtle)] after:content-[\'\'] after:absolute after:left-3.5 after:right-3.5 after:bottom-[2px] after:h-[2px] after:rounded-full after:bg-[var(--accent-primary)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
             "
           >
@@ -84,7 +84,7 @@ function handleLogout() {
             class="relative px-3.5 py-1.5 rounded-[9px] whitespace-nowrap transition-[color,background-color,box-shadow] duration-150"
             :class="
               isActive('/tokens')
-                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[0_1px_3px_rgba(22,21,20,0.10),0_1px_1px_rgba(22,21,20,0.05)] ring-1 ring-[var(--border-subtle)] after:content-[\'\'] after:absolute after:left-3.5 after:right-3.5 after:bottom-[2px] after:h-[2px] after:rounded-full after:bg-[var(--accent-primary)]'
+                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-nav-pill)] ring-1 ring-[var(--border-subtle)] after:content-[\'\'] after:absolute after:left-3.5 after:right-3.5 after:bottom-[2px] after:h-[2px] after:rounded-full after:bg-[var(--accent-primary)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
             "
           >
@@ -98,7 +98,7 @@ function handleLogout() {
             class="relative px-3.5 py-1.5 rounded-[9px] whitespace-nowrap transition-[color,background-color,box-shadow] duration-150"
             :class="
               isActive('/users')
-                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[0_1px_3px_rgba(22,21,20,0.10),0_1px_1px_rgba(22,21,20,0.05)] ring-1 ring-[var(--border-subtle)] after:content-[\'\'] after:absolute after:left-3.5 after:right-3.5 after:bottom-[2px] after:h-[2px] after:rounded-full after:bg-[var(--accent-primary)]'
+                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-nav-pill)] ring-1 ring-[var(--border-subtle)] after:content-[\'\'] after:absolute after:left-3.5 after:right-3.5 after:bottom-[2px] after:h-[2px] after:rounded-full after:bg-[var(--accent-primary)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
             "
           >

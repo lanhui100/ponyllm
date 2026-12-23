@@ -25,9 +25,11 @@ onMounted(async () => {
     <!-- 顶层主内容区 -->
     <div v-if="!(session.hasSession() && session.mustChangePassword)" class="relative z-1 min-h-screen">
       <router-view v-slot="{ Component, route }">
-        <div :key="route.path" class="pony-route-enter">
-          <component :is="Component" />
-        </div>
+        <Transition name="pony-page" mode="out-in">
+          <div :key="route.path" class="pony-route-enter">
+            <component :is="Component" />
+          </div>
+        </Transition>
       </router-view>
     </div>
     <ForcePasswordChangeModal v-else />
