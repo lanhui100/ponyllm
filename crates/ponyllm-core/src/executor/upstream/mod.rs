@@ -767,11 +767,11 @@ impl UpstreamExecutor {
                 base_client
             };
 
+            // `build_headers` already inserts CONTENT_TYPE; never append a duplicate (DeepSeek 415).
             let (body, watch) = wrap_upload_body(serialized_body.to_vec());
             let req = active_client
                 .post(&cand_url)
                 .headers(headers.clone())
-                .header(reqwest::header::CONTENT_TYPE, "application/json")
                 .header(reqwest::header::CONTENT_LENGTH, serialized_body.len())
                 .body(body);
 
@@ -797,7 +797,6 @@ impl UpstreamExecutor {
                         let retry_req = h1_client
                             .post(&cand_url)
                             .headers(headers.clone())
-                            .header(reqwest::header::CONTENT_TYPE, "application/json")
                             .header(reqwest::header::CONTENT_LENGTH, serialized_body.len())
                             .body(retry_body);
                         send_res = self.send_guarded(retry_req, attempt.max(1), retry_watch).await;
