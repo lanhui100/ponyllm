@@ -15,13 +15,14 @@
 
     <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-[520px] px-4 sm:px-0 relative z-10">
       <UiCard class="p-6 sm:p-8">
-        <div v-if="loading" class="py-8 text-center text-xs text-[var(--text-secondary)]">
-          正在加载授权请求...
+        <div v-if="loading" role="status" aria-busy="true" class="py-8 flex items-center justify-center gap-2 text-xs text-[var(--text-secondary)]">
+          <Icons name="refresh" size="14" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <span>正在加载授权请求...</span>
         </div>
 
         <div v-else-if="error && !sessionInfo" class="space-y-4">
-          <div class="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200/60 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-200 flex items-start gap-2">
-            <Icons name="info" size="14" class="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
+          <div role="alert" class="p-3 rounded-lg bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-xs text-[var(--status-danger-fg)] flex items-start gap-2">
+            <Icons name="info" size="14" class="mt-0.5 shrink-0 text-[var(--status-danger-fg)]" aria-hidden="true" />
             <span class="leading-relaxed">{{ error }}</span>
           </div>
           <UiButton variant="secondary" size="lg" class="w-full min-h-11" @click="goDashboard">
@@ -29,8 +30,8 @@
           </UiButton>
         </div>
 
-        <div v-else-if="resultState === 'approved'" class="text-center py-4 space-y-4">
-          <div class="w-12 h-12 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto border border-emerald-200/70 dark:border-emerald-800/60">
+        <div v-else-if="resultState === 'approved'" class="pony-route-enter text-center py-4 space-y-4">
+          <div class="w-12 h-12 rounded-full bg-[var(--status-success-bg)] text-[var(--status-success-fg)] flex items-center justify-center mx-auto border border-[var(--status-success-border)]">
             <Icons name="check" size="22" />
           </div>
           <div>
@@ -44,8 +45,8 @@
           </UiButton>
         </div>
 
-        <div v-else-if="resultState === 'denied'" class="text-center py-4 space-y-4">
-          <div class="w-12 h-12 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto border border-amber-200/70 dark:border-amber-800/60">
+        <div v-else-if="resultState === 'denied'" class="pony-route-enter text-center py-4 space-y-4">
+          <div class="w-12 h-12 rounded-full bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] flex items-center justify-center mx-auto border border-[var(--status-warning-border)]">
             <Icons name="lock" size="20" />
           </div>
           <div>
@@ -75,7 +76,7 @@
             </div>
           </div>
 
-          <div v-if="sessionInfo.status !== 'pending'" class="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200/60 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200">
+          <div v-if="sessionInfo.status !== 'pending'" class="p-3 rounded-lg bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-xs text-[var(--status-warning-fg)]">
             当前授权会话状态为 <span class="font-mono font-semibold">{{ sessionInfo.status }}</span>，无法重复审批。
           </div>
 
@@ -87,13 +88,13 @@
               <label
                 v-for="scope in sessionInfo.requested_scopes"
                 :key="scope"
-                class="flex items-start gap-3 p-3 rounded-lg border border-[var(--border-subtle)] cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                class="flex items-start gap-3 p-3 rounded-lg border border-[var(--border-subtle)] cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
               >
                 <input
                   v-model="selectedScopes"
                   type="checkbox"
                   :value="scope"
-                  class="mt-0.5 h-4 w-4 rounded accent-emerald-600"
+                  class="mt-0.5 h-4 w-4 rounded accent-[var(--accent-primary)]"
                   :disabled="submitting"
                 />
                 <div class="min-w-0">
@@ -112,8 +113,8 @@
             </p>
           </div>
 
-          <div v-if="error" class="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200/60 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-200 flex items-start gap-2">
-            <Icons name="info" size="14" class="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
+          <div v-if="error" role="alert" class="p-2.5 rounded-lg bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-xs text-[var(--status-danger-fg)] flex items-start gap-2">
+            <Icons name="info" size="14" class="mt-0.5 shrink-0 text-[var(--status-danger-fg)]" aria-hidden="true" />
             <span class="leading-relaxed">{{ error }}</span>
           </div>
 

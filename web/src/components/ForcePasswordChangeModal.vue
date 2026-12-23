@@ -75,12 +75,12 @@ async function handleLogout(): Promise<void> {
 
 <template>
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--backdrop-overlay)] backdrop-blur-sm p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--backdrop-overlay)] backdrop-blur-sm p-4 pony-modal-backdrop"
     role="dialog"
     aria-modal="true"
     aria-labelledby="force-pw-title"
   >
-    <div class="glass-overlay w-full max-w-md p-6 space-y-4">
+    <div class="glass-overlay w-full max-w-md p-6 space-y-4 pony-modal-panel">
       <div class="space-y-1">
         <h2 id="force-pw-title" class="text-lg font-semibold text-[var(--text-primary)]">
           需要立即重置密码
@@ -92,6 +92,7 @@ async function handleLogout(): Promise<void> {
 
       <div
         v-if="error"
+        role="alert"
         class="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs text-[var(--status-danger-fg)]"
       >
         {{ error }}
