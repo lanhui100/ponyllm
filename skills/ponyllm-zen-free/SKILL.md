@@ -129,8 +129,7 @@ python3 <Z> check-gate step-5-preview-free --json
 - **I1 作用域**：provider 前缀 `opencode` ⇒ `is_opencode_zen_target=true` ⇒ 头注入生效（`upstream.rs:779`）。
 - **I2 后缀**：物理模型 id 必须以 `-free` 结尾 ⇒ 工具注入 + 强制 stream（`upstream.rs:794`）。
   **非 `-free` 后缀不受门禁保护，脚本拒绝并报错**。
-- **I3 配置面**：模型级 `base_url`/`proxy` 一律不写（填了触发 egress 策略 400 `egress_blocked`）；
-  代理只允许在 provider 级配置。
+- **I3 配置面**：模型级 `base_url` 一律不写（填了触发 egress 策略 400 `egress_blocked`）；模型级 `proxy` 默认不写（直连），仅在单模型地域封锁（`geo_blocked`）时允许填入经 `GET <GW>/api/admin/proxy/status` 获取的 HTTP(S) 代理（禁止 `socks5`/`socks5h`）。
 
 三条全 PASS ⇒ 新增模型**零模型级配置**天然满足 zen 客户端身份门禁，无需改任何 Rust 代码。
 
@@ -156,7 +155,9 @@ python3 <Z> plan step-5-preview-free --tier xx       # 非法 tier → 退出码
 | thinking_default / thinking_max | `reasoning_options` | `from_str_loose` 归一后取最低/最高档；**上游未声明则这两个键根本不写** |
 | tier | `--tier` | 缺省 `L`；非法值退出码 2 |
 | pricing_mode | 固定 | 小写 `uniform`（`Uniform` 网关 400） |
-| base_url / proxy | — | **不写** |
+| base_url | — | **不写** |
+| proxy | `--proxy` / `/api/admin/proxy/status` | 默认不写（直连）；地域封锁模型可传 `--proxy auto`（自动查网关代理状态）或显式 HTTP(S) URL，禁 `socks5` |
+| expires_at | `--expires-at` / `--ttl` | 可选，互斥参数；支持 RFC 3339 绝对时间或相对租期（如 `--ttl 14d`），自动归一为 UTC RFC 3339 |
 
 `payload.json`（`step-5-preview-free` 实形——此 JSON 块是验收用的可解析示例，字段勿删）：
 
@@ -181,6 +182,7 @@ python3 <Z> plan step-5-preview-free --tier xx       # 非法 tier → 退出码
 ```bash
 python3 <Z> apply step-5-preview-free --tier L            # DRY-RUN，只打印 payload
 python3 <Z> apply step-5-preview-free --gw http://127.0.0.1:8080 --confirm-write   # 真写
+python3 <Z> apply muse-spark-1.3-contributor-free --proxy auto --gw http://127.0.0.1:8080 --gw-key <ADMIN_KEY> --confirm-write  # 地域封锁自动拉取网关代理（与上游 --key 严格分离）
 ```
 
 - 真写路径先 `GET <GW>/api/admin/overview` 取 `config_version`，再 `POST <GW>/api/admin/models`

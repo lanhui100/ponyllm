@@ -99,6 +99,7 @@ fn build_gateway_config_and_pools(
     gw_config.trusted_proxies = config_file.gateway.trusted_proxies.clone();
     gw_config.admin_session_enabled = config_file.gateway.admin_session_enabled;
     gw_config.admin_session_ttl_secs = config_file.gateway.admin_session_ttl_secs;
+    gw_config.model_lifecycle = config_file.model_lifecycle.clone();
 
     // Startup observability for the quota-boundary default (bugfix 2026-10-02):
     // when cross-provider quota failover is disabled but ≥2 providers share a
@@ -161,6 +162,8 @@ fn build_gateway_config_and_pools(
                 timeout_secs: m.timeout_secs,
                 rate_limits: m.rate_limits,
                 fallbacks: m.fallbacks,
+                expires_at: m.expires_at,
+                lifecycle_note: m.lifecycle_note,
             })
             .collect();
 
@@ -633,7 +636,7 @@ async fn run_server(opts: ServerOptions) -> Result<(), Box<dyn std::error::Error
         });
     }
 
-    let app = create_app(state);
+    let app = create_app(state.clone());
     let listener = tokio::net::TcpListener::bind(&gw_config.bind_addr).await?;
 
     let (host, p_str) = gw_config
@@ -849,6 +852,7 @@ async fn run_server(opts: ServerOptions) -> Result<(), Box<dyn std::error::Error
     // connections → drain in-flight requests (SSE included) up to the drain
     // deadline → force exit. The drain deadline must stay below the
     // Deployment `terminationGracePeriodSeconds` minus `preStop` sleep.
+    let _lifecycle_tasks = (ponyllm_server::model_lifecycle::spawn_expiry_reaper(state.clone()), ponyllm_server::model_liveness::spawn_liveness_prober(state.clone()));
     let mut serve_task = tokio::spawn(ponyllm_server::serve::serve_with_shutdown(
         listener,
         app,
@@ -1465,20 +1469,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         input_price,
                         cached_price,
                         output_price,
-                        pricing_mode: None,
-                        pricing_periods: Vec::new(),
-                        display_name: None,
-                        temperature: None,
-                        top_p: None,
                         protocol,
-                        base_url: None,
                         thinking_default: thinking_default_effort,
                         thinking_max: thinking_max_effort,
-                        thinking_efforts: std::collections::BTreeMap::new(),
                         proxy: model_proxy.clone(),
-                        timeout_secs: None,
-                        rate_limits: None,
-                        fallbacks: Vec::new(),
+                        ..Default::default()
                     };
 
                     cfg.upsert_model_config(&provider, model_cfg)

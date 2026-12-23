@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, getCurrentInstance } from 'vue';
-import type { ModelView, CreateModelPayload, UpdateModelPayload, PricingMode, PricingPeriod } from '../../types/admin';
+import { ref, reactive, computed, watch, onMounted, getCurrentInstance } from 'vue';
+import type { ModelView, ModelLivenessView, CreateModelPayload, UpdateModelPayload, PricingMode, PricingPeriod } from '../../types/admin';
 import { adminApi } from '../../lib/adminApi';
 import { isUnauthorized, isAdminWriteDisabled } from '../../lib/alova';
 import Icons from '../ui/Icons.vue';
@@ -12,6 +12,11 @@ import ThinkingEffortSelect from './ThinkingEffortSelect.vue';
 import ThinkingEffortMapEditor from './ThinkingEffortMapEditor.vue';
 import UpstreamModelPicker from './UpstreamModelPicker.vue';
 import HourRangePicker from './HourRangePicker.vue';
+import ModelLifecycleFields from './ModelLifecycleFields.vue';
+import ModelLifecycleBadges from './ModelLifecycleBadges.vue';
+import ModelLifecycleFilterBar from './ModelLifecycleFilterBar.vue';
+import ModelRateLimitsFields from './ModelRateLimitsFields.vue';
+import { isModelExpired, deriveLivenessFromTestResult, buildLifecycleSubmitFields } from './modelLifecycleHelpers';
 import { formatTierLabel, formatContextWindow } from '../../utils/format';
 import {
   emptyRateLimits,
@@ -46,6 +51,7 @@ const emit = defineEmits<{
   (e: 'update', name: string, payload: UpdateModelPayload): Promise<void>;
   (e: 'delete', name: string): Promise<void>;
   (e: 'notice', message: string): void;
+  (e: 'tested', name: string): void;
 }>();
 
 type CreateModelHandler = (payload: CreateModelPayload) => Promise<void> | void;
@@ -153,10 +159,67 @@ const form = ref({
   output_price: '',
   pricing_periods: [] as EditablePricingPeriod[],
   rate_limits: emptyRateLimits(),
+  expires_at: '',
+  lifecycle_note: '',
 });
 
 /** 用户显式清除短窗限额（提交 rate_limits=null）；false=未清除（缺省不改动既有值）。 */
 const rateLimitsCleared = ref(false);
+/** 编辑打开时原始的 expires_at / lifecycle_note，用于区分“未修改”与“显式清空”。 */
+const originalExpiresAt = ref('');
+const originalLifecycleNote = ref('');
+
+const localLivenessOverrides = reactive<Record<string, ModelLivenessView>>({});
+const modelFilter = ref<'all' | 'inactive' | 'expiring'>('all');
+const effectiveLiveness = (m: ModelView): ModelLivenessView | null => localLivenessOverrides[m.name] ?? m.liveness ?? null;
+
+const inactiveCount = computed(() =>
+  props.models.filter((m) => effectiveLiveness(m)?.status === 'inactive').length,
+);
+
+const expiringOrExpiredCount = computed(() =>
+  props.models.filter((m) => Boolean(m.expires_at) || isModelExpired(m)).length,
+);
+
+watch([inactiveCount, expiringOrExpiredCount], ([inact, exp]) => {
+  if (modelFilter.value === 'inactive' && inact === 0) {
+    modelFilter.value = 'all';
+  } else if (modelFilter.value === 'expiring' && exp === 0) {
+    modelFilter.value = 'all';
+  }
+});
+
+watch(
+  () => props.models,
+  (models) => {
+    const names = new Set(models.map((m) => m.name));
+    for (const key of Object.keys(localLivenessOverrides)) {
+      if (!names.has(key)) {
+        delete localLivenessOverrides[key];
+      }
+    }
+    for (const m of models) {
+      const local = localLivenessOverrides[m.name];
+      if (!local || !m.liveness) continue;
+      const serverTs = Date.parse(m.liveness.last_probed_at || m.liveness.last_live_traffic_at || '');
+      const localTs = Date.parse(local.last_probed_at || '');
+      if (Number.isFinite(serverTs) && (!Number.isFinite(localTs) || serverTs >= localTs)) {
+        delete localLivenessOverrides[m.name];
+      }
+    }
+  },
+  { deep: false },
+);
+
+const filteredModels = computed(() => {
+  if (modelFilter.value === 'inactive' && inactiveCount.value > 0) {
+    return props.models.filter((m) => effectiveLiveness(m)?.status === 'inactive');
+  }
+  if (modelFilter.value === 'expiring' && expiringOrExpiredCount.value > 0) {
+    return props.models.filter((m) => Boolean(m.expires_at) || isModelExpired(m));
+  }
+  return props.models;
+});
 
 /** 模型"走代理"开关：开=form.proxy 非空（经代理拨上游），关=直连/继承服务商。 */
 const proxyEnabled = computed({
@@ -287,7 +350,11 @@ function openAddInline() {
     output_price: '',
     pricing_periods: [],
     rate_limits: emptyRateLimits(),
+    expires_at: '',
+    lifecycle_note: '',
   };
+  originalExpiresAt.value = '';
+  originalLifecycleNote.value = '';
   isCustomContext.value = false;
   formError.value = null;
   showAdvanced.value = false;
@@ -347,7 +414,11 @@ function openEditInline(model: ModelView) {
     output_price: model.output_price != null ? String(model.output_price) : '',
     pricing_periods: periods,
     rate_limits: rateLimits,
+    expires_at: model.expires_at || '',
+    lifecycle_note: model.lifecycle_note || '',
   };
+  originalExpiresAt.value = model.expires_at || '';
+  originalLifecycleNote.value = model.lifecycle_note || '';
   formError.value = null;
   showAdvanced.value = Boolean(
     model.protocol ||
@@ -361,6 +432,8 @@ function openEditInline(model: ModelView) {
       model.input_price != null ||
       model.cached_price != null ||
       model.output_price != null ||
+      model.expires_at ||
+      model.lifecycle_note ||
       (rl && (rl.rpm != null || rl.tpm != null || rl.window_secs != null || rl.concurrency != null || rl.count_cached != null)),
   );
 }
@@ -512,6 +585,19 @@ async function handleSubmit() {
       });
     }
 
+    const lifecycleRes = buildLifecycleSubmitFields({
+      expiresAt: form.value.expires_at,
+      lifecycleNote: form.value.lifecycle_note,
+      isEditing: Boolean(editingModelName.value),
+      originalExpiresAt: originalExpiresAt.value,
+      originalLifecycleNote: originalLifecycleNote.value,
+    });
+    if (lifecycleRes.error) {
+      formError.value = lifecycleRes.error;
+      submitting.value = false;
+      return;
+    }
+
     const payloadData = {
       provider: props.providerName,
       tier: form.value.tier,
@@ -536,6 +622,7 @@ async function handleSubmit() {
       ...(priority !== undefined ? { priority } : {}),
       // 显式清除 → rate_limits=null（后端置回 None）；未配置 → 缺省不改动既有值。
       ...(rateLimitsCleared.value ? { rate_limits: null } : rateLimits !== undefined ? { rate_limits: rateLimits } : {}),
+      ...lifecycleRes.fields,
     };
 
     // 提交链路必须可等待：注入的 prop 回调优先，其次是 vnode 上的事件监听器
@@ -586,6 +673,8 @@ async function handleTestModel(m: ModelView) {
   testingModels.add(m.name);
   try {
     const res = await adminApi.testModel(m.name, props.providerName).send();
+    localLivenessOverrides[m.name] = deriveLivenessFromTestResult(res, effectiveLiveness(m));
+    emit('tested', m.name);
     if (res.success) {
       toast.success(`模型 "${label}" 可用 (${res.latency_ms} ms)`);
     } else {
@@ -622,6 +711,7 @@ async function handleDelete(name: string) {
     } else {
       emit('delete', name);
     }
+    delete localLivenessOverrides[name];
     toast.success(`模型 "${name}" 已成功删除`);
   } catch (err: unknown) {
     toast.error(`删除失败: ${err instanceof Error ? err.message : String(err)}`);
@@ -640,6 +730,14 @@ async function handleDelete(name: string) {
       <div class="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)] leading-6">
         <Icons name="layers" size="15" class="text-[var(--text-secondary)]" />
         模型 ({{ models.length }})
+        <UiBadge
+          v-if="inactiveCount > 0"
+          variant="destructive"
+          dot
+          data-testid="models-header-inactive-count"
+        >
+          失活 {{ inactiveCount }}
+        </UiBadge>
         <UiTooltip content="该服务商对外暴露的可路由模型字典及其上下文与思考强度参数">
           <Icons name="info" size="13" class="text-slate-400 cursor-pointer" />
         </UiTooltip>
@@ -1034,84 +1132,8 @@ async function handleDelete(name: string) {
                       </div>
                     </div>
 
-                    <!-- 频率限额 (RPM/TPM/窗口秒数/并发，同一行2列) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
-                      <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
-                        <span class="flex items-center gap-1">
-                          <span>频率限额</span>
-                          <UiTooltip content="每 key 短窗限额（RPM/TPM/窗口秒数/并发）。留空 = 未配置（继承服务商默认）。cached token 是否计入 TPM 可按上游口径勾选。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
-                          </UiTooltip>
-                        </span>
-                        <p class="text-3xs text-slate-400 font-normal mt-0.5">RPM/TPM/窗口/并发</p>
-                      </div>
-                      <div class="sm:col-span-9 grid grid-cols-2 gap-2.5" data-testid="model-rate-limits">
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">RPM（每分钟请求数）</label>
-                          <input
-                            v-model="form.rate_limits.rpm"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 10"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-rpm-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">TPM（每分钟 token 数）</label>
-                          <input
-                            v-model="form.rate_limits.tpm"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 100000"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-tpm-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">窗口秒数</label>
-                          <input
-                            v-model="form.rate_limits.window_secs"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="默认 60"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-window-secs-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">并发上限</label>
-                          <input
-                            v-model="form.rate_limits.concurrency"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 4"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-concurrency-input"
-                          />
-                        </div>
-                        <label class="col-span-2 inline-flex items-center gap-1.5 text-xs text-slate-600 select-none cursor-pointer pt-0.5">
-                          <input
-                            v-model="form.rate_limits.count_cached"
-                            type="checkbox"
-                            class="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
-                            data-testid="model-count-cached-input"
-                          />
-                          <span>缓存 token 计入 TPM</span>
-                        </label>
-                        <div class="col-span-2 flex items-center gap-2 pt-0.5">
-                          <button
-                            type="button"
-                            class="text-3xs text-slate-400 hover:text-rose-600 underline underline-offset-2 cursor-pointer transition-colors"
-                            data-testid="model-rate-limits-clear"
-                            @click.prevent="clearRateLimits()"
-                          >
-                            清除限额（置回未配置）
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
+                    <ModelRateLimitsFields :rate-limits="form.rate_limits" @clear="clearRateLimits()" />
+                    <ModelLifecycleFields v-model:expires-at="form.expires_at" v-model:lifecycle-note="form.lifecycle_note" />
                     <!-- 价格与峰谷模式 (同一行2列：默认价格为谷价，可添加峰价时段) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
                       <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
@@ -1283,8 +1305,9 @@ async function handleDelete(name: string) {
     </div>
 
     <div v-else class="space-y-1">
+      <ModelLifecycleFilterBar v-model="modelFilter" :total-count="models.length" :inactive-count="inactiveCount" :expiring-or-expired-count="expiringOrExpiredCount" />
       <div
-        v-for="m in models"
+        v-for="m in filteredModels"
         :key="m.name"
         class="bg-transparent hover:bg-[var(--surface-hover)] rounded-xl border-none transition-colors text-xs"
         data-testid="model-row"
@@ -1303,6 +1326,8 @@ async function handleDelete(name: string) {
             <UiBadge v-if="isModelFree(m)" variant="secondary" data-testid="model-row-free">
               免费
             </UiBadge>
+
+            <ModelLifecycleBadges :model="m" :liveness="effectiveLiveness(m)" />
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0">
@@ -1657,27 +1682,6 @@ async function handleDelete(name: string) {
                       </div>
                     </div>
 
-                    <!-- 路由优先级 (数值越大越优先；与其他服务商同名模型比较) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">
-                        <span class="flex items-center gap-1">
-                          <span>路由优先级</span>
-                          <UiTooltip content="数值越大，同名模型跨服务商时越优先被尝试（优先于价格/延迟等策略评分）。留空为 0。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
-                          </UiTooltip>
-                        </span>
-                      </label>
-                      <div class="sm:col-span-9">
-                        <input
-                          v-model="form.priority"
-                          type="text"
-                          inputmode="numeric"
-                          placeholder="例如 10（留空 = 0，无偏好）"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                          data-testid="model-priority-input"
-                        />
-                      </div>
-                    </div>
                     <!-- 默认采样参数 (请求未传时生效，同一行2列) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
                       <label class="sm:col-span-3 text-slate-600 font-medium text-xs">默认采样</label>
@@ -1726,84 +1730,8 @@ async function handleDelete(name: string) {
                       </div>
                     </div>
 
-                    <!-- 频率限额 (RPM/TPM/窗口秒数/并发，同一行2列) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
-                      <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
-                        <span class="flex items-center gap-1">
-                          <span>频率限额</span>
-                          <UiTooltip content="每 key 短窗限额（RPM/TPM/窗口秒数/并发）。留空 = 未配置（继承服务商默认）。cached token 是否计入 TPM 可按上游口径勾选。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
-                          </UiTooltip>
-                        </span>
-                        <p class="text-3xs text-slate-400 font-normal mt-0.5">RPM/TPM/窗口/并发</p>
-                      </div>
-                      <div class="sm:col-span-9 grid grid-cols-2 gap-2.5" data-testid="model-rate-limits">
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">RPM（每分钟请求数）</label>
-                          <input
-                            v-model="form.rate_limits.rpm"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 10"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-rpm-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">TPM（每分钟 token 数）</label>
-                          <input
-                            v-model="form.rate_limits.tpm"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 100000"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-tpm-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">窗口秒数</label>
-                          <input
-                            v-model="form.rate_limits.window_secs"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="默认 60"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-window-secs-input"
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-slate-500 mb-0.5 text-3xs">并发上限</label>
-                          <input
-                            v-model="form.rate_limits.concurrency"
-                            type="text"
-                            inputmode="numeric"
-                            placeholder="如 4"
-                            class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
-                            data-testid="model-concurrency-input"
-                          />
-                        </div>
-                        <label class="col-span-2 inline-flex items-center gap-1.5 text-xs text-slate-600 select-none cursor-pointer pt-0.5">
-                          <input
-                            v-model="form.rate_limits.count_cached"
-                            type="checkbox"
-                            class="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
-                            data-testid="model-count-cached-input"
-                          />
-                          <span>缓存 token 计入 TPM</span>
-                        </label>
-                        <div class="col-span-2 flex items-center gap-2 pt-0.5">
-                          <button
-                            type="button"
-                            class="text-3xs text-slate-400 hover:text-rose-600 underline underline-offset-2 cursor-pointer transition-colors"
-                            data-testid="model-rate-limits-clear"
-                            @click.prevent="clearRateLimits()"
-                          >
-                            清除限额（置回未配置）
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
+                    <ModelRateLimitsFields :rate-limits="form.rate_limits" @clear="clearRateLimits()" />
+                    <ModelLifecycleFields v-model:expires-at="form.expires_at" v-model:lifecycle-note="form.lifecycle_note" />
                     <!-- 价格与峰谷模式 (同一行2列：默认价格为谷价，可添加峰价时段) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
                       <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">

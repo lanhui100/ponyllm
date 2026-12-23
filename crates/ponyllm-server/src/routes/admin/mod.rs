@@ -41,13 +41,14 @@ const HOT_RELOAD_MS: u64 = crate::state::FILE_CONFIG_POLL_MS;
 
 
 mod keys;
-mod models;
+pub(crate) mod models;
 mod oauth_and_upstream;
 mod plugins;
 mod providers;
 mod quota;
 mod routing_and_users;
-mod types;
+pub(crate) mod types;
+pub use types::ModelTestView;
 #[cfg(test)]
 mod tests;
 
@@ -683,6 +684,8 @@ fn build_pool_entry(
         CreateProviderPayload,
         UpdateProviderPayload,
         ModelView,
+        crate::model_liveness::ModelLivenessStatus,
+        crate::model_liveness::ModelLivenessView,
         CreateModelPayload,
         UpdateModelPayload,
         AdminRateLimits,

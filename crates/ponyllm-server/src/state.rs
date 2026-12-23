@@ -277,6 +277,7 @@ pub struct AppState {
     pub metrics_proj: Arc<MetricsProjection>,
     pub stream_proj: Arc<StreamProjection>,
     pub connectivity_sampler: Arc<ConnectivitySampler>,
+    pub model_liveness: Arc<crate::model_liveness::ModelLivenessRegistry>,
     pub timeseries_proj: Arc<TimeseriesProjection>,
     /// Global reusable HTTP client with connection pool and TCP nodelay.
     pub http_client: reqwest::Client,
@@ -593,12 +594,14 @@ impl AppState {
         }
 
         let connectivity_sampler = Arc::new(ConnectivitySampler::default());
+        let model_liveness = Arc::new(crate::model_liveness::ModelLivenessRegistry::new());
         let timeseries_proj = Arc::new(TimeseriesProjection::default());
 
         bus.add_projection(metrics_proj.clone());
         bus.add_projection(stream_proj.clone());
         bus.add_projection(timeseries_proj.clone());
         bus.add_projection(connectivity_sampler.clone());
+        bus.add_projection(model_liveness.clone());
         bus.add_projection(Arc::new(FrameConverter::new(flight_recorder.clone())));
         // Proactive performance alerting (opt-in). Registered after the
         // telemetry projections so it observes the same StreamCompleted flow
@@ -785,6 +788,7 @@ impl AppState {
             metrics_proj,
             stream_proj,
             connectivity_sampler,
+            model_liveness,
             timeseries_proj,
             http_client,
             direct_client,
@@ -1375,34 +1379,6 @@ impl AppState {
                 map.remove(provider_name);
             }
         }
-    }
-
-    /// Probe-only variant of [`Self::http_client_for_provider`] (H2 red-team
-    /// B2): resolves the SAME effective proxy (so the probe shares the data
-    /// plane's egress IP — P0-7 consistency is preserved; only the redirect
-    /// policy and timeouts differ), but never follows redirects. Used by the
-    /// admin quota/model-list probes whose target URL is operator-controlled.
-    pub fn probe_http_client_for_provider(&self, provider_name: &str) -> reqwest::Client {
-        let proxy_url = {
-            let cfg = self.config.read();
-            match cfg
-                .providers
-                .get(provider_name)
-                .map(|p| p.effective_proxy_for_model(""))
-                .unwrap_or(crate::config::EffectiveProxy::InheritGateway)
-            {
-                crate::config::EffectiveProxy::Custom(url) => Some(url.to_string()),
-                crate::config::EffectiveProxy::Direct => Some(String::new()),
-                crate::config::EffectiveProxy::InheritGateway => cfg.proxy.clone(),
-            }
-        };
-        // Empty string = explicit direct (mirrors create_upstream semantics:
-        // empty/None both mean "no proxy", and the probe builder treats them
-        // identically). Mirror the data-plane rule: no ambient system proxy
-        // unless the deployment opted in — the probe builder never inherits
-        // system proxy, matching the fail-closed posture.
-        let proxy_opt = proxy_url.as_deref().filter(|s| !s.is_empty());
-        ponyllm_core::executor::create_probe_http_client_with_options(proxy_opt)
     }
 
     /// Data-plane egress guard for DIRECT dials (VULN-07/F6, R3): re-validate
@@ -2582,7 +2558,8 @@ impl AppState {
         let cached_provider = prompt.and_then(|p| self.hot_cache.probe_cached_provider(p));
 
         // 0. System One intent-classification routing (when enabled & trigger model matches).
-        if let Some(intent_targets) = self.try_resolve_intent_targets(
+        let now_utc = chrono::Utc::now();
+        if let Some(mut intent_targets) = self.try_resolve_intent_targets(
             parsed,
             prompt,
             strategy,
@@ -2592,7 +2569,10 @@ impl AppState {
             inbound,
             required_modalities,
         ) {
-            return Ok(intent_targets);
+            intent_targets.retain(|t| !crate::model_liveness::is_target_expired(&config, &t.provider_name, &t.physical_model, now_utc));
+            if !intent_targets.is_empty() {
+                return Ok(intent_targets);
+            }
         }
 
         // 1. Nested Routing Groups (`[[gateway.routing_groups]]`, with AutoStandIn)
@@ -2649,7 +2629,8 @@ impl AppState {
                 .providers
                 .get(&t.provider_name)
                 .is_some_and(|p| ponyllm_core::is_off_until_active(p.off_until, now_i64));
-            !paused && !self.is_provider_effectively_spend_capped(&t.provider_name, &config, now)
+            let expired = crate::model_liveness::is_target_expired(&config, &t.provider_name, &t.physical_model, now_utc);
+            !paused && !expired && !self.is_provider_effectively_spend_capped(&t.provider_name, &config, now)
         });
 
         Ok(resolved)
@@ -4048,6 +4029,7 @@ impl AppState {
     pub fn list_all_models_with_capacity(&self) -> Vec<ListedModel> {
         // One config snapshot for the whole call (contract INV-10 / CAP-12).
         let config = self.config.read();
+        let now_utc = chrono::Utc::now();
         let provider_names = provider_names_ordered(&config.providers);
 
         // 1. Capacity groups (contract §4.1): contribution set is every
@@ -4065,6 +4047,9 @@ impl AppState {
             names.extend(cfg.models.iter().map(String::as_str));
             for name in names {
                 let spec = cfg.get_model_spec(name);
+                if spec.is_expired_at(now_utc) {
+                    continue;
+                }
                 let ctx = parse_context_capacity_tokens(&spec.context_window) as u64;
                 let out = parse_context_capacity_tokens(&spec.max_output) as u64;
                 let group = groups
@@ -4133,6 +4118,9 @@ impl AppState {
                         infer_legacy_protocol(provider_name, &cfg.base_url).to_string()
                     });
                 let spec = cfg.get_model_spec(m);
+                if spec.is_expired_at(now_utc) {
+                    return;
+                }
 
                 let prefixed = format!("{}/{}", provider_name, canonical_m);
                 if !seen.contains(&prefixed) {
@@ -4149,7 +4137,9 @@ impl AppState {
                 }
             };
 
-            if !cfg.default_model.is_empty() {
+            if !cfg.default_model.is_empty()
+                && !cfg.get_model_spec(&cfg.default_model).is_expired_at(now_utc)
+            {
                 add_model_and_alias(&cfg.default_model);
                 let canonical = cfg.default_model.clone();
                 for alias in model_aliases(&canonical) {
@@ -4157,7 +4147,7 @@ impl AppState {
                 }
             }
             for m in &cfg.models {
-                if m != &cfg.default_model {
+                if m != &cfg.default_model && !cfg.get_model_spec(m).is_expired_at(now_utc) {
                     add_model_and_alias(m);
                     for alias in model_aliases(m) {
                         add_model_and_alias(alias);
@@ -4172,6 +4162,9 @@ impl AppState {
         for aggr in &config.aggregate_models {
             let name = aggr.name.trim();
             if name.is_empty() || seen.contains(name) {
+                continue;
+            }
+            if crate::model_liveness::is_aggregate_all_expired(&config, &aggr.chain, now_utc) {
                 continue;
             }
             // Capacity = max over the chain's resolvable entries: an aggregate

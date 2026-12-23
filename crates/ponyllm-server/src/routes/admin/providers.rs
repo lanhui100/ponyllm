@@ -752,6 +752,7 @@ pub async fn handle_admin_delete_provider(
     state.egress_pools.write().remove(&name);
     state.stream_proj.remove_node(&name);
     state.connectivity_sampler.remove_provider(&name);
+    state.model_liveness.remove_provider(&name);
 
     // The deleted provider's upstream is the single most useful fact for a
     // post-incident review, so it goes into `detail` before the value is gone.
@@ -826,6 +827,10 @@ pub async fn handle_admin_provider_models(
                 proxy: m.proxy.clone(),
                 rate_limits: m.rate_limits.map(Into::into),
                 fallbacks: m.fallbacks.clone(),
+                expires_at: m.expires_at.clone(),
+                is_expired: m.is_expired(),
+                lifecycle_note: m.lifecycle_note.clone(),
+                liveness: state.model_liveness.get(&name, &m.name),
             }
         })
         .collect();

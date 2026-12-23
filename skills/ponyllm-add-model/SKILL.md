@@ -54,8 +54,9 @@ curl -s '<UPSTREAM_BASE>/models' | python3 -c "import json,sys; print([m.get('id
 - **新 provider 场景**（目录属于网关上还没有的上游）：目录核对之外还要补三件事——
   ① `POST /api/admin/providers`（`base_url`/`default_protocol`/`strategy`/`billing_mode`）；
   ② `POST /api/admin/keys`（上游 key 进 provider 池，`priority`/`weight`）；
-  ③ 若上游对网关节点所在地域封锁（实测 403 `region not available` 一类）或需固定出口，
-  用 `PUT /api/admin/providers/{name}` 设 **provider 级** `proxy`（模型级不写，契约 I3）。
+  ③ 若上游对网关节点所在地域封锁（实测 403 `region not available` / `not available in your country`）：
+  先查 `GET <GW>/api/admin/proxy/status` 确认 `available=true` 并获取 `proxy_url`（仅支持 `http://`/`https://`，禁止 `socks5`/`socks5h`）。
+  整 provider 均被封锁时用 `PUT /api/admin/providers/{name}` 设 **provider 级** `proxy`；仅单个模型被封锁时在模型 payload 中填 **模型级** `proxy`（网关已支持 `ModelConfig.proxy` 与 egress 校验）。
 
 ### 步骤 2——字段映射（网关字段 ← 上游来源）
 
@@ -71,6 +72,8 @@ curl -s '<UPSTREAM_BASE>/models' | python3 -c "import json,sys; print([m.get('id
 | tier | 容量分级 | `F` 旗舰 / `S` 主力 / `L` 轻量（大小写不敏感，未知回落 S）；free 模型常用 S | `S` |
 | pricing | 价格 | free 模型 `pricing_mode` 小写 `uniform`（`Uniform` 报 400），价格继承 provider 零价，不单独定价 | `uniform` |
 | provider | 归属 | 同上游同 key 池不拆 provider；zen free 一律 `opencode-zen` | `opencode-zen` |
+| proxy | 网关代理状态 | 可选，默认不填（直连）；仅单模型地域封锁时从 `GET /api/admin/proxy/status` 取 `proxy_url` 填入，仅支持 `http://`/`https://`（禁 `socks5`） | `http://127.0.0.1:8899`（仅封锁模型） |
+| expires_at | 活动截止日 / 租期 | 可选，严格 RFC 3339 UTC 未来时间（如 `2026-12-31T23:59:59Z`）；不填表示永不过期，限时/野生免费模型建议填写截止日或默认 14 天租期 | `2026-12-31T23:59:59Z` |
 
 ### 步骤 3——Admin API 写入
 
@@ -103,7 +106,7 @@ curl -s -H "Authorization: Bearer <KEY>" -H "If-Match: $V" -H 'Content-Type: app
 1. 成功 → 201，且 `config_version` +1。
 2. 缺 `If-Match` 或版本过期 → 412 `precondition_failed`：重取 version 再打，不要去猜 version。
 3. `pricing_mode` 大小写错 → 400；provider 不存在 → 404 `provider_not_found`；模型已存在 → 409 `model_already_exists`（改映射走 `PUT /api/admin/models/{name}`，同样带 `If-Match`——fledge 切 chat 即此路径）。
-4. 模型级 `base_url`/`proxy` 默认不填；填了触 egress 策略 → 400 `egress_blocked`。
+4. 模型级 `base_url` 默认不填（填了触 egress 策略 → 400 `egress_blocked`）；模型级 `proxy` 默认不填（直连），仅在单模型地域封锁时从 `GET /api/admin/proxy/status` 取 HTTP(S) `proxy_url` 填入（`socks5`/`socks5h` 或非法地址返回 400 `egress_blocked`）。
 
 ### 步骤 4——验证（写入成功后必跑）
 
@@ -118,8 +121,8 @@ curl -s -H "Authorization: Bearer <KEY>" -H 'Content-Type: application/json' \
 
 - 第 1 条含新模型且字段与步骤 2 一致、第 2 条 200 且内容正确 → 接入完成。
 - 第 2 条报 `400 ModelProtocolUnsupported` → protocol 错了，按 fledge 路径 `PUT protocol=chat` 修复（靠 review 确认）。
-- 第 2 条报 **503 且末因是上游 403 地域/封锁** → 不是模型不可用：给该 provider 配 `proxy` 后重试
-  （tokenharbor 即此形态：直连 403 `region not available`，经 `http://pproxy-host:8899` 200）。
+- 第 2 条报 **503 且末因是上游 403 地域/封锁** → 不是模型不可用：先调 `GET <GW>/api/admin/proxy/status` 获取可用 HTTP(S) `proxy_url`，单模型受限时通过 `PUT /api/admin/models/{name}` 设模型级 `proxy`，整 provider 受限时通过 `PUT /api/admin/providers/{name}` 设 provider 级 `proxy` 后重试
+  （tokenharbor 即此形态：直连 403 `region not available`，经代理 200）。
 - 第 2 条报 **402 balance_zero** 一类 → 免费额度/付费路由二选一错了：改用上游目录的 `:free` 档 id，不要改模型名去适配。
 
 ### 步骤 5——下架（删模型与删 provider）
@@ -143,6 +146,7 @@ curl -s -H "Authorization: Bearer <KEY>" -H 'Content-Type: application/json' \
 - 反例：仅凭第三方帖子说下架就删（无目录 + 直调双证据）→ 拒绝（误判即生产事故）。
 - 反例：TokenHarbor 目录里 `deepseek-v4.1-flash:free` 去掉 `:free` 后缀接入 → 上游 `402 balance_zero`（余额 0）→ 拒绝（免费档必须带后缀，改名即换计费路由）。
 - 反例：上游目录不声明 `max_output` 就照别家填 `16K`/`512K` → 声明值即天花板，填错要么截断要么虚报 → 拒绝（目录缺项实测后与同厂模型对齐，并在报告注明取值依据）。
+- 反例：单模型地域封锁时填入 `socks5://` 代理或绕过 `/api/admin/proxy/status` 乱填不可达地址 → 网关 egress 校验返回 400 `egress_blocked` → 拒绝（只填 `/api/admin/proxy/status` 返回的 HTTP/HTTPS 代理）。
 
 ## 验证与报告
 

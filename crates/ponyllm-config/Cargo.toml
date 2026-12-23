@@ -8,6 +8,7 @@ repository.workspace = true
 description = "Shared TOML configuration model for ponyllm (CLI, server admin API, and tools)"
 
 [dependencies]
+chrono = { workspace = true }
 ponyllm-protocol = { workspace = true }
 ponyllm-core = { workspace = true }
 serde = { workspace = true }

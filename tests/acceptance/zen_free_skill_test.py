@@ -1711,3 +1711,363 @@ def test_x43_negative_error_type_detector():
     )
     for junk in ("FreeTierError", "", "error", "403"):
         assert junk not in ERROR_TYPES, f"判定器自检失败：非法 error_type {junk!r} 被收进枚举"
+
+# ---- Phase 1：模型级地域封锁代理支持 ----
+
+
+def test_p1_plan_with_http_proxy_includes_proxy_and_omits_base_url(sandbox, home):
+    """地域封锁模型传合法 HTTP 代理时，payload 应含 proxy 且仍不含 base_url。"""
+    cp = run_skill(
+        sandbox,
+        home,
+        ["plan", STEP5["id"], "--proxy", "http://127.0.0.1:8899", "--json"],
+        env_key=FAKE_KEY,
+    )
+    assert_exit(cp, 0, "plan --proxy http://127.0.0.1:8899")
+    payload = parse_json_stdout(cp, "plan --proxy")
+    assert payload.get("proxy") == "http://127.0.0.1:8899", f"未写入 proxy：{payload}"
+    assert not has_key(payload, "base_url"), f"I3 仍禁止 base_url：{payload}"
+
+
+def test_p1_plan_with_direct_proxy_omits_proxy(sandbox, home):
+    """--proxy direct 应归一为直连（省略 proxy 字段）。"""
+    cp = run_skill(
+        sandbox,
+        home,
+        ["plan", STEP5["id"], "--proxy", "direct", "--json"],
+        env_key=FAKE_KEY,
+    )
+    assert_exit(cp, 0, "plan --proxy direct")
+    payload = parse_json_stdout(cp, "plan --proxy direct")
+    assert not has_key(payload, "proxy"), f"--proxy direct 不应输出 proxy：{payload}"
+
+
+@pytest.mark.parametrize(
+    "bad_proxy",
+    [
+        "socks5://127.0.0.1:1080",
+        "socks5h://127.0.0.1:1080",
+        "ftp://1.2.3.4:21",
+        "http://127.0.0.1:abc",
+        "http://127.0.0.1:99999",
+        "http://127.0.0.1:",
+        "http://127.0.0.1:8899?foo=bar",
+        "http://127.0.0.1:8899#frag",
+        "http://127.0.0.1:8899\r\nX-Injected: 1",
+        "http://127.0.0.1:8899 bad",
+    ],
+)
+def test_p1_plan_rejects_invalid_or_unsupported_proxy(sandbox, home, bad_proxy):
+    """非法协议、非法端口、query/fragment 或含空白/控制字符的代理必须返回退出码 2。"""
+    cp = run_skill(
+        sandbox,
+        home,
+        ["plan", STEP5["id"], "--proxy", bad_proxy, "--json"],
+        env_key=FAKE_KEY,
+    )
+    assert_exit(cp, 2, f"plan --proxy {bad_proxy!r}")
+    assert cp.stderr.strip(), "拒绝非法代理时 stderr 应给出原因"
+
+
+def test_p1_proxy_userinfo_redacted_in_errors_human_and_gate_evidence(sandbox, home):
+    """含 userinfo 的代理 URL 在错误输出、人读输出与 check-gate evidence 中不得泄露明文凭据。"""
+    # 1. 非法主机名报错不泄露 user:pass
+    bad_cp = run_skill(
+        sandbox,
+        home,
+        ["plan", STEP5["id"], "--proxy", "http://alice:s3cr3t@:8899", "--json"],
+        env_key=FAKE_KEY,
+    )
+    assert_exit(bad_cp, 2, "plan --proxy userinfo bad host")
+    assert "alice" not in bad_cp.stderr and "s3cr3t" not in bad_cp.stderr
+
+    # 2. 人读输出不泄露 user:pass
+    human_cp = run_skill(
+        sandbox,
+        home,
+        ["plan", STEP5["id"], "--proxy", "http://alice:s3cr3t@127.0.0.1:8899"],
+        env_key=FAKE_KEY,
+    )
+    assert_exit(human_cp, 0, "plan human --proxy userinfo")
+    assert "alice" not in human_cp.stdout and "s3cr3t" not in human_cp.stdout
+
+    # 3. check-gate evidence 不泄露 user:pass
+    gate_cp = run_skill(
+        sandbox,
+        home,
+        ["check-gate", STEP5["id"], "--proxy", "http://alice:s3cr3t@127.0.0.1:8899", "--json"],
+        env_key=FAKE_KEY,
+    )
+    assert_exit(gate_cp, 0, "check-gate --proxy userinfo")
+    assert "alice" not in gate_cp.stdout and "s3cr3t" not in gate_cp.stdout
+
+
+def test_p1_check_gate_i3_validates_proxy_scheme_and_rejects_auto(sandbox, home):
+    """check-gate --proxy 对 HTTP(S) PASS，对 socks5 与未解析的 auto FAIL。"""
+    for ok_url in ("http://127.0.0.1:8899", "https://proxy.example.com:8443", "direct"):
+        ok_cp = run_skill(
+            sandbox,
+            home,
+            ["check-gate", STEP5["id"], "--proxy", ok_url, "--json"],
+            env_key=FAKE_KEY,
+        )
+        assert_exit(ok_cp, 0, f"check-gate --proxy {ok_url}")
+        assert require_gate_verdicts(ok_cp, ok_url)["I3"] == "PASS"
+
+    for bad_url in ("socks5://127.0.0.1:1080", "socks5h://127.0.0.1:1080", "auto"):
+        bad_cp = run_skill(
+            sandbox,
+            home,
+            ["check-gate", STEP5["id"], "--proxy", bad_url, "--json"],
+            env_key=FAKE_KEY,
+        )
+        assert_exit(bad_cp, 1, f"check-gate --proxy {bad_url}")
+        assert require_gate_verdicts(bad_cp, bad_url)["I3"] == "FAIL"
+
+
+def test_p1_plan_proxy_auto_uses_separate_gw_key_and_handles_unavailable(sandbox, home):
+    """plan --proxy auto 必须使用独立网关 Admin Key，不得混用上游 zen key，且正确处理 available=false。"""
+    import http.server
+    import subprocess
+    import sys
+    import threading
+
+    script = str(REPO_ROOT / "skills" / "ponyllm-zen-free" / "scripts" / "zen_free.py")
+    admin_key = "gw_admin_secret_999"
+
+    # 缺网关 Admin Key 时 fail-closed（退出码 2）
+    missing_env = {"PATH": os.environ.get("PATH", ""), "HOME": str(home), "OPENCODE_ZEN_KEY": FAKE_KEY}
+    miss_cp = subprocess.run(
+        [sys.executable, script, "plan", STEP5["id"], "--proxy", "auto", "--gw", "http://127.0.0.1:1", "--json"],
+        env=missing_env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert_exit(miss_cp, 2, "plan --proxy auto without gw_key")
+
+    seen_auths = []
+    mode = {"available": True, "proxy_url": "http://127.0.0.1:8899"}
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen_auths.append(self.headers.get("Authorization"))
+            if self.path == "/api/admin/proxy/status":
+                body = json.dumps({
+                    "available": mode["available"],
+                    "proxy_url": mode["proxy_url"],
+                    "proxy_type": "pproxy",
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, *args, **kwargs):
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        ok_env = {
+            "PATH": os.environ.get("PATH", ""),
+            "HOME": str(home),
+            "OPENCODE_ZEN_KEY": FAKE_KEY,
+            "PONYLLM_ADMIN_KEY": admin_key,
+        }
+        cp = subprocess.run(
+            [sys.executable, script, "plan", STEP5["id"], "--proxy", "auto", "--gw", f"http://127.0.0.1:{port}", "--json"],
+            env=ok_env,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert_exit(cp, 0, "plan --proxy auto with admin key")
+        assert seen_auths == [f"Bearer {admin_key}"], f"网关应只收到 Admin Key，实得：{seen_auths}"
+        payload = parse_json_stdout(cp, "plan --proxy auto")
+        assert payload.get("proxy") == "http://127.0.0.1:8899"
+
+        # available=False → EXIT_FAIL(1)
+        mode["available"] = False
+        unavail_cp = subprocess.run(
+            [sys.executable, script, "plan", STEP5["id"], "--proxy", "auto", "--gw", f"http://127.0.0.1:{port}", "--json"],
+            env=ok_env,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert_exit(unavail_cp, 1, "plan --proxy auto when available=false")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_p1_apply_dry_run_and_non_free_have_zero_network_side_effects(sandbox, home):
+    """apply --proxy auto 在 dry-run 或非 -free 模型时绝不触发探活或网关网络调用。"""
+    # 非 -free 模型即使带 --proxy auto 也必须立刻 fail-fast（退出码 1）
+    bad_cp = run_skill(
+        sandbox,
+        home,
+        ["apply", MUSE_PAID["id"], "--proxy", "auto", "--gw", "http://127.0.0.1:1", "--json"],
+        env_key=FAKE_KEY,
+    )
+    assert_exit(bad_cp, 1, "apply non-free --proxy auto fail-fast")
+
+    # dry-run（不带 --confirm-write）即使 --gw 指向不可达端口且无 --gw-key 也能干净退出 0
+    dry_cp = run_skill(
+        sandbox,
+        home,
+        ["apply", STEP5["id"], "--proxy", "auto", "--gw", "http://127.0.0.1:1", "--json"],
+        env_key=FAKE_KEY,
+    )
+    assert_exit(dry_cp, 0, "apply dry-run --proxy auto zero network side effects")
+    payload = parse_json_stdout(dry_cp, "apply dry-run --proxy auto")
+    assert payload.get("name") == STEP5["id"]
+    assert not has_key(payload, "proxy")
+
+
+def test_p1_rejects_plaintext_http_for_remote_gateway(sandbox, home):
+    """非本机回环网关使用明文 http:// 发送 Admin Key 必须被拒绝（退出码 2）。"""
+    import subprocess
+    import sys
+
+    script = str(REPO_ROOT / "skills" / "ponyllm-zen-free" / "scripts" / "zen_free.py")
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(home),
+        "OPENCODE_ZEN_KEY": FAKE_KEY,
+        "PONYLLM_ADMIN_KEY": "gw_admin_secret_999",
+    }
+    cp = subprocess.run(
+        [sys.executable, script, "plan", STEP5["id"], "--proxy", "auto", "--gw", "http://example.com:8080", "--json"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert_exit(cp, 2, "remote http:// gateway rejected")
+    assert "https://" in cp.stderr
+
+
+def test_p1_apply_proxy_auto_confirm_write_direct_and_proxy_branches(home):
+    """apply --proxy auto --confirm-write：probe 走代理时查 /api/admin/proxy/status 并写入 proxy；直连时不查代理接口。"""
+    import http.server
+    import importlib.util
+    import threading
+    from unittest import mock
+
+    script_path = REPO_ROOT / "skills" / "ponyllm-zen-free" / "scripts" / "zen_free.py"
+    spec = importlib.util.spec_from_file_location("zen_free_mod_p1", script_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    admin_key = "gw_admin_apply_key"
+    events = {"get_paths": [], "posted": []}
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            events["get_paths"].append((self.path, self.headers.get("Authorization")))
+            if self.path == "/api/admin/proxy/status":
+                body = json.dumps({"available": True, "proxy_url": "http://127.0.0.1:8899"}).encode("utf-8")
+            elif self.path == "/api/admin/overview":
+                body = json.dumps({"config_version": 42}).encode("utf-8")
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length)
+            events["posted"].append((self.path, self.headers.get("If-Match"), json.loads(raw.decode("utf-8"))))
+            body = json.dumps({"config_version": 43}).encode("utf-8")
+            self.send_response(201)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args, **kwargs):
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        catalog = {STEP5["id"]: STEP5}
+        with mock.patch.object(mod, "load_catalog", return_value=catalog),              mock.patch.dict(os.environ, {"OPENCODE_ZEN_KEY": FAKE_KEY, "PONYLLM_ADMIN_KEY": admin_key}):
+            # 1) probe 走代理（模拟 geo_blocked 切代理成功）
+            with mock.patch.object(mod, "run_probe", return_value={"ok": True, "protocol": "chat", "transport": "proxy"}):
+                rc = mod.main([
+                    "apply", STEP5["id"], "--proxy", "auto",
+                    "--gw", f"http://127.0.0.1:{port}", "--confirm-write", "--json",
+                ])
+            assert rc == 0
+            assert ("/api/admin/proxy/status", f"Bearer {admin_key}") in events["get_paths"]
+            assert events["posted"][-1][2].get("proxy") == "http://127.0.0.1:8899"
+
+            # 2) probe 直连成功 → 不应请求 /api/admin/proxy/status，payload 不含 proxy
+            events["get_paths"].clear()
+            events["posted"].clear()
+            with mock.patch.object(mod, "run_probe", return_value={"ok": True, "protocol": "chat", "transport": "direct"}):
+                rc2 = mod.main([
+                    "apply", STEP5["id"], "--proxy", "auto",
+                    "--gw", f"http://127.0.0.1:{port}", "--confirm-write", "--json",
+                ])
+            assert rc2 == 0
+            assert not any(p == "/api/admin/proxy/status" for p, _ in events["get_paths"])
+            assert "proxy" not in events["posted"][-1][2]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+# ---- Phase 2：Skill --expires-at 与 --ttl 有效期参数 ----
+
+
+def test_p2_plan_with_ttl_and_expires_at(sandbox, home):
+    """plan --ttl 7d 与 --expires-at 均输出规范化 UTC RFC 3339 expires_at。"""
+    cp_ttl = run_skill(sandbox, home, ["plan", STEP5["id"], "--ttl", "7d", "--json"], env_key=FAKE_KEY)
+    assert_exit(cp_ttl, 0, "plan --ttl 7d")
+    p_ttl = parse_json_stdout(cp_ttl, "plan --ttl 7d")
+    assert isinstance(p_ttl.get("expires_at"), str) and p_ttl["expires_at"].endswith("Z")
+
+    cp_exp = run_skill(
+        sandbox,
+        home,
+        ["plan", STEP5["id"], "--expires-at", "2099-01-01T08:00:00+08:00", "--json"],
+        env_key=FAKE_KEY,
+    )
+    assert_exit(cp_exp, 0, "plan --expires-at +08:00")
+    p_exp = parse_json_stdout(cp_exp, "plan --expires-at")
+    assert p_exp.get("expires_at") == "2099-01-01T00:00:00Z"
+
+
+@pytest.mark.parametrize(
+    "bad_args",
+    [
+        ["--ttl", "7d", "--expires-at", "2099-01-01T00:00:00Z"],
+        ["--ttl", "0d"],
+        ["--ttl", "abc"],
+        ["--expires-at", "2020-01-01T00:00:00Z"],
+        ["--expires-at", "2099-01-01T00:00:00"],
+        ["--expires-at", "not-a-date"],
+    ],
+)
+def test_p2_plan_rejects_invalid_or_conflicting_expiry(sandbox, home, bad_args):
+    """互斥参数、非法格式、缺时区或过去时间均返回退出码 2。"""
+    cp = run_skill(sandbox, home, ["plan", STEP5["id"], *bad_args, "--json"], env_key=FAKE_KEY)
+    assert_exit(cp, 2, f"plan {bad_args}")
+    assert cp.stderr.strip()

@@ -74,9 +74,25 @@ pub struct ModelSpec {
     /// Optional ordered model fallbacks when this model fails upstream or exhausts its providers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fallbacks: Vec<String>,
+    /// Optional RFC 3339 UTC expiration timestamp (`None` = never expires).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+    /// Optional lifecycle provenance/source note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle_note: Option<String>,
 }
 
 impl ModelSpec {
+    /// Returns true if this model's `expires_at` timestamp is at or before `now`.
+    pub fn is_expired_at(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
+        ponyllm_config::is_expires_at_expired(self.expires_at.as_deref(), now)
+    }
+
+    /// Returns true if this model is currently expired.
+    pub fn is_expired(&self) -> bool {
+        self.is_expired_at(chrono::Utc::now())
+    }
+
     pub fn thinking_spec(&self) -> ModelThinkingSpec {
         let inferred = ModelThinkingSpec::infer_from_model_name(&self.name);
         let default_effort = self.thinking_default.unwrap_or(inferred.default_effort);
@@ -117,6 +133,8 @@ impl Default for ModelSpec {
             timeout_secs: None,
             rate_limits: None,
             fallbacks: Vec::new(),
+            expires_at: None,
+            lifecycle_note: None,
         }
     }
 }
@@ -319,6 +337,8 @@ impl ProviderConfig {
             timeout_secs: None,
             rate_limits: None,
             fallbacks: Vec::new(),
+            expires_at: None,
+            lifecycle_note: None,
         }
     }
 
@@ -475,6 +495,8 @@ pub struct GatewayConfig {
     pub bind_addr: String,
     pub api_key: String,
     pub providers: HashMap<String, ProviderConfig>,
+    #[serde(default)]
+    pub model_lifecycle: ponyllm_config::ModelLifecycleConfig,
     pub max_retries: usize,
     pub flight_recorder_capacity: usize,
     /// Total wall-clock budget for one upstream call, in seconds (default 1200 =
@@ -692,6 +714,7 @@ impl Default for GatewayConfig {
             bind_addr: "127.0.0.1:8080".to_string(),
             api_key: String::new(),
             providers: HashMap::new(),
+            model_lifecycle: ponyllm_config::ModelLifecycleConfig::default(),
             max_retries: 3,
             flight_recorder_capacity: 100,
             upstream_timeout_secs: default_upstream_timeout_secs(),

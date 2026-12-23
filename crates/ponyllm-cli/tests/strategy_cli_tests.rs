@@ -41,6 +41,8 @@ fn test_model_config_tier_and_pricing_serialization() {
         proxy: None,
         timeout_secs: None,
         fallbacks: Vec::new(),
+        expires_at: None,
+        lifecycle_note: None,
     };
 
     let m_inherit = ModelConfig {
@@ -69,6 +71,8 @@ fn test_model_config_tier_and_pricing_serialization() {
         proxy: None,
         timeout_secs: None,
         fallbacks: Vec::new(),
+        expires_at: None,
+        lifecycle_note: None,
     };
 
 

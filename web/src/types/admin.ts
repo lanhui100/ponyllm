@@ -64,6 +64,20 @@ export interface PricingPeriod {
   include_weekends?: boolean;
 }
 
+export type ModelLivenessStatus = 'unknown' | 'healthy' | 'degraded' | 'inactive';
+
+export interface ModelLivenessView {
+  status: ModelLivenessStatus;
+  last_probed_at?: string | null;
+  last_live_traffic_at?: string | null;
+  last_ok_at?: string | null;
+  last_latency_ms?: number | null;
+  last_http_status?: number | null;
+  last_error_code?: string | null;
+  last_error_message?: string | null;
+  consecutive_failures: number;
+}
+
 export interface ModelView {
   provider?: string;
   name: string;
@@ -94,6 +108,14 @@ export interface ModelView {
   rate_limits?: RateLimits | null;
   /** 该模型的跨模型降级链（后端 `ModelSpec.fallbacks`，按序尝试）。 */
   fallbacks?: string[] | null;
+  /** 可选过期时间（RFC 3339 UTC），到期后自动从路由和 /v1/models 下线。 */
+  expires_at?: string | null;
+  /** 服务端计算的当前是否已过期标记。 */
+  is_expired?: boolean;
+  /** 生命周期备注（如限免活动截止说明）。 */
+  lifecycle_note?: string | null;
+  /** 定时拨测 / 真实流量观测得到的模型存活状态。 */
+  liveness?: ModelLivenessView | null;
 }
 
 export interface UpstreamModelItem {
@@ -343,6 +365,10 @@ export interface CreateModelPayload {
   priority?: number | null;
   /** 短窗频率限额（RPM/TPM/窗口/并发）。 */
   rate_limits?: RateLimits | null;
+  /** 可选过期时间（RFC 3339 UTC），传 "" 或 "never" 表示永久。 */
+  expires_at?: string | null;
+  /** 可选生命周期备注（最长 512 字符）。 */
+  lifecycle_note?: string | null;
 }
 
 export interface UpdateModelPayload {
@@ -370,6 +396,10 @@ export interface UpdateModelPayload {
   priority?: number | null;
   /** 短窗频率限额（RPM/TPM/窗口/并发），null 时服务商按该字段是否配置决定是否覆盖 heredoc provider 默认。 */
   rate_limits?: RateLimits | null;
+  /** 可选过期时间（RFC 3339 UTC）；缺省保持不变，传 "" 或 "never" 清除为永久。 */
+  expires_at?: string | null;
+  /** 可选生命周期备注（最长 512 字符）；传 "" 清除。 */
+  lifecycle_note?: string | null;
 }
 
 export interface CreateKeyPayload {

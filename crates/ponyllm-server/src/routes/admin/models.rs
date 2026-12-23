@@ -42,6 +42,77 @@ const HOT_RELOAD_MS: u64 = crate::state::FILE_CONFIG_POLL_MS;
 
 use super::*;
 
+/// Validate an optional `expires_at` input for Admin Create/Update model endpoints.
+/// - `None` -> `Ok(None)` (leave unset / unchanged)
+/// - `Some("")` or `Some("never")` -> `Ok(Some(None))` (explicitly clear expiry)
+/// - `Some(ts)` -> parses RFC 3339, rejects past timestamps (`expires_at_in_past`),
+///   normalizes to canonical UTC RFC 3339 (`YYYY-MM-DDTHH:MM:SSZ`).
+fn parse_admin_expires_at(
+    raw: Option<&str>,
+) -> Result<Option<Option<String>>, (StatusCode, Json<serde_json::Value>)> {
+    let Some(s) = raw else {
+        return Ok(None);
+    };
+    let trimmed = s.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("never") {
+        return Ok(Some(None));
+    }
+    let dt = ponyllm_config::parse_expires_at(trimmed).map_err(|msg| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": {"message": msg, "code": "invalid_expires_at"}})),
+        )
+    })?;
+    if dt <= chrono::Utc::now() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": {
+                "message": format!(
+                    "expires_at '{}' must be in the future (UTC)",
+                    trimmed.chars().take(64).collect::<String>()
+                ),
+                "code": "expires_at_in_past"
+            }})),
+        ));
+    }
+    Ok(Some(Some(
+        dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+    )))
+}
+
+const MAX_LIFECYCLE_NOTE_CHARS: usize = 512;
+
+fn parse_admin_lifecycle_note(
+    raw: Option<&str>,
+) -> Result<Option<Option<String>>, (StatusCode, Json<serde_json::Value>)> {
+    let Some(s) = raw else {
+        return Ok(None);
+    };
+    let trimmed = s.trim();
+    if trimmed.is_empty() {
+        return Ok(Some(None));
+    }
+    if trimmed.chars().count() > MAX_LIFECYCLE_NOTE_CHARS {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": {
+                "message": format!("lifecycle_note exceeds maximum length of {} characters", MAX_LIFECYCLE_NOTE_CHARS),
+                "code": "invalid_lifecycle_note"
+            }})),
+        ));
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": {
+                "message": "lifecycle_note must not contain control characters",
+                "code": "invalid_lifecycle_note"
+            }})),
+        ));
+    }
+    Ok(Some(Some(trimmed.to_string())))
+}
+
 #[utoipa::path(get, path = "/api/admin/models", responses((status = 200, body = [ModelView])))]
 pub async fn handle_admin_models(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let cfg = state.config.read();
@@ -84,6 +155,10 @@ pub async fn handle_admin_models(State(state): State<Arc<AppState>>) -> impl Int
                 proxy: m.proxy.clone(),
                 rate_limits: m.rate_limits.map(Into::into),
                 fallbacks: m.fallbacks.clone(),
+                expires_at: m.expires_at.clone(),
+                is_expired: m.is_expired(),
+                lifecycle_note: m.lifecycle_note.clone(),
+                liveness: state.model_liveness.get(p_name, &m.name),
             });
         }
     }
@@ -258,6 +333,18 @@ pub async fn handle_admin_create_model(
             .into_response();
     }
 
+    let expires_at: Option<String> = match parse_admin_expires_at(payload.expires_at.as_deref()) {
+        Ok(Some(val)) => val,
+        Ok(None) => None,
+        Err(resp) => return resp.into_response(),
+    };
+    let lifecycle_note: Option<String> =
+        match parse_admin_lifecycle_note(payload.lifecycle_note.as_deref()) {
+            Ok(Some(v)) => v,
+            Ok(None) => None,
+            Err(resp) => return resp.into_response(),
+        };
+
     let m_cfg = ModelConfig {
         rate_limits: payload.rate_limits.map(Into::into),
         name: model_name.clone(),
@@ -290,6 +377,8 @@ pub async fn handle_admin_create_model(
         proxy: model_proxy.clone(),
         timeout_secs: payload.timeout_secs,
         fallbacks: payload.fallbacks.clone().unwrap_or_default(),
+        expires_at: expires_at.clone(),
+        lifecycle_note: lifecycle_note.clone(),
     };
 
     p_sec.models.push(model_name.clone());
@@ -331,6 +420,8 @@ pub async fn handle_admin_create_model(
         proxy: model_proxy.clone(),
         timeout_secs: payload.timeout_secs,
         fallbacks: payload.fallbacks.clone().unwrap_or_default(),
+        expires_at: expires_at.clone(),
+        lifecycle_note: lifecycle_note.clone(),
     };
 
     let spec_obj = m_spec.thinking_spec();
@@ -394,6 +485,10 @@ pub async fn handle_admin_create_model(
             proxy: model_proxy,
             rate_limits: payload.rate_limits,
             fallbacks: payload.fallbacks.clone().unwrap_or_default(),
+            expires_at: expires_at.clone(),
+            is_expired: ponyllm_config::is_expires_at_expired(expires_at.as_deref(), chrono::Utc::now()),
+            lifecycle_note,
+            liveness: None,
         }),
     )
         .into_response()
@@ -521,6 +616,8 @@ pub async fn handle_admin_update_model(
             proxy: None,
             timeout_secs: None,
             fallbacks: Vec::new(),
+            expires_at: None,
+            lifecycle_note: None,
         });
 
     if let Some(ref t) = payload.tier {
@@ -646,6 +743,17 @@ pub async fn handle_admin_update_model(
         }
     }
 
+    match parse_admin_expires_at(payload.expires_at.as_deref()) {
+        Ok(Some(val)) => existing_config.expires_at = val,
+        Ok(None) => {}
+        Err(resp) => return resp.into_response(),
+    }
+    match parse_admin_lifecycle_note(payload.lifecycle_note.as_deref()) {
+        Ok(Some(new_note)) => existing_config.lifecycle_note = new_note,
+        Ok(None) => {}
+        Err(resp) => return resp.into_response(),
+    }
+
     p_sec.model_configs.retain(|m| m.name != name);
     p_sec.model_configs.push(existing_config.clone());
     if !p_sec.models.contains(&name) {
@@ -683,6 +791,8 @@ pub async fn handle_admin_update_model(
         proxy: existing_config.proxy.clone(),
         timeout_secs: existing_config.timeout_secs,
         fallbacks: existing_config.fallbacks.clone(),
+        expires_at: existing_config.expires_at.clone(),
+        lifecycle_note: existing_config.lifecycle_note.clone(),
     };
 
     let spec_obj = m_spec.thinking_spec();
@@ -717,6 +827,7 @@ pub async fn handle_admin_update_model(
 
     tracing::info!(provider = %target_provider_name, model = %name, "admin updated model");
 
+    let liveness = state.model_liveness.get(&target_provider_name, &name);
     Json(ModelView {
         provider: target_provider_name.clone(),
         name,
@@ -753,6 +864,10 @@ pub async fn handle_admin_update_model(
         proxy: existing_config.proxy.clone(),
         rate_limits: existing_config.rate_limits.map(Into::into),
         fallbacks: existing_config.fallbacks.clone(),
+        is_expired: ponyllm_config::is_expires_at_expired(existing_config.expires_at.as_deref(), chrono::Utc::now()),
+        expires_at: existing_config.expires_at,
+        lifecycle_note: existing_config.lifecycle_note,
+        liveness,
     })
     .into_response()
 }
@@ -841,6 +956,7 @@ pub async fn handle_admin_delete_model(
             p_cfg.default_model = new_def.clone();
         }
     }
+    state.model_liveness.remove_model(&target_provider_name, &name);
 
     write_admin_audit(
         &state,
@@ -949,34 +1065,68 @@ pub async fn handle_admin_test_model(
             .into_response();
     }
 
+    let test_view = probe_single_model(&state, &target_provider_name, &p_sec, &name).await;
+
+    if crate::model_liveness::model_still_configured(&state, &target_provider_name, &name) {
+        let threshold = state.config.read().model_lifecycle.probe_inactive_threshold;
+        let updated = state.model_liveness.record_probe_result(
+            &target_provider_name,
+            &name,
+            &test_view,
+            threshold,
+            chrono::Utc::now(),
+        );
+        let prov_bg = target_provider_name.clone();
+        let model_bg = name.clone();
+        tokio::spawn(async move {
+            crate::model_liveness::persist_liveness_to_pg(&prov_bg, &model_bg, &updated).await;
+        });
+    }
+
+    Json(test_view).into_response()
+}
+
+/// Shared single-model availability probe used by both `POST /api/admin/models/{name}/test`
+/// and the background scheduled liveness prober (`model_liveness::run_liveness_probe_sweep_once`).
+/// Uses model-level proxy inheritance (`probe_http_client_for_model`) and never follows redirects.
+pub async fn probe_single_model(
+    state: &Arc<AppState>,
+    target_provider_name: &str,
+    p_sec: &ponyllm_config::ProviderSection,
+    name: &str,
+) -> ModelTestView {
     // Credential: the provider's first stored key. Deterministic and
     // desensitized — raw material is only used in request headers, never
     // logged.
     let Some(key_sec) = p_sec.keys.first().cloned() else {
-        return Json(ModelTestView {
+        return ModelTestView {
             success: false,
             latency_ms: 0,
             http_status: None,
             error_code: Some("no_credentials".to_string()),
             message: format!("provider '{target_provider_name}' has no keys configured"),
-        })
-        .into_response();
+        };
     };
 
-    // Effective protocol: model-level override > provider default > legacy
+    // Effective base_url & protocol: model-level override > provider default > legacy
     // URL heuristic (mirrors the data-plane resolution).
-    let target_protocol = p_sec
-        .get_model_config(&name)
+    let m_cfg = p_sec.get_model_config(name);
+    let effective_base_url = m_cfg
+        .base_url
+        .as_deref()
+        .filter(|u| !u.trim().is_empty())
+        .unwrap_or(&p_sec.base_url);
+    let target_protocol = m_cfg
         .protocol
         .or(p_sec.default_protocol)
         .unwrap_or_else(|| {
-            if p_sec.base_url.contains("anthropic") {
+            if effective_base_url.contains("anthropic") {
                 UpstreamProtocol::Anthropic
             } else {
                 UpstreamProtocol::Chat
             }
         });
-    let is_antigravity = key_sec.is_antigravity(p_sec.default_protocol, &target_provider_name);
+    let is_antigravity = key_sec.is_antigravity(p_sec.default_protocol, target_provider_name);
 
     // If antigravity, we can verify model availability directly by checking whether the model
     // is active in the upstream quota/account snapshot, or by doing a quota probe.
@@ -985,31 +1135,29 @@ pub async fn handle_admin_test_model(
     if is_antigravity {
         let cred = match key_sec.to_antigravity_credential() {
             Ok(c) => c,
-            Err(e) => {
-                return Json(ModelTestView {
+            Err(_) => {
+                return ModelTestView {
                     success: false,
                     latency_ms: 0,
                     http_status: None,
                     error_code: Some("invalid_credential".to_string()),
-                    message: format!("Invalid Antigravity credential: {}", e),
-                })
-                .into_response();
+                    message: "Invalid Antigravity credential".to_string(),
+                };
             }
         };
-        let base_url = p_sec.base_url.clone();
+        let base_url = effective_base_url.to_string();
         if let Err(reason) = crate::egress::check_probe_url(&base_url).await {
-            return Json(ModelTestView {
+            return ModelTestView {
                 success: false,
                 latency_ms: 0,
                 http_status: None,
                 error_code: Some("egress_blocked".to_string()),
                 message: format!("probe target blocked by egress policy: {}", reason),
-            })
-            .into_response();
+            };
         }
         let pool_mgr = {
             let pools = state.pools.read();
-            pools.get(&target_provider_name).and_then(|pool| {
+            pools.get(target_provider_name).and_then(|pool| {
                 pool.snapshot_keys()
                     .into_iter()
                     .find(|entry| entry.id == key_sec.id)
@@ -1022,13 +1170,13 @@ pub async fn handle_admin_test_model(
             let m = Arc::new(ponyllm_core::pool::AntigravityTokenManager::new(
                 &key_sec.id,
                 cred,
-                state.http_client_for_provider(&target_provider_name),
+                state.http_client_for_provider(target_provider_name),
             ));
-            attach_rotation_hook(&state, &target_provider_name, &m);
+            attach_rotation_hook(state, target_provider_name, &m);
             m
         };
         let start = Instant::now();
-        let probe_client = state.probe_http_client_for_provider(&target_provider_name);
+        let probe_client = state.probe_http_client_for_model(target_provider_name, name);
         return match mgr
             .with_client(&probe_client)
             .fetch_quota(Some(&base_url))
@@ -1036,13 +1184,13 @@ pub async fn handle_admin_test_model(
         {
             Ok(snapshot) => {
                 let latency_ms = start.elapsed().as_millis() as u64;
-                let clean_name = ponyllm_core::canonicalize_model_name(&name);
+                let clean_name = ponyllm_core::canonicalize_model_name(name);
                 // Check if model exists in snapshot or if quota allows
-                let found_model = snapshot.models.get(&name)
+                let found_model = snapshot.models.get(name)
                     .or_else(|| snapshot.models.get(&clean_name))
                     .or_else(|| {
                         snapshot.models.iter().find_map(|(k, v)| {
-                            if k.contains(&name) || name.contains(k) || k.contains(&clean_name) || clean_name.contains(k) {
+                            if k.contains(name) || name.contains(k) || k.contains(&clean_name) || clean_name.contains(k) {
                                 Some(v)
                             } else {
                                 None
@@ -1064,34 +1212,31 @@ pub async fn handle_admin_test_model(
                                 }
                             })
                             .unwrap_or_else(|| "未知".to_string());
-                        Json(ModelTestView {
+                        ModelTestView {
                             success: false,
                             latency_ms,
                             http_status: Some(429),
                             error_code: Some("rate_limited".to_string()),
                             message: format!("quota exhausted for model '{}' (resets in {})", name, reset_desc),
-                        })
-                        .into_response()
+                        }
                     } else {
-                        Json(ModelTestView {
+                        ModelTestView {
                             success: true,
                             latency_ms,
                             http_status: Some(200),
                             error_code: None,
                             message: "probe ok".to_string(),
-                        })
-                        .into_response()
+                        }
                     }
                 } else {
                     // Even if not explicitly listed in per-model map (e.g. customized aliased model), the account itself is valid and connected
-                    Json(ModelTestView {
+                    ModelTestView {
                         success: true,
                         latency_ms,
                         http_status: Some(200),
                         error_code: None,
                         message: "probe ok".to_string(),
-                    })
-                    .into_response()
+                    }
                 }
             }
             Err(e) => {
@@ -1100,67 +1245,85 @@ pub async fn handle_admin_test_model(
                     ponyllm_core::error::CoreError::UpstreamStatusError { status, .. } => Some(status.as_u16()),
                     _ => None,
                 };
-                Json(ModelTestView {
+                let safe_msg = match status_code {
+                    Some(code) => format!("antigravity probe failed (HTTP {code})"),
+                    None => "antigravity probe failed (upstream error)".to_string(),
+                };
+                ModelTestView {
                     success: false,
                     latency_ms,
                     http_status: status_code,
                     error_code: Some("upstream_error".to_string()),
-                    message: format!("antigravity probe failed: {e}"),
-                })
-                .into_response()
+                    message: safe_msg,
+                }
             }
         };
     }
 
-    // Determine the dial target URL based on protocol
-    let probe_url = if let Some(ref chat) = p_sec.chat_url {
+    // Determine the dial target URL based on protocol (honoring model-level base_url override)
+    let has_model_base_override = m_cfg
+        .base_url
+        .as_deref()
+        .is_some_and(|u| !u.trim().is_empty());
+    let probe_url = if let (false, Some(chat)) = (has_model_base_override, p_sec.chat_url.as_ref()) {
         chat.clone()
     } else {
         match target_protocol {
-            UpstreamProtocol::Anthropic => p_sec
-                .messages_url
-                .clone()
-                .unwrap_or_else(|| ponyllm_core::normalize_messages_url(&p_sec.base_url)),
-            UpstreamProtocol::Responses => p_sec
-                .responses_url
-                .clone()
-                .unwrap_or_else(|| ponyllm_core::normalize_responses_url(&p_sec.base_url)),
-            _ => ponyllm_core::normalize_chat_completions_url(&p_sec.base_url),
+            UpstreamProtocol::Anthropic => {
+                if !has_model_base_override {
+                    p_sec
+                        .messages_url
+                        .clone()
+                        .unwrap_or_else(|| ponyllm_core::normalize_messages_url(effective_base_url))
+                } else {
+                    ponyllm_core::normalize_messages_url(effective_base_url)
+                }
+            }
+            UpstreamProtocol::Responses => {
+                if !has_model_base_override {
+                    p_sec
+                        .responses_url
+                        .clone()
+                        .unwrap_or_else(|| ponyllm_core::normalize_responses_url(effective_base_url))
+                } else {
+                    ponyllm_core::normalize_responses_url(effective_base_url)
+                }
+            }
+            _ => ponyllm_core::normalize_chat_completions_url(effective_base_url),
         }
     };
 
     if let Err(reason) = crate::egress::check_probe_url(&probe_url).await {
-        return Json(ModelTestView {
+        return ModelTestView {
             success: false,
             latency_ms: 0,
             http_status: None,
             error_code: Some("egress_blocked".to_string()),
             message: format!("probe target blocked by egress policy: {}", reason),
-        })
-        .into_response();
+        };
     }
 
     // Build request body according to protocol
     let mut body = match target_protocol {
         UpstreamProtocol::Anthropic => json!({
-            "model": ponyllm_core::canonicalize_model_name(&name),
+            "model": ponyllm_core::canonicalize_model_name(name),
             "messages": [{"role": "user", "content": "hi"}],
             "max_tokens": 1,
         }),
         UpstreamProtocol::Responses => json!({
-            "model": ponyllm_core::canonicalize_model_name(&name),
+            "model": ponyllm_core::canonicalize_model_name(name),
             "input": [{"role": "user", "content": "hi"}],
             "max_output_tokens": 1,
         }),
         _ => json!({
-            "model": ponyllm_core::canonicalize_model_name(&name),
+            "model": ponyllm_core::canonicalize_model_name(name),
             "messages": [{"role": "user", "content": "hi"}],
             "max_tokens": 1,
             "stream": false,
         }),
     };
 
-    let is_zen_free = ponyllm_core::executor::is_opencode_zen_target(&target_provider_name, &probe_url)
+    let is_zen_free = ponyllm_core::executor::is_opencode_zen_target(target_provider_name, &probe_url)
         && name.ends_with("-free");
 
     // Inject opencode zen agent tools if targeting opencode zen with a free model
@@ -1188,7 +1351,7 @@ pub async fn handle_admin_test_model(
     let start = Instant::now();
 
     // Use provider-specific probe HTTP client that inherits provider's proxy config!
-    let probe_client = state.probe_http_client_for_provider(&target_provider_name);
+    let probe_client = state.probe_http_client_for_model(target_provider_name, name);
     let ua_str = if is_zen_free {
         "opencode/1.18.35 (Linux; x64)"
     } else {
@@ -1288,6 +1451,6 @@ pub async fn handle_admin_test_model(
         "admin model dial-test completed"
     );
 
-    Json(test_view).into_response()
+    test_view
 }
 

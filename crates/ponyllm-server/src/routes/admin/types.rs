@@ -260,6 +260,18 @@ pub struct ModelView {
     /// write path accepted this field long before the read path exposed it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fallbacks: Vec<String>,
+    /// Optional RFC 3339 UTC expiration timestamp (`None` = never expires).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+    /// Computed flag: true when `expires_at` is set and `<= now`.
+    #[serde(default)]
+    pub is_expired: bool,
+    /// Optional lifecycle provenance/source note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle_note: Option<String>,
+    /// Latest scheduled or manual liveness probe status (`None` if never probed or seen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub liveness: Option<crate::model_liveness::ModelLivenessView>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -555,6 +567,12 @@ pub struct CreateModelPayload {
     pub rate_limits: Option<AdminRateLimits>,
     #[serde(default)]
     pub fallbacks: Option<Vec<String>>,
+    /// Optional RFC 3339 UTC expiration timestamp (`None` = never expires).
+    #[serde(default)]
+    pub expires_at: Option<String>,
+    /// Optional lifecycle provenance/source note.
+    #[serde(default)]
+    pub lifecycle_note: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -616,6 +634,12 @@ pub struct UpdateModelPayload {
     pub rate_limits: Option<Option<AdminRateLimits>>,
     #[serde(default)]
     pub fallbacks: Option<Vec<String>>,
+    /// Optional RFC 3339 UTC expiration timestamp (`None` = never expires).
+    #[serde(default)]
+    pub expires_at: Option<String>,
+    /// Optional lifecycle provenance/source note.
+    #[serde(default)]
+    pub lifecycle_note: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

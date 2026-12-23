@@ -1466,9 +1466,7 @@ fn handle_modal_key(app: &mut TuiApp, key: KeyCode, modifiers: KeyModifiers) {
                             thinking_default: None,
                             thinking_max: None,
                             thinking_efforts: std::collections::BTreeMap::new(),
-                            proxy: None,
-                            timeout_secs: None,
-                            fallbacks: Vec::new(),
+                            ..Default::default()
                         };
 
 
@@ -1665,9 +1663,7 @@ fn handle_modal_key(app: &mut TuiApp, key: KeyCode, modifiers: KeyModifiers) {
                     thinking_default: None,
                     thinking_max: None,
                     thinking_efforts: std::collections::BTreeMap::new(),
-                    proxy: None,
-                    timeout_secs: None,
-                    fallbacks: Vec::new(),
+                    ..Default::default()
                 };
 
 

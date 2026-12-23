@@ -2870,6 +2870,8 @@ fn priority_provider(
                 proxy: None,
                 timeout_secs: None,
                 fallbacks: Vec::new(),
+                expires_at: None,
+                lifecycle_note: None,
             }],
             default_protocol: Some(UpstreamProtocol::Chat),
             chat_url: None,

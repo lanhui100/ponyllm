@@ -73,14 +73,32 @@ pub fn load_lock_roots() -> rustls::RootCertStore {
     store
 }
 
-/// Build the canonical `postgres_rustls::MakeTlsConnector` using [`load_lock_roots`].
+static CACHED_LOCK_TLS_CONFIG: std::sync::OnceLock<
+    parking_lot::Mutex<Option<(Option<String>, std::sync::Arc<rustls::ClientConfig>)>>,
+> = std::sync::OnceLock::new();
+
+/// Build the canonical `postgres_rustls::MakeTlsConnector` using [`load_lock_roots`],
+/// caching the `rustls::ClientConfig` keyed by `PONYLLM_LOCK_CA_FILE` to avoid
+/// reloading OS native certs and CA files on every PostgreSQL connection.
 pub fn build_lock_tls_connector() -> postgres_rustls::MakeTlsConnector {
-    let config = rustls::ClientConfig::builder()
-        .with_root_certificates(load_lock_roots())
-        .with_no_client_auth();
-    postgres_rustls::MakeTlsConnector::new(tokio_rustls::TlsConnector::from(
-        std::sync::Arc::new(config),
-    ))
+    let ca_key = std::env::var("PONYLLM_LOCK_CA_FILE")
+        .ok()
+        .filter(|v| !v.trim().is_empty());
+    let cache = CACHED_LOCK_TLS_CONFIG.get_or_init(|| parking_lot::Mutex::new(None));
+    let mut guard = cache.lock();
+    let cfg = match guard.as_ref() {
+        Some((cached_key, cached_cfg)) if *cached_key == ca_key => cached_cfg.clone(),
+        _ => {
+            let built = std::sync::Arc::new(
+                rustls::ClientConfig::builder()
+                    .with_root_certificates(load_lock_roots())
+                    .with_no_client_auth(),
+            );
+            *guard = Some((ca_key, built.clone()));
+            built
+        }
+    };
+    postgres_rustls::MakeTlsConnector::new(tokio_rustls::TlsConnector::from(cfg))
 }
 
 fn spawn_pg_connection<S>(

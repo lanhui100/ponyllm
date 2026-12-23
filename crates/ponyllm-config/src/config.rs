@@ -34,12 +34,17 @@ pub struct ConfigFile {
     /// fail-closed rules and the no-persisted-secret contract.
     #[serde(default)]
     pub commercial: CommercialConfig,
+    /// Model lifecycle governance settings (expiry grace/reaper + scheduled liveness probing).
+    #[serde(default)]
+    pub model_lifecycle: ModelLifecycleConfig,
     /// Monotonic version bumped on every successful admin `ConfigStore::save`
     /// (WEB-03: strategy PUT echoes it; WEB-06 builds If-Match on it). Old
     /// TOMLs without the key deserialize as 0 and are migrated on next save.
     #[serde(default)]
     pub config_version: u64,
 }
+
+pub use crate::lifecycle::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GatewaySection {
@@ -736,6 +741,12 @@ pub struct ModelConfig {
     /// Optional ordered model fallbacks when this model fails upstream or exhausts its providers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fallbacks: Vec<String>,
+    /// Optional RFC 3339 UTC expiration timestamp (`None` = never expires).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+    /// Optional lifecycle provenance/source note (e.g. free tier campaign source).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle_note: Option<String>,
 }
 
 pub fn default_context_window() -> String {
@@ -776,38 +787,22 @@ impl Default for ModelConfig {
             timeout_secs: None,
             rate_limits: None,
             fallbacks: Vec::new(),
+            expires_at: None,
+            lifecycle_note: None,
         }
     }
 }
 
 impl ModelConfig {
+    /// Returns true if this model has an `expires_at` timestamp at or before `now`.
+    pub fn is_expired_at(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
+        is_expires_at_expired(self.expires_at.as_deref(), now)
+    }
+
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            tier: ModelTier::Standard,
-            priority: None,
-            billing_mode: None,
-            context_window: default_context_window(),
-            max_output: default_max_output(),
-            input_types: default_modalities(),
-            output_types: default_modalities(),
-            input_price: None,
-            cached_price: None,
-            output_price: None,
-            pricing_mode: None,
-            pricing_periods: Vec::new(),
-            display_name: None,
-            temperature: None,
-            top_p: None,
-            protocol: None,
-            base_url: None,
-            thinking_default: None,
-            thinking_max: None,
-            thinking_efforts: BTreeMap::new(),
-            proxy: None,
-            timeout_secs: None,
-            rate_limits: None,
-            fallbacks: Vec::new(),
+            ..Self::default()
         }
     }
 
