@@ -157,15 +157,15 @@ function quotaBarWidth(fraction?: number | null): string {
 /** 未知额度条走中性灰，不再伪装红/绿。 */
 function getQuotaProgressColor(fraction?: number | null): { bar: string; text: string; bg: string } {
   if (fraction == null) {
-    return { bar: 'bg-slate-300', text: 'text-slate-400', bg: 'bg-slate-50' };
+    return { bar: 'bg-[var(--surface-track)]', text: 'text-[var(--text-muted)]', bg: 'bg-[var(--surface-inset)]' };
   }
   const f = fraction;
   if (f > 0.3) {
     return { bar: 'bg-[var(--status-success-dot)]', text: 'text-[var(--status-success-fg)]', bg: 'bg-[var(--status-success-bg)]' };
   } else if (f > 0.1) {
-    return { bar: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50' };
+    return { bar: 'bg-[var(--status-warning-bg)]0', text: 'text-[var(--status-warning-fg)]', bg: 'bg-[var(--status-warning-bg)]' };
   } else {
-    return { bar: 'bg-rose-500', text: 'text-rose-700', bg: 'bg-rose-50' };
+    return { bar: 'bg-[var(--status-danger-bg)]0', text: 'text-[var(--status-danger-fg)]', bg: 'bg-[var(--status-danger-bg)]' };
   }
 }
 
@@ -435,7 +435,7 @@ async function handleRefreshAllQuotas() {
         <Icons name="key" size="15" class="text-[var(--text-secondary)]" />
         密钥 ({{ keys.length }})
         <UiTooltip content="网关向该厂商转发请求所使用的 API 密钥池，支持多 Key 负载均衡">
-          <Icons name="info" size="13" class="text-slate-400 hover:text-slate-600 cursor-pointer" />
+          <Icons name="info" size="13" class="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer" />
         </UiTooltip>
       </div>
 
@@ -448,13 +448,13 @@ async function handleRefreshAllQuotas() {
             aria-label="刷新全部账号配额用量"
             :disabled="!adminWriteEnabled || isRefreshingAny"
             data-testid="refresh-antigravity-quota-btn"
-            class="text-amber-600 hover:text-amber-700 hover:bg-amber-50/60"
+            class="text-[var(--status-warning-fg)] hover:text-[var(--status-warning-fg)] hover:bg-[var(--status-warning-bg)]/60"
             @click="handleRefreshAllQuotas"
           >
             <Icons
               name="refresh"
               size="14"
-              :class="isRefreshingAny ? 'animate-spin text-amber-600' : ''"
+              :class="isRefreshingAny ? 'animate-spin text-[var(--status-warning-fg)]' : ''"
             />
           </UiButton>
         </UiTooltip>
@@ -465,7 +465,7 @@ async function handleRefreshAllQuotas() {
           size="sm"
           :disabled="!adminWriteEnabled"
           data-testid="add-antigravity-key-btn"
-          class="text-amber-600 hover:text-amber-700 hover:bg-amber-50/60 font-medium px-2.5 py-1 text-[13px]"
+          class="text-[var(--status-warning-fg)] hover:text-[var(--status-warning-fg)] hover:bg-[var(--status-warning-bg)]/60 font-medium px-2.5 py-1 text-[13px]"
           @click="emit('oauth-antigravity', props.providerName)"
         >
           <Icons name="zap" size="14" />
@@ -476,7 +476,7 @@ async function handleRefreshAllQuotas() {
           size="sm"
           :disabled="!adminWriteEnabled || isAdding"
           data-testid="add-key-btn"
-          class="text-teal-600 hover:text-teal-700 hover:bg-teal-50/60 font-medium px-2.5 py-1 text-[13px]"
+          class="text-[var(--accent-secondary)] hover:text-[var(--status-success-fg)] hover:bg-[var(--status-success-bg)]/60 font-medium px-2.5 py-1 text-[13px]"
           @click="openAddInline"
         >
           <Icons name="plus" size="14" />
@@ -486,7 +486,7 @@ async function handleRefreshAllQuotas() {
           variant="ghost"
           size="icon"
           :aria-label="isExpanded ? '收起密钥列表' : '展开密钥列表'"
-          class="text-slate-400 hover:text-slate-600"
+          class="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           data-testid="toggle-keys-btn"
           @click="isExpanded = !isExpanded"
         >
@@ -500,44 +500,44 @@ async function handleRefreshAllQuotas() {
       <div class="pt-2 space-y-2">
         <!-- 行内平滑展开新建表单 -->
         <UiCollapsible :open="isAdding">
-          <div class="p-4 bg-slate-50/90 rounded-lg border border-slate-200/80 mb-3 text-sm space-y-3">
+          <div class="p-4 bg-[var(--surface-inset)] rounded-lg border border-[var(--border-subtle)] mb-3 text-sm space-y-3">
             <div class="flex items-center justify-between">
-              <span class="font-semibold text-slate-900 text-sm">新建密钥</span>
+              <span class="font-semibold text-[var(--text-primary)] text-sm">新建密钥</span>
               <button
                 type="button"
-                class="text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
+                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer p-0.5"
                 @click="cancelAdd"
               >
                 <Icons name="cross" size="14" />
               </button>
             </div>
 
-            <div v-if="formError" class="p-2.5 bg-rose-50 text-rose-600 rounded-md text-sm font-medium">
+            <div v-if="formError" class="p-2.5 bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] rounded-md text-sm font-medium">
               {{ formError }}
             </div>
 
             <form class="space-y-3" @submit.prevent="handleSubmit">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-slate-700 font-medium mb-1.5 text-[13px]">Key 标识 *</label>
+                  <label class="block text-[var(--text-secondary)] font-medium mb-1.5 text-[13px]">Key 标识 *</label>
                   <input
                     v-model="form.id"
                     type="text"
                     placeholder="例如: key-01"
                     required
-                    class="w-full bg-white border border-slate-200/80 rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                    class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-md px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                     data-testid="key-id-input"
                   />
                 </div>
 
                 <div>
-                  <label class="block text-slate-700 font-medium mb-1.5 text-[13px]">API Key 明文 *</label>
+                  <label class="block text-[var(--text-secondary)] font-medium mb-1.5 text-[13px]">API Key 明文 *</label>
                   <input
                     v-model="form.api_key"
                     type="password"
                     placeholder="sk-..."
                     required
-                    class="w-full bg-white border border-slate-200/80 rounded-md px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                    class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-md px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                     data-testid="key-secret-input"
                   />
                 </div>
@@ -547,7 +547,7 @@ async function handleRefreshAllQuotas() {
               <div class="pt-0.5">
                 <button
                   type="button"
-                  class="text-[13px] font-semibold text-slate-700 hover:text-teal-600 inline-flex items-center gap-1 cursor-pointer py-1 select-none"
+                  class="text-[13px] font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-secondary)] inline-flex items-center gap-1 cursor-pointer py-1 select-none"
                   @click="showAdvanced = !showAdvanced"
                 >
                   <Icons :name="showAdvanced ? 'chevron-down' : 'chevron-right'" size="13" />
@@ -555,24 +555,24 @@ async function handleRefreshAllQuotas() {
                 </button>
 
                 <UiCollapsible :open="showAdvanced">
-                  <div class="grid grid-cols-2 gap-3 pt-2 p-3 bg-slate-100/70 rounded-md border border-slate-200/60 mt-1">
+                  <div class="grid grid-cols-2 gap-3 pt-2 p-3 bg-[var(--surface-subtle)] rounded-md border border-[var(--border-subtle)] mt-1">
                     <div>
-                      <label class="block text-xs text-slate-600 mb-1 font-medium">优先级 (数值越小越优先)</label>
+                      <label class="block text-xs text-[var(--text-secondary)] mb-1 font-medium">优先级 (数值越小越优先)</label>
                       <input
                         v-model.number="form.priority"
                         type="number"
                         min="0"
-                        class="w-full bg-white border border-slate-200 rounded-md px-3 py-1.5 text-sm text-slate-900"
+                        class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-md px-3 py-1.5 text-sm text-[var(--text-primary)]"
                         data-testid="key-priority-input"
                       />
                     </div>
                     <div>
-                      <label class="block text-xs text-slate-600 mb-1 font-medium">权重 (轮询比重)</label>
+                      <label class="block text-xs text-[var(--text-secondary)] mb-1 font-medium">权重 (轮询比重)</label>
                       <input
                         v-model.number="form.weight"
                         type="number"
                         min="1"
-                        class="w-full bg-white border border-slate-200 rounded-md px-3 py-1.5 text-sm text-slate-900"
+                        class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-md px-3 py-1.5 text-sm text-[var(--text-primary)]"
                         data-testid="key-weight-input"
                       />
                     </div>
@@ -580,7 +580,7 @@ async function handleRefreshAllQuotas() {
                 </UiCollapsible>
               </div>
 
-              <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/60">
+              <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
                 <UiButton variant="ghost" size="sm" @click="cancelAdd">
                   取消
                 </UiButton>
@@ -598,7 +598,7 @@ async function handleRefreshAllQuotas() {
         </UiCollapsible>
 
         <!-- 密钥条目列表 (彻底去除第三层边框与背景，仅靠微交互区分) -->
-        <div v-if="keys.length === 0" class="py-3 text-center text-sm text-slate-500 bg-transparent border-none rounded-md">
+        <div v-if="keys.length === 0" class="py-3 text-center text-sm text-[var(--text-muted)] bg-transparent border-none rounded-md">
           暂未配置密钥，点击上方「+ 密钥」快速添加
         </div>
 
@@ -619,12 +619,12 @@ async function handleRefreshAllQuotas() {
                 </span>
                 <span
                   v-if="formatKeyDisplay(k, isAntigravity).subtitle"
-                  class="font-mono text-slate-500 text-[13px]"
+                  class="font-mono text-[var(--text-muted)] text-[13px]"
                 >
                   {{ formatKeyDisplay(k, isAntigravity).subtitle }}
                 </span>
                 <!-- 优先级与权重徽标 / 编辑触发 -->
-                <div class="flex items-center gap-1.5 text-xs text-slate-500 font-mono">
+                <div class="flex items-center gap-1.5 text-xs text-[var(--text-muted)] font-mono">
                   <UiTooltip content="优先级: 数值越小越优先，1耗尽自动故障顺延至2">
                     <span
                       class="px-1.5 py-0.5 rounded-md bg-[var(--surface-inset)] hover:bg-[var(--surface-hover)] text-[var(--text-secondary)] font-semibold cursor-pointer border border-[var(--border-subtle)]"
@@ -666,7 +666,7 @@ async function handleRefreshAllQuotas() {
                   <UiTooltip v-if="isAntigravity" content="重新授权该账号（OAuth）">
                     <button
                       type="button"
-                      class="inline-flex items-center justify-center p-0.5 text-amber-600 hover:text-amber-700 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus:outline-hidden"
+                      class="inline-flex items-center justify-center p-0.5 text-[var(--status-warning-fg)] hover:text-[var(--status-warning-fg)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus:outline-hidden"
                       :disabled="!adminWriteEnabled"
                       :data-testid="`reauthorize-key-${k.id}`"
                       aria-label="重新授权"
@@ -691,7 +691,7 @@ async function handleRefreshAllQuotas() {
                 >
                   <span
                     class="text-[11px] font-medium whitespace-nowrap select-none"
-                    :class="k.cooldown_reason === 'eligibility' ? 'text-rose-700/90' : 'text-amber-700/90'"
+                    :class="k.cooldown_reason === 'eligibility' ? 'text-[var(--status-danger-fg)]/90' : 'text-[var(--status-warning-fg)]/90'"
                     data-testid="key-cooldown-reset"
                   >
                     {{ cooldownResetHint(k) }}
@@ -709,7 +709,7 @@ async function handleRefreshAllQuotas() {
                   <!-- 跨节点锁同步中 -->
                   <div
                     v-if="compactQuotasByKey.get(k.id)?.gemini?.isLockBusy"
-                    class="text-[11px] text-sky-600 font-normal select-none"
+                    class="text-[11px] text-[var(--status-sky-fg)] font-normal select-none"
                     title="等待另一副本完成授权续期或用量刷新"
                   >
                     跨节点锁同步中...
@@ -718,7 +718,7 @@ async function handleRefreshAllQuotas() {
                   <!-- 未探测 / 缓存过期 / 探测失败时展示占位提示（未知不再伪装数据） -->
                   <div
                     v-else-if="!compactQuotasByKey.get(k.id)?.gemini?.h5 && k.state !== 'cooling_down'"
-                    class="text-[11px] text-slate-400 font-normal select-none"
+                    class="text-[11px] text-[var(--text-muted)] font-normal select-none"
                     :title="keyTestResults[k.id] ? (keyTestResults[k.id].success === false ? `上次探测失败：${keyTestResults[k.id].message || '未知错误'}` : '配额缓存已过期，点击刷新重新探测') : undefined"
                   >
                     {{ keyTestResults[k.id] && keyTestResults[k.id].success === false ? '探测失败，点击刷新重试' : '点击上方刷新查看用量' }}
@@ -727,17 +727,17 @@ async function handleRefreshAllQuotas() {
                   <!-- 新鲜探测结果或冷却保护状态：Gemini 胶囊双进度条 (5h / 周) -->
                   <div
                     v-else-if="compactQuotasByKey.get(k.id)?.gemini?.h5 || k.state === 'cooling_down'"
-                    class="flex items-center gap-1.5 px-2 py-1 bg-white/60 hover:bg-white/90 rounded-md border border-slate-200/80 text-[11px] shadow-2xs transition-colors"
+                    class="flex items-center gap-1.5 px-2 py-1 bg-[var(--surface-inset)] hover:bg-[var(--surface-elevated)] rounded-md border border-[var(--border-subtle)] text-[11px] shadow-2xs transition-colors"
                     data-testid="quota-capsule-gemini"
                   >
-                    <span class="text-[11px] font-bold text-slate-700 tracking-tight">Gemini</span>
+                    <span class="text-[11px] font-bold text-[var(--text-secondary)] tracking-tight">Gemini</span>
                     <!-- Gemini 5h -->
                     <UiTooltip
                       :content="`Gemini 5小时用量剩余 ${formatQuotaPercentText(compactQuotasByKey.get(k.id)?.gemini?.h5?.fraction)} (${compactQuotasByKey.get(k.id)?.gemini?.h5?.timeUntilReset || '已就绪'})`"
                     >
                       <div class="flex items-center gap-1 cursor-default">
-                        <span class="text-[10px] text-slate-500 font-mono">5h</span>
-                        <div class="w-16 bg-slate-200 rounded-full h-1 overflow-hidden">
+                        <span class="text-[10px] text-[var(--text-muted)] font-mono">5h</span>
+                        <div class="w-16 bg-[var(--surface-track)] rounded-full h-1 overflow-hidden">
                           <div
                             class="h-full rounded-full transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
                             :class="getQuotaProgressColor(compactQuotasByKey.get(k.id)?.gemini?.h5?.fraction).bar"
@@ -754,15 +754,15 @@ async function handleRefreshAllQuotas() {
                     </UiTooltip>
 
                     <!-- Gemini 周用量 (无真实周数据时显示"未下发"中性占位，不再伪装 100%) -->
-                    <span class="text-slate-300">|</span>
+                    <span class="text-[var(--text-muted)]">|</span>
                     <UiTooltip
                       :content="compactQuotasByKey.get(k.id)?.gemini?.weekly
                         ? `Gemini 周用量剩余 ${formatQuotaPercentText(compactQuotasByKey.get(k.id)?.gemini?.weekly?.fraction)} (${compactQuotasByKey.get(k.id)?.gemini?.weekly?.timeUntilReset})`
                         : 'Gemini 周配额上游未下发（未知）'"
                     >
                       <div class="flex items-center gap-1 cursor-default">
-                        <span class="text-[10px] text-slate-500 font-mono">周</span>
-                        <div class="w-16 bg-slate-200 rounded-full h-1 overflow-hidden">
+                        <span class="text-[10px] text-[var(--text-muted)] font-mono">周</span>
+                        <div class="w-16 bg-[var(--surface-track)] rounded-full h-1 overflow-hidden">
                           <div
                             class="h-full rounded-full transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
                             :class="getQuotaProgressColor(compactQuotasByKey.get(k.id)?.gemini?.weekly?.fraction).bar"
@@ -788,7 +788,7 @@ async function handleRefreshAllQuotas() {
                     :aria-label="`编辑密钥 ${k.id} 优先级与权重`"
                     :disabled="!adminWriteEnabled"
                     :data-testid="`edit-key-${k.id}`"
-                    class="text-slate-400 hover:text-teal-600 hover:bg-teal-50"
+                    class="text-[var(--text-muted)] hover:text-[var(--accent-secondary)] hover:bg-[var(--status-success-bg)]"
                     @click="startEditKey(k)"
                   >
                     <Icons name="edit" size="14" />
@@ -803,13 +803,13 @@ async function handleRefreshAllQuotas() {
                     :aria-label="`测试密钥 ${k.id} 连通性`"
                     :disabled="testingKeyIds.has(k.id) || !adminWriteEnabled"
                     :data-testid="`test-key-${k.id}`"
-                    class="text-slate-500 hover:text-amber-600 hover:bg-amber-50"
+                    class="text-[var(--text-muted)] hover:text-[var(--status-warning-fg)] hover:bg-[var(--status-warning-bg)]"
                     @click="emit('test-single', k.id)"
                   >
                     <Icons
                       name="refresh"
                       size="14"
-                      :class="testingKeyIds.has(k.id) ? 'animate-spin text-amber-600' : ''"
+                      :class="testingKeyIds.has(k.id) ? 'animate-spin text-[var(--status-warning-fg)]' : ''"
                     />
                   </UiButton>
                 </UiTooltip>
@@ -822,7 +822,7 @@ async function handleRefreshAllQuotas() {
                     :aria-label="`删除密钥 ${k.id}`"
                     :disabled="!adminWriteEnabled"
                     data-testid="delete-key-btn"
-                    class="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    class="text-[var(--text-muted)] hover:text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)]"
                     @click="handleDelete(k.id)"
                   >
                     <Icons name="trash" size="14" />
@@ -833,12 +833,12 @@ async function handleRefreshAllQuotas() {
 
             <!-- 行内编辑调度参数区域 (priority & weight) -->
             <UiCollapsible :open="editingKeyId === k.id">
-              <div class="mt-2 p-3 bg-slate-50/90 rounded-md border border-slate-200/70 text-xs space-y-2.5">
+              <div class="mt-2 p-3 bg-[var(--surface-inset)] rounded-md border border-[var(--border-subtle)] text-xs space-y-2.5">
                 <div class="flex items-center justify-between">
-                  <span class="font-semibold text-slate-800 text-[13px]">修改调度参数</span>
+                  <span class="font-semibold text-[var(--text-primary)] text-[13px]">修改调度参数</span>
                   <button
                     type="button"
-                    class="text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
+                    class="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer p-0.5"
                     @click="cancelEditKey"
                   >
                     <Icons name="cross" size="13" />
@@ -847,28 +847,28 @@ async function handleRefreshAllQuotas() {
 
                 <div class="grid grid-cols-2 gap-3">
                   <div>
-                    <label class="block text-slate-600 mb-1 font-medium">优先级 (Priority, 数值越小越优先)</label>
+                    <label class="block text-[var(--text-secondary)] mb-1 font-medium">优先级 (Priority, 数值越小越优先)</label>
                     <input
                       v-model.number="editPriority"
                       type="number"
                       min="0"
-                      class="w-full bg-white border border-slate-200 rounded px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-brand-500/30 focus:border-brand-500"
+                      class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2.5 py-1 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-brand-500/30 focus:border-brand-500"
                       data-testid="edit-key-priority-input"
                     />
                   </div>
                   <div>
-                    <label class="block text-slate-600 mb-1 font-medium">权重 (Weight, 轮询比重)</label>
+                    <label class="block text-[var(--text-secondary)] mb-1 font-medium">权重 (Weight, 轮询比重)</label>
                     <input
                       v-model.number="editWeight"
                       type="number"
                       min="1"
-                      class="w-full bg-white border border-slate-200 rounded px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-brand-500/30 focus:border-brand-500"
+                      class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2.5 py-1 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-brand-500/30 focus:border-brand-500"
                       data-testid="edit-key-weight-input"
                     />
                   </div>
                 </div>
 
-                <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-200/50">
+                <div class="flex items-center justify-end gap-2 pt-1 border-t border-[var(--border-row)]">
                   <UiButton variant="ghost" size="sm" class="text-xs px-2 py-0.5" @click="cancelEditKey">
                     取消
                   </UiButton>

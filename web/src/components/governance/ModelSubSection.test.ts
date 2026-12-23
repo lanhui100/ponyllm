@@ -338,7 +338,7 @@ describe('ModelSubSection model form', () => {
 
     // 检查 Flagship 映射到了 Large 按钮激活
     const flagshipBtn = container.querySelector('[data-testid="tier-btn-large"]') as HTMLButtonElement;
-    expect(flagshipBtn.className).toContain('bg-slate-900');
+    expect(flagshipBtn.className).toContain('bg-[var(--action-primary-bg)]');
 
     // 点击第二个模型 (Light) 的编辑按钮
     (editBtns[1] as HTMLButtonElement).click();
@@ -346,7 +346,7 @@ describe('ModelSubSection model form', () => {
 
     // 检查 Light 映射到了 Fast 按钮激活
     const lightBtn = container.querySelector('[data-testid="tier-btn-fast"]') as HTMLButtonElement;
-    expect(lightBtn.className).toContain('bg-slate-900');
+    expect(lightBtn.className).toContain('bg-[var(--action-primary-bg)]');
 
     app.unmount();
     document.body.removeChild(container);
@@ -944,11 +944,11 @@ describe('ModelSubSection model update form (awaited emit contract)', () => {
     expect(
       inEdit(container, '[data-testid="model-proto-chat"]').className,
       '打开编辑表单时应回显模型已声明的 protocol=chat',
-    ).toContain('bg-slate-900');
+    ).toContain('bg-[var(--action-primary-bg)]');
     expect(
       inEdit(container, '[data-testid="model-proto-responses"]').className,
       'responses 初始不应处于选中态',
-    ).not.toContain('bg-slate-900');
+    ).not.toContain('bg-[var(--action-primary-bg)]');
 
     // Act — 切到 responses 并提交
     inEdit<HTMLButtonElement>(container, '[data-testid="model-proto-responses"]').click();
@@ -956,11 +956,11 @@ describe('ModelSubSection model update form (awaited emit contract)', () => {
     expect(
       inEdit(container, '[data-testid="model-proto-responses"]').className,
       '点击后 responses 应变为选中态',
-    ).toContain('bg-slate-900');
+    ).toContain('bg-[var(--action-primary-bg)]');
     expect(
       inEdit(container, '[data-testid="model-proto-chat"]').className,
       '点击后 chat 应取消选中态（协议为单选语义）',
-    ).not.toContain('bg-slate-900');
+    ).not.toContain('bg-[var(--action-primary-bg)]');
 
     await submitEditForm(container, true);
 
@@ -988,7 +988,7 @@ describe('ModelSubSection model update form (awaited emit contract)', () => {
       expect(
         inEdit(container, `[data-testid="model-proto-${opt}"]`).className,
         `未声明 protocol 时 ${opt} 不应处于选中态`,
-      ).not.toContain('bg-slate-900');
+      ).not.toContain('bg-[var(--action-primary-bg)]');
     }
 
     // Act + Assert — 选中再取消，载荷必须回到空串（= 继承服务商默认协议）
@@ -997,13 +997,13 @@ describe('ModelSubSection model update form (awaited emit contract)', () => {
     expect(
       inEdit(container, '[data-testid="model-proto-responses"]').className,
       '点击后 responses 应变为选中态',
-    ).toContain('bg-slate-900');
+    ).toContain('bg-[var(--action-primary-bg)]');
     inEdit<HTMLButtonElement>(container, '[data-testid="model-proto-responses"]').click();
     await flush();
     expect(
       inEdit(container, '[data-testid="model-proto-responses"]').className,
       '再次点击同一协议应取消选择',
-    ).not.toContain('bg-slate-900');
+    ).not.toContain('bg-[var(--action-primary-bg)]');
 
     await submitEditForm(container, true);
 

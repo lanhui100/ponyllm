@@ -159,7 +159,7 @@ describe('DashboardView Full Feature Integration', () => {
     expect(container.textContent).not.toContain('按 Provider');
     expect(container.textContent).not.toContain('按模型');
     expect(container.textContent).not.toContain('tokens');
-    expect(container.textContent).toContain('延迟与速率起伏');
+    expect(container.textContent).toContain('平均响应延迟');
     expect(container.textContent).toContain('故障率异常波动');
 
     app.unmount();

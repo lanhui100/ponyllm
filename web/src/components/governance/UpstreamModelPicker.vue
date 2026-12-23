@@ -66,14 +66,14 @@ function handleConfirm() {
     @close="emit('close')"
   >
     <div class="max-h-[80vh] flex flex-col overflow-hidden">
-      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--border-row)]">
         <div class="min-w-0">
-          <div class="font-semibold text-slate-800 text-sm">从上游添加模型</div>
-          <div class="text-xs text-slate-400 truncate">{{ providerName }} · 共 {{ models.length }} 个上游模型</div>
+          <div class="font-semibold text-[var(--text-primary)] text-sm">从上游添加模型</div>
+          <div class="text-xs text-[var(--text-muted)] truncate">{{ providerName }} · 共 {{ models.length }} 个上游模型</div>
         </div>
         <button
           type="button"
-          class="text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+          class="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer p-1"
           aria-label="关闭"
           @click="emit('close')"
         >
@@ -92,18 +92,18 @@ function handleConfirm() {
         <div class="flex items-center justify-between text-xs">
           <button
             type="button"
-            class="text-teal-600 hover:text-teal-700 font-medium cursor-pointer"
+            class="text-[var(--accent-secondary)] hover:text-[var(--status-success-fg)] font-medium cursor-pointer"
             data-testid="picker-toggle-all"
             @click="toggleAll"
           >
             {{ selected.size >= selectable.length && selectable.length > 0 ? '取消全选' : `全选当前 ${selectable.length} 个` }}
           </button>
-          <span class="text-slate-400">已选 {{ selected.size }} 个</span>
+          <span class="text-[var(--text-muted)]">已选 {{ selected.size }} 个</span>
         </div>
       </div>
 
       <div class="flex-1 overflow-y-auto px-4 py-2.5 space-y-1" data-testid="picker-model-list">
-        <div v-if="filtered.length === 0" class="py-6 text-center text-xs text-slate-400">
+        <div v-if="filtered.length === 0" class="py-6 text-center text-xs text-[var(--text-muted)]">
           无匹配模型
         </div>
         <label
@@ -112,28 +112,28 @@ function handleConfirm() {
           class="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs cursor-pointer"
           :class="[
             existing.has(id)
-              ? 'text-slate-300 bg-transparent cursor-not-allowed'
+              ? 'text-[var(--text-muted)] bg-transparent cursor-not-allowed'
               : selected.has(id)
-                ? 'bg-teal-50/70 text-slate-800'
-                : 'hover:bg-slate-50 text-slate-700'
+                ? 'bg-[var(--status-success-bg)]/70 text-[var(--text-primary)]'
+                : 'hover:bg-[var(--surface-hover)] text-[var(--text-secondary)]'
           ]"
         >
           <input
             type="checkbox"
             :checked="selected.has(id)"
             :disabled="existing.has(id)"
-            class="accent-teal-600 h-3.5 w-3.5"
+            class="accent-[var(--accent-primary)] h-3.5 w-3.5"
             :data-testid="`picker-check-${id}`"
             @change="toggle(id)"
           />
           <span class="font-mono truncate" :title="id">{{ id }}</span>
-          <span v-if="existing.has(id)" class="ml-auto text-3xs text-slate-300 shrink-0">已添加</span>
+          <span v-if="existing.has(id)" class="ml-auto text-3xs text-[var(--text-muted)] shrink-0">已添加</span>
         </label>
       </div>
 
-      <div class="px-4 py-3 border-t border-slate-100 flex items-center justify-between gap-2">
-        <span v-if="progress" class="text-xs text-slate-500" data-testid="picker-progress">{{ progress }}</span>
-        <span v-else class="text-xs text-slate-300">已存在的不重复添加</span>
+      <div class="px-4 py-3 border-t border-[var(--border-row)] flex items-center justify-between gap-2">
+        <span v-if="progress" class="text-xs text-[var(--text-muted)]" data-testid="picker-progress">{{ progress }}</span>
+        <span v-else class="text-xs text-[var(--text-muted)]">已存在的不重复添加</span>
         <div class="flex items-center gap-2">
           <UiButton variant="ghost" size="sm" :disabled="submitting" @click="emit('close')">
             取消

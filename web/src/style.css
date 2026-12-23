@@ -271,16 +271,39 @@
 @keyframes pony-route-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
   }
 }
+@keyframes pony-expand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
 .pony-drawer-panel {
   animation: pony-drawer-in var(--dur-smooth) var(--ease-out-expo) both;
 }
 .pony-route-enter {
-  animation: pony-route-in var(--dur-instant) ease-out backwards;
+  animation: pony-route-in var(--dur-snappy) var(--ease-out-expo) backwards;
+}
+.pony-expand-in {
+  animation: pony-expand-in var(--dur-smooth) var(--ease-out-expo) backwards;
+}
+.pony-page-enter-active {
+  transition: opacity var(--dur-snappy) var(--ease-out-expo);
+}
+.pony-page-leave-active {
+  transition: opacity var(--dur-instant) ease-out;
+}
+.pony-page-enter-from,
+.pony-page-leave-to {
+  opacity: 0;
 }

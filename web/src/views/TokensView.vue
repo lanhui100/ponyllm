@@ -131,7 +131,10 @@ function onModelPickerPointerDown(event: Event): void {
 }
 
 function onModelPickerKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') closeModelPicker();
+  if (event.key === 'Escape') {
+    event.stopPropagation();
+    closeModelPicker();
+  }
 }
 
 function openModelPicker(): void {
@@ -293,7 +296,7 @@ function fmtModels(list: string[] | null): string {
 </script>
 
 <template>
-  <div class="min-h-screen">
+  <div class="min-h-screen text-[var(--text-primary)]">
     <NavBar />
     <PageShell class="space-y-6">
       <UiPageHeader
@@ -302,17 +305,17 @@ function fmtModels(list: string[] | null): string {
         class="mb-0!"
       />
 
-      <div v-if="error" class="p-2.5 rounded-lg bg-rose-50 border border-rose-200/60 text-xs text-rose-600">
+      <div v-if="error" role="alert" class="p-2.5 rounded-lg bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-xs text-[var(--status-danger-fg)]">
         <span class="error">{{ error }}</span>
       </div>
 
       <!-- Token list -->
       <UiCard class="p-5">
         <div class="flex items-center justify-between mb-3">
-          <h2 class="text-sm font-semibold text-slate-800">Token 列表</h2>
+          <h2 class="text-sm font-semibold text-[var(--text-primary)]">Token 列表</h2>
         </div>
-        <div v-if="loading" class="space-y-2.5 py-2" role="status" aria-label="正在加载 Token 列表" data-testid="tokens-skeleton">
-          <div v-for="i in 3" :key="i" class="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-900/[0.06] bg-white/50">
+        <div v-if="loading" class="space-y-2.5 py-2" role="status" aria-busy="true" aria-label="正在加载 Token 列表" data-testid="tokens-skeleton">
+          <div v-for="i in 3" :key="i" class="flex items-center justify-between gap-3 p-3 rounded-lg border border-[var(--border-row)] bg-[var(--surface-inset)]">
             <div class="space-y-2 flex-1">
               <UiSkeleton width="140px" height="16px" />
               <UiSkeleton width="220px" height="12px" />
@@ -333,14 +336,14 @@ function fmtModels(list: string[] | null): string {
           <div
             v-for="token in rows"
             :key="token.key_id"
-            class="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200/70 bg-slate-50/40"
+            class="flex items-center justify-between gap-3 p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)]"
           >
             <div class="min-w-0 space-y-1">
               <div class="flex items-center gap-2">
-                <span class="text-sm font-medium text-slate-800 truncate">{{ token.name ?? '未命名' }}</span>
+                <span class="text-sm font-medium text-[var(--text-primary)] truncate">{{ token.name ?? '未命名' }}</span>
               </div>
-              <div class="text-[11px] text-slate-500 font-mono truncate">{{ token.key_id }}</div>
-              <div class="text-[11px] text-slate-500">
+              <div class="text-[11px] text-[var(--text-muted)] font-mono truncate">{{ token.key_id }}</div>
+              <div class="text-[11px] text-[var(--text-muted)] tabular-nums">
                 模型：{{ fmtModels(token.model_limits) }} · 用量 {{ token.used_tokens }} / {{ fmtTokens(token.quota) }}
               </div>
             </div>
@@ -357,7 +360,7 @@ function fmtModels(list: string[] | null): string {
         </div>
 
         <!-- 列表下方新增按钮 -->
-        <div class="mt-4 pt-3 border-t border-slate-100 flex justify-start">
+        <div class="mt-4 pt-3 border-t border-[var(--border-row)] flex justify-start">
           <UiButton data-testid="open-create-token-btn" @click="openCreateModal">
             <Icons name="plus" size="14" />
             <span>新增 Token</span>
@@ -373,14 +376,15 @@ function fmtModels(list: string[] | null): string {
       testid="create-token-modal"
       @close="closeCreateModal"
     >
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Icons name="key" size="16" class="text-teal-600" />
+        <div class="p-5 border-b border-[var(--border-row)] flex items-center justify-between">
+          <h3 class="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
+            <Icons name="key" size="16" class="text-[var(--accent-primary)]" />
             新增 Token
           </h3>
           <button
             type="button"
-            class="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-lg"
+            class="inline-flex items-center justify-center min-h-7 min-w-7 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors p-1 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+            aria-label="关闭新增 Token 弹窗"
             @click="closeCreateModal"
           >
             <Icons name="cross" size="16" />
@@ -388,14 +392,14 @@ function fmtModels(list: string[] | null): string {
         </div>
 
         <div class="p-5 space-y-4">
-          <div v-if="modalError" class="p-2.5 rounded-lg bg-rose-50 border border-rose-200/60 text-xs text-rose-600">
+          <div v-if="modalError" role="alert" class="p-2.5 rounded-lg bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-xs text-[var(--status-danger-fg)]">
             {{ modalError }}
           </div>
 
           <div class="space-y-3">
             <div>
-              <label for="token-name" class="block text-xs font-medium text-slate-700 mb-1.5">
-                名称 <span class="text-rose-500">*</span>
+              <label for="token-name" class="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                名称 <span class="text-[var(--status-danger-fg)]">*</span>
               </label>
               <UiInput
                 id="token-name"
@@ -408,7 +412,7 @@ function fmtModels(list: string[] | null): string {
             </div>
 
             <div>
-              <label for="token-quota" class="block text-xs font-medium text-slate-700 mb-1.5">
+              <label for="token-quota" class="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 用量上限
               </label>
               <UiInput
@@ -424,24 +428,24 @@ function fmtModels(list: string[] | null): string {
             </div>
 
             <div>
-              <label id="token-models-label" class="block text-xs font-medium text-slate-700 mb-1.5">
+              <label id="token-models-label" class="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 允许模型
               </label>
               <div ref="modelPickerRoot" class="relative">
                 <button
                   type="button"
-                  class="w-full min-h-10 px-3 py-2 text-sm bg-slate-50/50 border rounded-lg text-left flex items-center justify-between gap-2 focus:outline-none focus:bg-white transition-[color,background-color,border-color,box-shadow,transform,opacity]"
-                  :class="modelPickerOpen ? 'border-brand-500 ring-3 ring-brand-500/15 bg-white' : 'border-slate-200/90 hover:border-slate-300'"
+                  class="w-full min-h-10 px-3 py-2 text-sm bg-[var(--surface-inset)] border rounded-lg text-left flex items-center justify-between gap-2 focus:outline-none focus:bg-[var(--surface-elevated)] transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
+                  :class="modelPickerOpen ? 'border-brand-500 ring-3 ring-brand-500/15 bg-[var(--surface-elevated)]' : 'border-[var(--border-control)] hover:border-[var(--border-strong)]'"
                   data-testid="token-models-select"
                   aria-haspopup="listbox"
                   aria-labelledby="token-models-label"
                   :aria-expanded="modelPickerOpen ? 'true' : 'false'"
                   @click.stop="toggleModelPicker"
                 >
-                  <span :class="modelLimits.length === 0 ? 'text-slate-400' : 'text-slate-900'">
+                  <span :class="modelLimits.length === 0 ? 'text-[var(--text-muted)]' : 'text-[var(--text-primary)]'">
                     {{ modelLimits.length === 0 ? '留空为全部模型' : `已选 ${modelLimits.length} 个模型` }}
                   </span>
-                  <Icons name="chevron-down" size="14" class="text-slate-400" />
+                  <Icons name="chevron-down" size="14" class="text-[var(--text-muted)] transition-transform duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)]" :class="modelPickerOpen ? 'rotate-180' : ''" />
                 </button>
 
                 <!-- 已选模型 chips（每个 chip 带移除按钮） -->
@@ -449,13 +453,13 @@ function fmtModels(list: string[] | null): string {
                   <span
                     v-for="id in modelLimits"
                     :key="id"
-                    class="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] text-slate-700"
+                    class="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-[var(--surface-inset)] border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)]"
                     data-testid="token-models-chip"
                   >
                     <span class="font-mono truncate max-w-[12rem]">{{ id }}</span>
                     <button
                       type="button"
-                      class="text-slate-400 hover:text-slate-600 transition-colors rounded p-0.5"
+                      class="inline-flex items-center justify-center min-h-5 min-w-5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors rounded p-0.5 cursor-pointer"
                       :aria-label="`移除模型 ${id}`"
                       @click.stop="toggleModel(id)"
                     >
@@ -469,9 +473,9 @@ function fmtModels(list: string[] | null): string {
                      overflow-hidden 裁掉；列表加保守高度上限防矮视口溢出卡片顶部。 -->
                 <div
                   v-show="modelPickerOpen"
-                  class="absolute z-20 left-0 right-0 bottom-full mb-1 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden"
+                  class="absolute z-20 left-0 right-0 bottom-full mb-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] shadow-xl overflow-hidden"
                 >
-                  <div class="p-2 border-b border-slate-100">
+                  <div class="p-2 border-b border-[var(--border-row)]">
                     <UiInput
                       v-model="modelSearch"
                       type="text"
@@ -480,10 +484,10 @@ function fmtModels(list: string[] | null): string {
                       data-testid="token-models-search"
                     />
                   </div>
-                  <p v-if="modelsLoading" class="px-3 py-2 text-[11px] text-slate-400">加载中...</p>
+                  <p v-if="modelsLoading" class="px-3 py-2 text-[11px] text-[var(--text-muted)]">加载中...</p>
                   <p
                     v-else-if="filteredModels.length === 0"
-                    class="px-3 py-2 text-[11px] text-slate-400"
+                    class="px-3 py-2 text-[11px] text-[var(--text-muted)]"
                   >
                     没有匹配的模型
                   </p>
@@ -494,34 +498,34 @@ function fmtModels(list: string[] | null): string {
                       type="button"
                       role="option"
                       :aria-selected="isModelSelected(m.id) ? 'true' : 'false'"
-                      class="w-full text-left px-2 py-1.5 rounded-lg hover:bg-slate-50 flex items-center gap-2 transition-colors"
+                      class="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] flex items-center gap-2 transition-colors cursor-pointer"
                       data-testid="token-models-option"
                       @click.stop="toggleModel(m.id)"
                     >
                       <span
                         class="w-3.5 h-3.5 shrink-0 rounded border flex items-center justify-center"
-                        :class="isModelSelected(m.id) ? 'bg-teal-600 border-teal-600 text-white' : 'border-slate-300'"
+                        :class="isModelSelected(m.id) ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-[var(--text-on-accent)]' : 'border-[var(--border-control)]'"
                       >
                         <Icons v-if="isModelSelected(m.id)" name="check" size="9" />
                       </span>
                       <span class="min-w-0 flex-1">
-                        <span class="block text-xs text-slate-800 font-mono truncate">{{ m.id }}</span>
-                        <span v-if="m.display_name" class="block text-[11px] text-slate-400 truncate">
+                        <span class="block text-xs text-[var(--text-primary)] font-mono truncate">{{ m.id }}</span>
+                        <span v-if="m.display_name" class="block text-[11px] text-[var(--text-muted)] truncate">
                           {{ m.display_name }}
                         </span>
                       </span>
-                      <span v-if="m.provider" class="text-[11px] text-slate-400 shrink-0">{{ m.provider }}</span>
+                      <span v-if="m.provider" class="text-[11px] text-[var(--text-muted)] shrink-0">{{ m.provider }}</span>
                     </button>
                   </div>
                 </div>
               </div>
 
               <!-- 契约 §2.5：列表加载失败的可重试提示（不阻塞弹窗与提交） -->
-              <div v-if="modelsError" class="mt-2 flex items-center gap-2 text-[11px] text-amber-600">
+              <div v-if="modelsError" class="mt-2 flex items-center gap-2 text-[11px] text-[var(--status-warning-fg)]">
                 <span>模型列表加载失败，可留空提交或重试。</span>
                 <button
                   type="button"
-                  class="text-teal-600 hover:text-teal-700 transition-colors"
+                  class="text-[var(--accent-primary)] hover:text-[var(--accent-primary-hover)] underline underline-offset-2 transition-colors cursor-pointer"
                   data-testid="token-models-retry"
                   @click="loadModels"
                 >
@@ -532,7 +536,7 @@ function fmtModels(list: string[] | null): string {
           </div>
         </div>
 
-        <div class="p-4 bg-slate-900/[0.025] border-t border-slate-900/[0.06] flex items-center justify-end gap-2">
+        <div class="p-4 bg-[var(--surface-inset)] border-t border-[var(--border-row)] flex items-center justify-end gap-2">
           <UiButton variant="ghost" size="sm" :disabled="creating" @click="closeCreateModal">
             取消
           </UiButton>
@@ -553,9 +557,9 @@ function fmtModels(list: string[] | null): string {
       @close="closeResultModal"
     >
       <template v-if="resultToken">
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Icons name="key" size="16" class="text-emerald-600" />
+        <div class="p-5 border-b border-[var(--border-row)] flex items-center justify-between">
+          <h3 class="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
+            <Icons name="key" size="16" class="text-[var(--status-success-fg)]" />
             {{ resultToken.isRotate ? 'Token 轮换成功' : 'Token 创建成功' }}
           </h3>
           <UiBadge variant="success">明文仅展示一次</UiBadge>
@@ -563,11 +567,12 @@ function fmtModels(list: string[] | null): string {
 
         <div class="p-5 space-y-4 text-sm">
           <div>
-            <label class="block text-xs font-medium text-slate-600 mb-1.5">
+            <label for="plaintext-token-input" class="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
               访问凭据
             </label>
             <div class="flex items-center gap-2">
               <UiInput
+                id="plaintext-token-input"
                 type="text"
                 readonly
                 mono
@@ -579,7 +584,7 @@ function fmtModels(list: string[] | null): string {
                 variant="outline"
                 size="sm"
                 class="min-w-[82px]"
-                :class="copied ? 'text-emerald-700! border-emerald-200! bg-emerald-50/80!' : ''"
+                :class="copied ? 'text-[var(--status-success-fg)]! border-[var(--status-success-border)]! bg-[var(--status-success-bg)]!' : ''"
                 data-testid="copy-token-btn"
                 @click="handleCopy"
               >
@@ -590,7 +595,7 @@ function fmtModels(list: string[] | null): string {
           </div>
         </div>
 
-        <div class="p-4 bg-slate-900/[0.025] border-t border-slate-900/[0.06] flex justify-end">
+        <div class="p-4 bg-[var(--surface-inset)] border-t border-[var(--border-row)] flex justify-end">
           <UiButton
             size="sm"
             data-testid="close-result-modal-btn"

@@ -199,7 +199,7 @@ describe('Modern Minimalist UI/UX System-Wide E2E Verification Suite (WEB-07)', 
 
     // 1. 验证模型分级 (Tier) 按钮选项组使用精致中性浅灰底色分段控制器 (消除与上下文 Switch 的配色割裂)
     const tierButtons = container.querySelector('[data-testid="model-tier-buttons"]') as HTMLElement;
-    expect(tierButtons.className).toContain('bg-slate-100/90');
+    expect(tierButtons.className).toContain('bg-[var(--surface-subtle)]');
     const tierLargeBtn = container.querySelector('[data-testid="tier-btn-large"]') as HTMLButtonElement;
     expect(tierLargeBtn).not.toBeNull();
     tierLargeBtn.click();

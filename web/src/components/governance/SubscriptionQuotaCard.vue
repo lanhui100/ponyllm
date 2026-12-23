@@ -87,27 +87,27 @@ const healthTone = computed<'healthy' | 'degraded' | 'empty'>(() => {
 });
 
 function barFillClass(percent: number | null): string {
-  if (percent == null) return 'bg-slate-200';
-  if (percent >= 60) return 'bg-emerald-500';
-  if (percent >= 25) return 'bg-amber-500';
-  return 'bg-rose-500';
+  if (percent == null) return 'bg-[var(--surface-track)]';
+  if (percent >= 60) return 'bg-[var(--status-success-bg)]0';
+  if (percent >= 25) return 'bg-[var(--status-warning-bg)]0';
+  return 'bg-[var(--status-danger-bg)]0';
 }
 
 function percentTextClass(percent: number | null): string {
-  if (percent == null) return 'text-slate-400';
-  if (percent >= 60) return 'text-emerald-700';
-  if (percent >= 25) return 'text-amber-700';
-  return 'text-rose-600';
+  if (percent == null) return 'text-[var(--text-muted)]';
+  if (percent >= 60) return 'text-[var(--status-success-fg)]';
+  if (percent >= 25) return 'text-[var(--status-warning-fg)]';
+  return 'text-[var(--status-danger-fg)]';
 }
 
 function accountStateBadge(state: string): { label: string; cls: string } {
   if (state === 'active') {
-    return { label: '可用', cls: 'bg-emerald-50 text-emerald-700' };
+    return { label: '可用', cls: 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)]' };
   }
   if (state === 'cooling_down') {
-    return { label: '冷却中', cls: 'bg-amber-50 text-amber-700' };
+    return { label: '冷却中', cls: 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]' };
   }
-  return { label: '已禁用', cls: 'bg-rose-50 text-rose-700' };
+  return { label: '已禁用', cls: 'bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]' };
 }
 </script>
 
@@ -124,17 +124,17 @@ function accountStateBadge(state: string): { label: string; cls: string } {
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h3 class="text-[15px] font-semibold text-slate-900 tracking-tight truncate">
+            <h3 class="text-[15px] font-semibold text-[var(--text-primary)] tracking-tight truncate">
               {{ providerName }}
             </h3>
             <span
               class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[12px] font-medium select-none"
               :class="
                 healthTone === 'healthy'
-                  ? 'bg-emerald-50 text-emerald-700'
+                  ? 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
                   : healthTone === 'degraded'
-                    ? 'bg-amber-50 text-amber-700'
-                    : 'bg-slate-100 text-slate-500'
+                    ? 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
+                    : 'bg-[var(--surface-subtle)] text-[var(--text-muted)]'
               "
               data-testid="subscription-availability-pill"
             >
@@ -142,16 +142,16 @@ function accountStateBadge(state: string): { label: string; cls: string } {
                 class="w-1.5 h-1.5 rounded-full"
                 :class="
                   healthTone === 'healthy'
-                    ? 'bg-emerald-500'
+                    ? 'bg-[var(--status-success-bg)]0'
                     : healthTone === 'degraded'
-                      ? 'bg-amber-500'
-                      : 'bg-slate-400'
+                      ? 'bg-[var(--status-warning-bg)]0'
+                      : 'bg-[var(--text-muted)]'
                 "
               />
               {{ activeAccounts }}/{{ totalAccounts }} 可用
             </span>
           </div>
-          <p v-if="subtitle" class="text-xs text-slate-500 mt-0.5 truncate">
+          <p v-if="subtitle" class="text-xs text-[var(--text-muted)] mt-0.5 truncate">
             {{ subtitle }}
           </p>
         </div>
@@ -161,7 +161,7 @@ function accountStateBadge(state: string): { label: string; cls: string } {
         variant="ghost"
         size="sm"
         :disabled="isRefreshing || !adminWriteEnabled"
-        class="text-slate-600 hover:text-slate-900 text-xs h-8 px-2.5 shrink-0"
+        class="text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs h-8 px-2.5 shrink-0"
         data-testid="subscription-refresh-btn"
         @click="emit('refresh')"
       >
@@ -179,11 +179,11 @@ function accountStateBadge(state: string): { label: string; cls: string } {
       <div
         v-for="win in clampedWindows"
         :key="win.id"
-        class="rounded-xl bg-white/55 border border-white/60 px-3.5 py-2.5 space-y-1.5"
+        class="rounded-xl bg-[var(--surface-inset)] border border-[var(--border-subtle)] px-3.5 py-2.5 space-y-1.5"
         :data-testid="`subscription-window-${win.id}`"
       >
         <div class="flex items-baseline justify-between gap-2">
-          <span class="text-xs font-medium text-slate-600">{{ win.label }}</span>
+          <span class="text-xs font-medium text-[var(--text-secondary)]">{{ win.label }}</span>
           <span
             class="font-mono text-sm font-semibold tabular-nums"
             :class="percentTextClass(win.percent)"
@@ -193,7 +193,7 @@ function accountStateBadge(state: string): { label: string; cls: string } {
         </div>
 
         <div
-          class="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden"
+          class="h-1.5 w-full rounded-full bg-[var(--surface-subtle)] overflow-hidden"
           role="progressbar"
           aria-valuemin="0"
           aria-valuemax="100"
@@ -207,7 +207,7 @@ function accountStateBadge(state: string): { label: string; cls: string } {
           />
         </div>
 
-        <div class="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+        <div class="flex items-center justify-between text-[11px] text-[var(--text-muted)] pt-0.5">
           <span class="truncate">{{ win.resetHint || (win.percent == null ? '等待刷新' : '配额正常') }}</span>
           <span
             v-if="win.usedTokensSafe != null"
@@ -220,10 +220,10 @@ function accountStateBadge(state: string): { label: string; cls: string } {
     </div>
 
     <!-- L2 Progressive Disclosure: Per-Account Breakdown (folded by default) -->
-    <div v-if="accounts.length > 0" class="pt-1 border-t border-slate-100/80">
+    <div v-if="accounts.length > 0" class="pt-1 border-t border-[var(--border-row)]">
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer select-none py-0.5"
+        class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer select-none py-0.5"
         :aria-expanded="showAccounts"
         data-testid="subscription-accounts-toggle"
         @click="showAccounts = !showAccounts"
@@ -232,7 +232,7 @@ function accountStateBadge(state: string): { label: string; cls: string } {
         <span>{{ showAccounts ? '收起账号明细' : `查看 ${accounts.length} 个账号明细` }}</span>
         <span
           v-if="coolingAccounts > 0 || disabledAccounts > 0"
-          class="inline-flex items-center gap-1 ml-1 text-[11px] text-amber-700"
+          class="inline-flex items-center gap-1 ml-1 text-[11px] text-[var(--status-warning-fg)]"
         >
           <span class="w-1.5 h-1.5 rounded-full bg-brand-500" />
           <template v-if="coolingAccounts > 0">{{ coolingAccounts }} 冷却</template>
@@ -246,14 +246,14 @@ function accountStateBadge(state: string): { label: string; cls: string } {
           <div
             v-for="acc in accounts"
             :key="acc.id"
-            class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-white/50 border border-slate-100 text-xs"
+            class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-[var(--surface-inset)] border border-[var(--border-row)] text-xs"
             :data-testid="`subscription-account-${acc.id}`"
           >
             <div class="flex items-center gap-2 min-w-0">
-              <span class="font-mono text-slate-800 truncate">{{ acc.label || acc.id }}</span>
+              <span class="font-mono text-[var(--text-primary)] truncate">{{ acc.label || acc.id }}</span>
               <span
                 v-if="acc.tierLabel"
-                class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium shrink-0"
+                class="px-1.5 py-0.5 rounded bg-[var(--surface-subtle)] text-[var(--text-secondary)] text-[11px] font-medium shrink-0"
               >
                 {{ acc.tierLabel }}
               </span>
@@ -269,7 +269,7 @@ function accountStateBadge(state: string): { label: string; cls: string } {
                   {{ win.label }} {{ normalizePercent(acc.windowPercents[win.id]) == null ? '--' : `${normalizePercent(acc.windowPercents[win.id])}%` }}
                 </span>
               </template>
-              <span v-if="acc.resetHint" class="text-[11px] text-slate-400 hidden sm:inline">
+              <span v-if="acc.resetHint" class="text-[11px] text-[var(--text-muted)] hidden sm:inline">
                 {{ acc.resetHint }}
               </span>
               <span

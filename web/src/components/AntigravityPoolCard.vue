@@ -1022,14 +1022,14 @@ const factualCycleSummary = computed(() => {
 
 function getProgressColor(percent: number | null): { bar: string; text: string; bg: string } {
   if (percent == null) {
-    return { bar: 'bg-slate-300', text: 'text-slate-400', bg: 'bg-slate-50' };
+    return { bar: 'bg-[var(--surface-track)]', text: 'text-[var(--text-muted)]', bg: 'bg-[var(--surface-inset)]' };
   }
   if (percent > 30) {
-    return { bar: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50' };
+    return { bar: 'bg-[var(--status-success-dot)]', text: 'text-[var(--status-success-fg)]', bg: 'bg-[var(--status-success-bg)]' };
   } else if (percent > 10) {
-    return { bar: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50' };
+    return { bar: 'bg-[var(--status-warning-dot)]', text: 'text-[var(--status-warning-fg)]', bg: 'bg-[var(--status-warning-bg)]' };
   } else {
-    return { bar: 'bg-rose-500', text: 'text-rose-700', bg: 'bg-rose-50' };
+    return { bar: 'bg-[var(--status-danger-dot)]', text: 'text-[var(--status-danger-fg)]', bg: 'bg-[var(--status-danger-bg)]' };
   }
 }
 
@@ -1045,17 +1045,17 @@ function waterBarWidth(percent: number | null): string {
 <template>
   <div
     v-if="totalAccounts > 0"
-    class="swiss-card p-4 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 mb-6"
-    :class="{ 'border-rose-200/80 bg-rose-50/20': activeKeys.length === 0 }"
+    class="swiss-card p-4 transition-[border-color,box-shadow,background-color] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)] mb-6"
+    :class="{ 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)]': activeKeys.length === 0 }"
   >
     <!-- 卡片头部 -->
-    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200/60">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-[var(--border-row)]">
       <div class="flex items-center gap-2.5">
-        <div class="flex items-center justify-center text-slate-800">
+        <div class="flex items-center justify-center text-[var(--text-primary)]">
           <Icons name="zap" size="16" />
         </div>
         <div>
-          <h2 class="text-base font-bold text-slate-800 tracking-tight">Antigravity 算力池</h2>
+          <h2 class="text-base font-bold text-[var(--text-primary)] tracking-tight">Antigravity 算力池</h2>
         </div>
       </div>
 
@@ -1065,7 +1065,7 @@ function waterBarWidth(percent: number | null): string {
             variant="ghost"
             size="sm"
             :disabled="!adminWriteEnabled || isRefreshing"
-            class="text-amber-600 hover:text-amber-700 hover:bg-amber-50/60 text-xs font-medium px-2.5 py-1.5 h-auto"
+            class="text-[var(--accent-primary)] hover:text-[var(--accent-primary-hover)] hover:bg-[var(--brand-50)] text-xs font-medium px-2.5 py-1.5 h-auto"
             data-testid="refresh-antigravity-pool-btn"
             @click="emit('refresh-quotas')"
           >
@@ -1073,7 +1073,7 @@ function waterBarWidth(percent: number | null): string {
               name="refresh"
               size="13"
               class="mr-1"
-              :class="isRefreshing ? 'animate-spin text-amber-600' : ''"
+              :class="isRefreshing ? 'animate-spin text-[var(--accent-primary)]' : ''"
             />
             刷新配额
           </UiButton>
@@ -1083,7 +1083,7 @@ function waterBarWidth(percent: number | null): string {
           <UiButton
             variant="ghost"
             size="sm"
-            class="text-slate-500 hover:text-slate-800 hover:bg-slate-100/60 text-xs font-medium px-2.5 py-1.5 h-auto"
+            class="text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-slate-100/60 text-xs font-medium px-2.5 py-1.5 h-auto"
             @click="emit('navigate-governance')"
           >
             管理账号
@@ -1097,14 +1097,14 @@ function waterBarWidth(percent: number | null): string {
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
       <!-- 账户可用性状态与矩阵槽位 (占 4 列，拆除内层边框与背景) -->
       <div class="lg:col-span-4 flex min-h-0 flex-col justify-between py-1">
-        <div class="flex shrink-0 self-start w-full items-center justify-between text-xs text-slate-500 mb-2 font-medium">
-          <span class="inline-flex items-center gap-1.5 text-slate-700 font-semibold">
-            <Icons name="check" size="14" class="text-emerald-600" />
+        <div class="flex shrink-0 self-start w-full items-center justify-between text-xs text-[var(--text-muted)] mb-2 font-medium">
+          <span class="inline-flex items-center gap-1.5 text-[var(--text-primary)] font-semibold">
+            <Icons name="check" size="14" class="text-[var(--status-success-dot)]" />
             账户可用性状态
           </span>
           <span
             class="px-2 py-0.5 text-[11px] font-semibold rounded-full text-white shadow-xs font-mono tracking-tight"
-            :class="activeKeys.length > 0 ? 'bg-emerald-600' : 'bg-rose-600'"
+            :class="activeKeys.length > 0 ? 'bg-[var(--status-success-dot)]' : 'bg-[var(--status-danger-dot)]'"
             data-testid="account-ready-badge"
           >
             {{ activeKeys.length }}/{{ totalAccounts }} 账号就绪
@@ -1113,17 +1113,17 @@ function waterBarWidth(percent: number | null): string {
 
         <div class="flex flex-1 flex-col justify-center">
           <div class="flex items-baseline gap-2 mb-2">
-            <span class="text-3xl font-bold font-mono tracking-tight text-slate-900 tabular-nums">
+            <span class="text-3xl font-bold font-mono tracking-tight text-[var(--text-primary)] tabular-nums">
               {{ availabilityRate }}%
             </span>
             <div class="flex items-center gap-1.5 ml-1 text-xs">
-              <span v-if="accountTierSummary.proCount > 0" class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium">
+              <span v-if="accountTierSummary.proCount > 0" class="px-2 py-0.5 rounded-full bg-[var(--brand-50)] text-[var(--accent-primary)] border border-[var(--brand-100)] font-medium">
                 {{ accountTierSummary.proCount }} Pro
               </span>
-              <span v-if="accountTierSummary.standardCount > 0" class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 font-medium">
+              <span v-if="accountTierSummary.standardCount > 0" class="px-2 py-0.5 rounded-full bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)] font-medium">
                 {{ accountTierSummary.standardCount }} 标准
               </span>
-              <span v-if="accountTierSummary.calibratingCount > 0" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium">
+              <span v-if="accountTierSummary.calibratingCount > 0" class="px-2 py-0.5 rounded-full bg-[var(--surface-inset)] text-[var(--text-muted)] border border-[var(--surface-inset-border)] font-medium">
                 {{ accountTierSummary.calibratingCount }} 待测
               </span>
             </div>
@@ -1148,10 +1148,10 @@ function waterBarWidth(percent: number | null): string {
                   role="button"
                   tabindex="0"
                   :aria-label="`查看账号 ${item.key.id}（${levelAriaLabel(item.level)}）测定画像`"
-                  class="w-3.5 h-3.5 rounded-xs transition-transform duration-150 hover:scale-125 hover:z-20 cursor-pointer shrink-0 focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+                  class="w-3.5 h-3.5 rounded-xs transition-transform duration-150 hover:scale-125 hover:z-20 cursor-pointer shrink-0 focus:outline-hidden focus:ring-2 focus:ring-[var(--focus-ring)]"
                   :class="[
                     item.heatClass,
-                    selectedKeyId === item.key.id ? 'ring-2 ring-amber-500 scale-110 z-30' : ''
+                    selectedKeyId === item.key.id ? 'ring-2 ring-[var(--accent-primary)] scale-110 z-30' : ''
                   ]"
                   @click="selectKeyForDetail(item.key.id)"
                   @keydown.enter.prevent="selectKeyForDetail(item.key.id)"
@@ -1175,16 +1175,16 @@ function waterBarWidth(percent: number | null): string {
         </div>
 
         <!-- 冷却恢复提示 -->
-        <div class="mt-3 pt-2.5 border-t border-slate-200/50 text-xs">
-          <div v-if="coolingKeys.length > 0 && nextRecovery" class="flex items-center gap-1.5 text-rose-600">
+        <div class="mt-3 pt-2.5 border-t border-[var(--border-row)] text-xs">
+          <div v-if="coolingKeys.length > 0 && nextRecovery" class="flex items-center gap-1.5 text-[var(--status-danger-fg)]">
             <Icons name="warning" size="13" class="shrink-0" />
             <span class="truncate">
               最近解冻: <strong class="font-mono font-semibold">{{ nextRecovery.label }}</strong>
-              <span v-if="nextRecovery.key" class="text-slate-400 font-mono text-[11px] ml-1">({{ nextRecovery.key.id }})</span>
+              <span v-if="nextRecovery.key" class="text-[var(--text-muted)] font-mono text-[11px] ml-1">({{ nextRecovery.key.id }})</span>
             </span>
           </div>
-          <div v-else class="flex items-center gap-1.5 text-slate-500">
-            <Icons name="check" size="13" class="text-emerald-600 shrink-0" />
+          <div v-else class="flex items-center gap-1.5 text-[var(--text-muted)]">
+            <Icons name="check" size="13" class="text-[var(--status-success-dot)] shrink-0" />
             <span>无冷却账号 · 全量槽位就绪</span>
           </div>
         </div>
@@ -1194,19 +1194,19 @@ function waterBarWidth(percent: number | null): string {
       <div class="lg:col-span-8 flex flex-col justify-between pl-0 lg:pl-2">
         <!-- 上层：实时容量水位条（5小时与周度） -->
         <div class="mb-4">
-          <div class="flex items-center justify-between text-xs text-slate-500 mb-2 font-medium">
-            <span class="inline-flex items-center gap-1.5 text-slate-700 font-semibold">
-              <Icons name="sparkles" size="13" class="text-amber-500" />
+          <div class="flex items-center justify-between text-xs text-[var(--text-muted)] mb-2 font-medium">
+            <span class="inline-flex items-center gap-1.5 text-[var(--text-primary)] font-semibold">
+              <Icons name="sparkles" size="13" class="text-[var(--accent-primary)]" />
               实时额度水位
             </span>
-            <span class="text-[11px] text-slate-400">基于当前 {{ activeKeys.length }} 个就绪账号剩余额度</span>
+            <span class="text-[11px] text-[var(--text-muted)]">基于当前 {{ activeKeys.length }} 个就绪账号剩余额度</span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <!-- 5小时容量水位小面板 -->
-            <div class="p-3 rounded-lg bg-slate-50/70 border border-slate-100/90 flex flex-col justify-between shadow-2xs hover:border-slate-200/80 transition-colors">
+            <div class="p-3 surface-inset flex flex-col justify-between hover:border-[var(--border-strong)] transition-colors duration-[var(--dur-instant)]">
               <div class="flex items-center justify-between text-xs mb-1.5">
-                <span class="font-medium text-slate-700">5小时窗口</span>
+                <span class="font-medium text-[var(--text-secondary)]">5小时窗口</span>
                 <span
                   class="font-mono font-bold tabular-nums text-sm shrink-0"
                   data-testid="gemini-h5-percent"
@@ -1216,23 +1216,23 @@ function waterBarWidth(percent: number | null): string {
                 </span>
               </div>
               <div class="space-y-1.5">
-                <div class="w-full bg-slate-200/80 rounded-full h-1.5 overflow-hidden">
+                <div class="w-full bg-[var(--surface-track)] rounded-full h-1.5 overflow-hidden">
                   <div
-                    class="h-full rounded-full transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
+                    class="h-full rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-out-expo)]"
                     :class="getProgressColor(aggregatedQuotas.gemini.h5Percent).bar"
                     :style="{ width: waterBarWidth(aggregatedQuotas.gemini.h5Percent) }"
                   />
                 </div>
-                <div class="text-[10px] text-slate-400 text-right truncate">
+                <div class="text-[10px] text-[var(--text-muted)] text-right truncate">
                   {{ aggregatedQuotas.gemini.h5Hint }}
                 </div>
               </div>
             </div>
 
             <!-- 周度容量水位小面板 -->
-            <div class="p-3 rounded-lg bg-slate-50/70 border border-slate-100/90 flex flex-col justify-between shadow-2xs hover:border-slate-200/80 transition-colors">
+            <div class="p-3 surface-inset flex flex-col justify-between hover:border-[var(--border-strong)] transition-colors duration-[var(--dur-instant)]">
               <div class="flex items-center justify-between text-xs mb-1.5">
-                <span class="font-medium text-slate-700">周度窗口</span>
+                <span class="font-medium text-[var(--text-secondary)]">周度窗口</span>
                 <span
                   class="font-mono font-bold tabular-nums text-sm shrink-0"
                   data-testid="gemini-weekly-percent"
@@ -1242,14 +1242,14 @@ function waterBarWidth(percent: number | null): string {
                 </span>
               </div>
               <div class="space-y-1.5">
-                <div class="w-full bg-slate-200/80 rounded-full h-1.5 overflow-hidden">
+                <div class="w-full bg-[var(--surface-track)] rounded-full h-1.5 overflow-hidden">
                   <div
-                    class="h-full rounded-full transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
+                    class="h-full rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-out-expo)]"
                     :class="getProgressColor(aggregatedQuotas.gemini.weeklyPercent).bar"
                     :style="{ width: waterBarWidth(aggregatedQuotas.gemini.weeklyPercent) }"
                   />
                 </div>
-                <div class="text-[10px] text-slate-400 text-right truncate">
+                <div class="text-[10px] text-[var(--text-muted)] text-right truncate">
                   {{ aggregatedQuotas.gemini.weeklyHint }}
                 </div>
               </div>
@@ -1258,50 +1258,50 @@ function waterBarWidth(percent: number | null): string {
         </div>
 
         <!-- 下层：周期基准用量及核心四要素 (5小时 / 自然周 / 自然月) -->
-        <div class="flex flex-col mt-auto pt-2 border-t border-slate-100">
-          <div class="flex items-center justify-between text-xs text-slate-500 mb-2 font-medium">
-            <span class="inline-flex items-center gap-1.5 text-slate-700 font-semibold">
-              <Icons name="activity" size="13" class="text-sky-600" />
+        <div class="flex flex-col mt-auto pt-2 border-t border-[var(--border-row)]">
+          <div class="flex items-center justify-between text-xs text-[var(--text-muted)] mb-2 font-medium">
+            <span class="inline-flex items-center gap-1.5 text-[var(--text-primary)] font-semibold">
+              <Icons name="activity" size="13" class="text-[var(--accent-secondary)]" />
               周期基准用量
             </span>
-            <span class="text-[11px] text-slate-400 font-normal">多账号真实测定的单账号周期用量基准</span>
+            <span class="text-[11px] text-[var(--text-muted)] font-normal">多账号真实测定的单账号周期用量基准</span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <!-- 5小时基准卡片 -->
-            <div class="p-3 rounded-lg bg-slate-50/70 border border-slate-100/90 flex flex-col justify-between shadow-2xs hover:border-slate-200/80 transition-colors">
+            <div class="p-3 surface-inset flex flex-col justify-between hover:border-[var(--border-strong)] transition-colors duration-[var(--dur-instant)]">
               <div class="flex items-center justify-between mb-1.5">
-                <span class="text-xs font-semibold text-slate-800">5小时</span>
-                <span class="text-[10px] font-medium text-slate-400">单账号基准</span>
+                <span class="text-xs font-semibold text-[var(--text-primary)]">5小时</span>
+                <span class="text-[10px] font-medium text-[var(--text-muted)]">单账号基准</span>
               </div>
               <div class="mb-2">
-                <span class="text-[10px] text-slate-400 block mb-0.5">基准用量</span>
-                <span class="text-2xl font-bold font-mono tracking-tight text-slate-900 tabular-nums leading-none">
+                <span class="text-[10px] text-[var(--text-muted)] block mb-0.5">基准用量</span>
+                <span class="text-2xl font-bold font-mono tracking-tight text-[var(--text-primary)] tabular-nums leading-none">
                   {{ factualCycleSummary.avg5h > 0 ? formatTokenHuman(factualCycleSummary.avg5h) : '--' }}
                 </span>
               </div>
-              <div class="pt-2 border-t border-slate-200/40 space-y-1 text-[11px] font-mono text-slate-600">
+              <div class="pt-2 border-t border-[var(--border-row)] space-y-1 text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans">输入</span>
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans">输入</span>
                   <span>{{ factualCycleSummary.avgPrompt5h > 0 ? formatTokenHuman(factualCycleSummary.avgPrompt5h) : '--' }}</span>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="arrow-up-right" size="11" class="text-amber-600" />
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans flex items-center gap-1">
+                    <Icons name="arrow-up-right" size="11" class="text-[var(--accent-primary)]" />
                     输出
                   </span>
                   <span>{{ factualCycleSummary.avgComp5h > 0 ? formatTokenHuman(factualCycleSummary.avgComp5h) : '--' }}</span>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="database" size="11" class="text-sky-600" />
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans flex items-center gap-1">
+                    <Icons name="database" size="11" class="text-[var(--accent-secondary)]" />
                     缓存
                   </span>
                   <span>{{ factualCycleSummary.avgCached5h > 0 ? formatTokenHuman(factualCycleSummary.avgCached5h) : '--' }}</span>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="repeat" size="11" class="text-teal-600" />
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans flex items-center gap-1">
+                    <Icons name="repeat" size="11" class="text-[var(--accent-secondary)]" />
                     调用
                   </span>
                   <span>{{ factualCycleSummary.avgRequests5h > 0 ? `${factualCycleSummary.avgRequests5h}次` : '--' }}</span>
@@ -1310,39 +1310,39 @@ function waterBarWidth(percent: number | null): string {
             </div>
 
             <!-- 自然周基准卡片 -->
-            <div class="p-3 rounded-lg bg-slate-50/70 border border-slate-100/90 flex flex-col justify-between shadow-2xs hover:border-slate-200/80 transition-colors">
+            <div class="p-3 surface-inset flex flex-col justify-between hover:border-[var(--border-strong)] transition-colors duration-[var(--dur-instant)]">
               <div class="flex items-center justify-between mb-1.5">
-                <span class="text-xs font-semibold text-slate-800">自然周</span>
-                <span class="text-[10px] font-medium text-slate-400">单账号基准</span>
+                <span class="text-xs font-semibold text-[var(--text-primary)]">自然周</span>
+                <span class="text-[10px] font-medium text-[var(--text-muted)]">单账号基准</span>
               </div>
               <div class="mb-2">
-                <span class="text-[10px] text-slate-400 block mb-0.5">基准用量</span>
-                <span class="text-2xl font-bold font-mono tracking-tight text-slate-900 tabular-nums leading-none">
+                <span class="text-[10px] text-[var(--text-muted)] block mb-0.5">基准用量</span>
+                <span class="text-2xl font-bold font-mono tracking-tight text-[var(--text-primary)] tabular-nums leading-none">
                   {{ factualCycleSummary.avgWeekly > 0 ? formatTokenHuman(factualCycleSummary.avgWeekly) : '--' }}
                 </span>
               </div>
-              <div class="pt-2 border-t border-slate-200/40 space-y-1 text-[11px] font-mono text-slate-600">
+              <div class="pt-2 border-t border-[var(--border-row)] space-y-1 text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans">输入</span>
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans">输入</span>
                   <span>{{ factualCycleSummary.avgPromptWeekly > 0 ? formatTokenHuman(factualCycleSummary.avgPromptWeekly) : '--' }}</span>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="arrow-up-right" size="11" class="text-amber-600" />
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans flex items-center gap-1">
+                    <Icons name="arrow-up-right" size="11" class="text-[var(--accent-primary)]" />
                     输出
                   </span>
                   <span>{{ factualCycleSummary.avgCompWeekly > 0 ? formatTokenHuman(factualCycleSummary.avgCompWeekly) : '--' }}</span>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="database" size="11" class="text-sky-600" />
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans flex items-center gap-1">
+                    <Icons name="database" size="11" class="text-[var(--accent-secondary)]" />
                     缓存
                   </span>
                   <span>{{ factualCycleSummary.avgCachedWeekly > 0 ? formatTokenHuman(factualCycleSummary.avgCachedWeekly) : '--' }}</span>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="repeat" size="11" class="text-teal-600" />
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans flex items-center gap-1">
+                    <Icons name="repeat" size="11" class="text-[var(--accent-secondary)]" />
                     调用
                   </span>
                   <span>{{ factualCycleSummary.avgRequestsWeekly > 0 ? `${factualCycleSummary.avgRequestsWeekly}次` : '--' }}</span>
@@ -1351,39 +1351,39 @@ function waterBarWidth(percent: number | null): string {
             </div>
 
             <!-- 自然月基准卡片 -->
-            <div class="p-3 rounded-lg bg-slate-50/70 border border-slate-100/90 flex flex-col justify-between shadow-2xs hover:border-slate-200/80 transition-colors">
+            <div class="p-3 surface-inset flex flex-col justify-between hover:border-[var(--border-strong)] transition-colors duration-[var(--dur-instant)]">
               <div class="flex items-center justify-between mb-1.5">
-                <span class="text-xs font-semibold text-slate-800">自然月</span>
-                <span class="text-[10px] font-medium text-slate-400">单账号基准</span>
+                <span class="text-xs font-semibold text-[var(--text-primary)]">自然月</span>
+                <span class="text-[10px] font-medium text-[var(--text-muted)]">单账号基准</span>
               </div>
               <div class="mb-2">
-                <span class="text-[10px] text-slate-400 block mb-0.5">基准用量</span>
-                <span class="text-2xl font-bold font-mono tracking-tight text-slate-900 tabular-nums leading-none">
+                <span class="text-[10px] text-[var(--text-muted)] block mb-0.5">基准用量</span>
+                <span class="text-2xl font-bold font-mono tracking-tight text-[var(--text-primary)] tabular-nums leading-none">
                   {{ factualCycleSummary.avgMonthly > 0 ? formatTokenHuman(factualCycleSummary.avgMonthly) : '--' }}
                 </span>
               </div>
-              <div class="pt-2 border-t border-slate-200/40 space-y-1 text-[11px] font-mono text-slate-600">
+              <div class="pt-2 border-t border-[var(--border-row)] space-y-1 text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans">输入</span>
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans">输入</span>
                   <span>{{ factualCycleSummary.avgPromptMonthly > 0 ? formatTokenHuman(factualCycleSummary.avgPromptMonthly) : '--' }}</span>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="arrow-up-right" size="11" class="text-amber-600" />
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans flex items-center gap-1">
+                    <Icons name="arrow-up-right" size="11" class="text-[var(--accent-primary)]" />
                     输出
                   </span>
                   <span>{{ factualCycleSummary.avgCompMonthly > 0 ? formatTokenHuman(factualCycleSummary.avgCompMonthly) : '--' }}</span>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="database" size="11" class="text-sky-600" />
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans flex items-center gap-1">
+                    <Icons name="database" size="11" class="text-[var(--accent-secondary)]" />
                     缓存
                   </span>
                   <span>{{ factualCycleSummary.avgCachedMonthly > 0 ? formatTokenHuman(factualCycleSummary.avgCachedMonthly) : '--' }}</span>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] text-slate-400 font-sans flex items-center gap-1">
-                    <Icons name="repeat" size="11" class="text-teal-600" />
+                  <span class="text-[10px] text-[var(--text-muted)] font-sans flex items-center gap-1">
+                    <Icons name="repeat" size="11" class="text-[var(--accent-secondary)]" />
                     调用
                   </span>
                   <span>{{ factualCycleSummary.avgRequestsMonthly > 0 ? `${factualCycleSummary.avgRequestsMonthly}次` : '--' }}</span>
@@ -1399,47 +1399,51 @@ function waterBarWidth(percent: number | null): string {
     <div
       v-if="selectedKeyData"
       data-testid="single-account-detail-card"
-      class="swiss-card mt-4 p-4 text-slate-800 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+      class="swiss-card mt-4 p-4 text-[var(--text-primary)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
     >
-      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200/50">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-[var(--border-row)]">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-          <h3 class="text-sm font-semibold tracking-tight text-slate-900">
-            单账号周期额度画像 · <span class="font-mono text-slate-700">{{ selectedKeyData.key.id }}</span>
+          <span class="w-2 h-2 rounded-full bg-[var(--accent-primary)] animate-pulse" />
+          <h3 class="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+            单账号周期额度画像 · <span class="font-mono text-[var(--text-secondary)]">{{ selectedKeyData.key.id }}</span>
           </h3>
           <span
             class="px-2 py-0.5 text-[10px] font-medium rounded-full uppercase"
             :class="{
-              'bg-emerald-50 text-emerald-700 border border-emerald-200/60': selectedKeyData.usage?.calibration_status === 'benchmarked',
-              'bg-sky-50 text-sky-700 border border-sky-200/60': selectedKeyData.usage?.calibration_status === 'estimated',
-              'bg-slate-100/80 text-slate-600 border border-slate-200/60': !selectedKeyData.usage?.calibration_status || selectedKeyData.usage?.calibration_status === 'calibrating',
+              'bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)]': selectedKeyData.usage?.calibration_status === 'benchmarked',
+              'bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)] border border-sky-200/60': selectedKeyData.usage?.calibration_status === 'estimated',
+              'bg-[var(--surface-inset)] text-[var(--text-secondary)] border border-[var(--surface-inset-border)]': !selectedKeyData.usage?.calibration_status || selectedKeyData.usage?.calibration_status === 'calibrating',
             }"
           >
             {{ selectedKeyData.usage?.calibration_status === 'benchmarked' ? '已实测验证 (BENCHMARKED)' : (selectedKeyData.usage?.calibration_status === 'estimated' ? '斜率推算 (ESTIMATED)' : '动态校准中 (CALIBRATING)') }}
           </span>
-          <span class="text-xs text-slate-500">
-            等级: <strong class="text-slate-700 uppercase font-mono">{{ selectedKeyData.usage?.account_tier || 'UNKNOWN' }}</strong>
-            <span class="text-slate-400 font-mono ml-1">(置信度 {{ Math.round((selectedKeyData.usage?.confidence || 0) * 100) }}%)</span>
+          <span class="text-xs text-[var(--text-muted)]">
+            等级: <strong class="text-[var(--text-secondary)] uppercase font-mono">{{ selectedKeyData.usage?.account_tier || 'UNKNOWN' }}</strong>
+            <span class="text-[var(--text-muted)] font-mono ml-1">(置信度 {{ Math.round((selectedKeyData.usage?.confidence || 0) * 100) }}%)</span>
           </span>
         </div>
-        <button
-          class="text-xs text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-md bg-white/70 border border-white/60 shadow-2xs hover:bg-white transition-colors cursor-pointer"
+        <UiButton
+          variant="ghost"
+          size="sm"
+          aria-label="关闭画像"
+          class="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] gap-1"
           @click="selectedKeyId = null"
         >
-          关闭画像 ✕
-        </button>
+          <Icons name="cross" size="13" />
+          <span>关闭画像</span>
+        </UiButton>
       </div>
 
       <!-- 最近一次探测异常提示 -->
       <div
         v-if="selectedKeyData.testRes && selectedKeyData.testRes.success === false"
-        class="mb-3 px-3 py-2 rounded-lg bg-rose-50/80 border border-rose-200/70 text-xs text-rose-700 flex items-center justify-between"
+        class="mb-3 px-3 py-2 rounded-lg bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-xs text-[var(--status-danger-fg)] flex items-center justify-between"
       >
         <span>
           <strong>探测异常：</strong>
           {{ selectedKeyData.testRes.message || '上游连接或配额读取失败' }}
         </span>
-        <span class="font-mono text-[11px] text-rose-500">
+        <span class="font-mono text-[11px] text-[var(--status-danger-fg)]">
           {{ selectedKeyData.testRes.error_code || 'PROBE_FAILED' }}
         </span>
       </div>
@@ -1447,57 +1451,57 @@ function waterBarWidth(percent: number | null): string {
       <!-- 四要素结构指标：Prompt / Completion / Cached / Requests -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
         <!-- 输入 Tokens -->
-        <div class="p-3 rounded-lg bg-white/70 shadow-2xs">
-          <div class="text-[11px] text-slate-500 mb-0.5 inline-flex items-center gap-1">
-            <Icons name="arrow-down-left" size="12" class="text-slate-400" />
+        <div class="p-3 surface-inset">
+          <div class="text-[11px] text-[var(--text-muted)] mb-0.5 inline-flex items-center gap-1">
+            <Icons name="arrow-down-left" size="12" class="text-[var(--text-muted)]" />
             输入 (Prompt)
           </div>
-          <div class="text-lg font-bold font-mono tracking-tight text-slate-800 tabular-nums">
+          <div class="text-lg font-bold font-mono tracking-tight text-[var(--text-primary)] tabular-nums">
             {{ formatTokenHuman(selectedKeyData.usage?.completed_5h_stats?.prompt_tokens ?? selectedKeyData.usage?.window_5h?.prompt_tokens ?? 0) }}
           </div>
-          <div class="text-[10px] text-slate-400 mt-0.5 font-mono tabular-nums">
+          <div class="text-[10px] text-[var(--text-muted)] mt-0.5 font-mono tabular-nums">
             5h 累计: {{ (selectedKeyData.usage?.window_5h?.prompt_tokens ?? 0).toLocaleString() }}
           </div>
         </div>
 
         <!-- 输出 Tokens -->
-        <div class="p-3 rounded-lg bg-white/70 shadow-2xs">
-          <div class="text-[11px] text-slate-500 mb-0.5 inline-flex items-center gap-1">
-            <Icons name="arrow-up-right" size="12" class="text-slate-400" />
+        <div class="p-3 surface-inset">
+          <div class="text-[11px] text-[var(--text-muted)] mb-0.5 inline-flex items-center gap-1">
+            <Icons name="arrow-up-right" size="12" class="text-[var(--text-muted)]" />
             输出 (Completion)
           </div>
-          <div class="text-lg font-bold font-mono tracking-tight text-slate-800 tabular-nums">
+          <div class="text-lg font-bold font-mono tracking-tight text-[var(--text-primary)] tabular-nums">
             {{ formatTokenHuman(selectedKeyData.usage?.completed_5h_stats?.completion_tokens ?? selectedKeyData.usage?.window_5h?.completion_tokens ?? 0) }}
           </div>
-          <div class="text-[10px] text-slate-400 mt-0.5 font-mono tabular-nums">
+          <div class="text-[10px] text-[var(--text-muted)] mt-0.5 font-mono tabular-nums">
             权重 3x: {{ ((selectedKeyData.usage?.window_5h?.completion_tokens ?? 0) * 3).toLocaleString() }} eq
           </div>
         </div>
 
         <!-- 缓存命中 Tokens -->
-        <div class="p-3 rounded-lg bg-white/70 shadow-2xs">
-          <div class="text-[11px] text-slate-500 mb-0.5 inline-flex items-center gap-1">
-            <Icons name="database" size="12" class="text-slate-400" />
+        <div class="p-3 surface-inset">
+          <div class="text-[11px] text-[var(--text-muted)] mb-0.5 inline-flex items-center gap-1">
+            <Icons name="database" size="12" class="text-[var(--text-muted)]" />
             缓存命中 (Cached)
           </div>
-          <div class="text-lg font-bold font-mono tracking-tight text-slate-800 tabular-nums">
+          <div class="text-lg font-bold font-mono tracking-tight text-[var(--text-primary)] tabular-nums">
             {{ formatTokenHuman(selectedKeyData.usage?.completed_5h_stats?.cached_tokens ?? selectedKeyData.usage?.window_5h?.cached_tokens ?? 0) }}
           </div>
-          <div class="text-[10px] text-slate-400 mt-0.5">
+          <div class="text-[10px] text-[var(--text-muted)] mt-0.5">
             命中节省配额
           </div>
         </div>
 
         <!-- 调用次数 (Requests) -->
-        <div class="p-3 rounded-lg bg-white/70 shadow-2xs">
-          <div class="text-[11px] text-slate-500 mb-0.5 inline-flex items-center gap-1">
-            <Icons name="repeat" size="12" class="text-slate-400" />
+        <div class="p-3 surface-inset">
+          <div class="text-[11px] text-[var(--text-muted)] mb-0.5 inline-flex items-center gap-1">
+            <Icons name="repeat" size="12" class="text-[var(--text-muted)]" />
             累计调用次数 (Requests)
           </div>
-          <div class="text-lg font-bold font-mono tracking-tight text-slate-800 tabular-nums">
-            {{ (selectedKeyData.usage?.completed_5h_stats?.requests ?? selectedKeyData.usage?.window_5h?.requests ?? 0) }} <span class="text-xs font-normal text-slate-500 font-sans">次</span>
+          <div class="text-lg font-bold font-mono tracking-tight text-[var(--text-primary)] tabular-nums">
+            {{ (selectedKeyData.usage?.completed_5h_stats?.requests ?? selectedKeyData.usage?.window_5h?.requests ?? 0) }} <span class="text-xs font-normal text-[var(--text-muted)] font-sans">次</span>
           </div>
-          <div class="text-[10px] text-slate-400 mt-0.5 font-mono tabular-nums">
+          <div class="text-[10px] text-[var(--text-muted)] mt-0.5 font-mono tabular-nums">
             均次消耗: {{ selectedKeyData.usage?.window_5h?.requests ? Math.round((selectedKeyData.usage.window_5h.total_tokens || 0) / selectedKeyData.usage.window_5h.requests).toLocaleString() : '--' }} tk/req
           </div>
         </div>
@@ -1506,46 +1510,46 @@ function waterBarWidth(percent: number | null): string {
       <!-- 周度打满周期累计（持久化完整周期实测） -->
       <div
         v-if="selectedKeyData.usage?.completed_weekly_stats && selectedKeyData.usage.completed_weekly_stats.count > 0"
-        class="mb-3 px-3 py-2 rounded-lg bg-white/60 border border-slate-100 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2"
+        class="mb-3 px-3 py-2 rounded-lg surface-inset text-xs text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-2"
         data-testid="weekly-cycle-summary"
       >
-        <span class="font-medium text-slate-800">自然周打满周期实测（持久化）</span>
+        <span class="font-medium text-[var(--text-primary)]">自然周打满周期实测（持久化）</span>
         <span>
-          已结算 <strong class="font-mono text-slate-900">{{ selectedKeyData.usage.completed_weekly_stats.count }}</strong> 轮 · 平均
-          <strong class="font-mono text-slate-900">{{ formatTokenHuman(selectedKeyData.usage.completed_weekly_stats.avg_tokens) }}</strong>
-          <span class="text-[10px] text-slate-400 ml-1 font-mono">
+          已结算 <strong class="font-mono text-[var(--text-primary)]">{{ selectedKeyData.usage.completed_weekly_stats.count }}</strong> 轮 · 平均
+          <strong class="font-mono text-[var(--text-primary)]">{{ formatTokenHuman(selectedKeyData.usage.completed_weekly_stats.avg_tokens) }}</strong>
+          <span class="text-[10px] text-[var(--text-muted)] ml-1 font-mono">
             总量 {{ formatTokenHuman(selectedKeyData.usage.completed_weekly_stats.total_tokens) }}
           </span>
         </span>
       </div>
 
       <!-- 额度容量双轨测定结论 -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-white/70 p-3 rounded-lg shadow-2xs">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs surface-inset p-3">
         <div>
-          <span class="text-slate-500">5h 周期测定容量:</span>
-          <span class="text-slate-900 font-bold font-mono tabular-nums ml-1.5">
+          <span class="text-[var(--text-muted)]">5h 周期测定容量:</span>
+          <span class="text-[var(--text-primary)] font-bold font-mono tabular-nums ml-1.5">
             {{ selectedKeyData.usage?.estimated_capacity_5h ? formatTokenHuman(selectedKeyData.usage.estimated_capacity_5h) : '--' }}
           </span>
-          <span class="text-[10px] text-slate-400 font-mono block mt-0.5">
+          <span class="text-[10px] text-[var(--text-muted)] font-mono block mt-0.5">
             剩余: {{ selectedKeyData.usage?.estimated_tokens_remaining_5h ? formatTokenHuman(selectedKeyData.usage.estimated_tokens_remaining_5h) : '--' }}
             ({{ selectedKeyData.quota.gemini.h5Fraction == null ? '--' : `${Math.round(selectedKeyData.quota.gemini.h5Fraction * 100)}%` }})
           </span>
         </div>
         <div>
-          <span class="text-slate-500">自然周理论容量:</span>
-          <span class="text-slate-900 font-bold font-mono tabular-nums ml-1.5">
+          <span class="text-[var(--text-muted)]">自然周理论容量:</span>
+          <span class="text-[var(--text-primary)] font-bold font-mono tabular-nums ml-1.5">
             {{ selectedKeyData.usage?.estimated_capacity_weekly ? formatTokenHuman(selectedKeyData.usage.estimated_capacity_weekly) : '--' }}
           </span>
-          <span class="text-[10px] text-slate-400 font-mono block mt-0.5">
+          <span class="text-[10px] text-[var(--text-muted)] font-mono block mt-0.5">
             周度余量水位: {{ selectedKeyData.quota.gemini.weeklyFraction == null ? '--' : `${Math.round(selectedKeyData.quota.gemini.weeklyFraction * 100)}%` }}
           </span>
         </div>
         <div>
-          <span class="text-slate-500">月度等效承载量:</span>
-          <span class="text-slate-900 font-bold font-mono tabular-nums ml-1.5">
+          <span class="text-[var(--text-muted)]">月度等效承载量:</span>
+          <span class="text-[var(--text-primary)] font-bold font-mono tabular-nums ml-1.5">
             {{ selectedKeyData.usage?.estimated_capacity_weekly ? formatTokenHuman(Math.round(selectedKeyData.usage.estimated_capacity_weekly * 4.33)) : '--' }}
           </span>
-          <span class="text-[10px] text-slate-400 font-mono block mt-0.5">
+          <span class="text-[10px] text-[var(--text-muted)] font-mono block mt-0.5">
             近30天实跑: {{ formatTokenHuman(selectedKeyData.usage?.window_monthly?.total_tokens ?? 0) }}
           </span>
         </div>

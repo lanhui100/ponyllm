@@ -739,7 +739,7 @@ async function handleDelete(name: string) {
           失活 {{ inactiveCount }}
         </UiBadge>
         <UiTooltip content="该服务商对外暴露的可路由模型字典及其上下文与思考强度参数">
-          <Icons name="info" size="13" class="text-slate-400 cursor-pointer" />
+          <Icons name="info" size="13" class="text-[var(--text-muted)] cursor-pointer" />
         </UiTooltip>
       </div>
 
@@ -759,7 +759,7 @@ async function handleDelete(name: string) {
           variant="ghost"
           size="icon"
           :aria-label="isExpanded ? '收起模型列表' : '展开模型列表'"
-          class="text-slate-400 hover:text-slate-600"
+          class="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           data-testid="toggle-models-btn"
           @click="isExpanded = !isExpanded"
         >
@@ -773,26 +773,26 @@ async function handleDelete(name: string) {
       <div class="pt-2 space-y-2">
         <!-- 行内平滑展开新建模型表单 -->
         <UiCollapsible :open="isAdding">
-          <div class="p-5 bg-white/70 backdrop-blur-md border border-white/60 shadow-xs rounded-xl mb-3 text-xs space-y-4">
-            <div class="flex items-center justify-between pb-2 border-b border-slate-200/50">
-              <span class="font-semibold text-slate-800 text-sm">新建模型配置</span>
+          <div class="p-5 bg-[var(--surface-inset)] backdrop-blur-md border border-[var(--border-subtle)] shadow-xs rounded-xl mb-3 text-xs space-y-4">
+            <div class="flex items-center justify-between pb-2 border-b border-[var(--border-row)]">
+              <span class="font-semibold text-[var(--text-primary)] text-sm">新建模型配置</span>
               <button
                 type="button"
-                class="text-slate-400 hover:text-slate-600 cursor-pointer"
+                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                 @click="cancelForm"
               >
                 <Icons name="cross" size="14" />
               </button>
             </div>
 
-            <div v-if="formError" class="p-2.5 bg-rose-50 text-rose-600 rounded-lg text-xs font-medium">
+            <div v-if="formError" class="p-2.5 bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] rounded-lg text-xs font-medium">
               {{ formError }}
             </div>
 
             <form class="space-y-6" @submit.prevent="handleSubmit">
               <!-- 模型 ID 输入 (同一行2列) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs">模型 ID *</label>
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">模型 ID *</label>
                 <div class="sm:col-span-9">
                   <input
                     v-model="form.name"
@@ -800,7 +800,7 @@ async function handleDelete(name: string) {
                     placeholder="例如: gpt-4o，必须与上游模型标识一致"
                     required
                     autocomplete="off"
-                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                    class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                     data-testid="model-name-input"
                   />
                 </div>
@@ -808,14 +808,14 @@ async function handleDelete(name: string) {
 
               <!-- 模型显示名称 (选填，同一行2列) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs">显示名称 (选填)</label>
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">显示名称 (选填)</label>
                 <div class="sm:col-span-9">
                   <input
                     v-model="form.display_name"
                     type="text"
                     placeholder="控制台展示用，留空则显示模型 ID"
                     autocomplete="off"
-                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                    class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                     data-testid="model-display-name-input"
                   />
                 </div>
@@ -823,10 +823,10 @@ async function handleDelete(name: string) {
 
               <!-- 模型分级 (Tier) 按钮选项组 (同一行2列) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs">模型分级 (Tier)</label>
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">模型分级 (Tier)</label>
                 <div class="sm:col-span-9">
                   <div
-                    class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100/90 rounded-lg select-none border border-slate-200/70"
+                    class="grid grid-cols-3 gap-1.5 p-1 bg-[var(--surface-subtle)] rounded-lg select-none border border-[var(--border-subtle)]"
                     data-testid="model-tier-buttons"
                   >
                     <button
@@ -837,8 +837,8 @@ async function handleDelete(name: string) {
                       class="py-1 px-2 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         form.tier === t.value
-                          ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                          ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]/50'
                       ]"
                       @click="form.tier = t.value"
                     >
@@ -850,10 +850,10 @@ async function handleDelete(name: string) {
 
               <!-- 上下文窗口 (Context Window) 按钮选项组 (同一行2列) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs">上下文窗口</label>
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">上下文窗口</label>
                 <div class="sm:col-span-9">
                   <div
-                    class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/90 rounded-lg select-none border border-slate-200/70"
+                    class="flex flex-wrap items-center gap-1.5 p-1 bg-[var(--surface-subtle)] rounded-lg select-none border border-[var(--border-subtle)]"
                     data-testid="context-window-buttons"
                   >
                     <button
@@ -864,8 +864,8 @@ async function handleDelete(name: string) {
                       class="flex-1 py-1 px-2 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         !isCustomContext && form.context_window?.toLowerCase() === p.toLowerCase()
-                          ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                          ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]/50'
                       ]"
                       @click="setContextPreset(p)"
                     >
@@ -877,8 +877,8 @@ async function handleDelete(name: string) {
                       class="py-1 px-3 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         isCustomContext
-                          ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                          ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]/50'
                       ]"
                       @click="selectCustomContext"
                     >
@@ -891,7 +891,7 @@ async function handleDelete(name: string) {
                       v-model="form.context_window"
                       type="text"
                       placeholder="输入自定义上下文容量，例如: 256k"
-                      class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 mt-1"
+                      class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 mt-1"
                       data-testid="model-context-window-input"
                     />
                   </UiCollapsible>
@@ -900,10 +900,10 @@ async function handleDelete(name: string) {
 
               <!-- 最大输出上限 (Max Output) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs flex items-center gap-1">
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs flex items-center gap-1">
                   <span>最大输出上限</span>
                   <UiTooltip content="模型单次输出 token 上限；思考 token 与正文/JSON 输出共用此预算">
-                    <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                    <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
                   </UiTooltip>
                 </label>
                 <div class="sm:col-span-9">
@@ -911,31 +911,31 @@ async function handleDelete(name: string) {
                     v-model="form.max_output"
                     type="text"
                     placeholder="例如: 128k"
-                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                    class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                     data-testid="model-max-output-input"
                   />
-                  <div class="mt-1 text-[11px] text-slate-400">默认 128K，可按模型上限调整（思考与正文/JSON 共用输出预算）</div>
+                  <div class="mt-1 text-[11px] text-[var(--text-muted)]">默认 128K，可按模型上限调整（思考与正文/JSON 共用输出预算）</div>
                 </div>
               </div>
 
               <!-- 思考强度 (支持 Off, Low, Medium, High, Max 映射) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs flex items-center gap-1">
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs flex items-center gap-1">
                   <span>思考强度映射</span>
                   <UiTooltip content="设置模型思考强度映射（支持 Off/Low/Medium/High/Max，支持将模型的 xhigh/ultra 映射为 Max/High 级别）">
-                    <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                    <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
                   </UiTooltip>
                 </label>
                 <div class="sm:col-span-9">
                   <ThinkingEffortSelect
                     v-model:default-effort="form.thinking_default"
                   />
-                  <div class="mt-2 pt-2 border-t border-slate-200/60">
+                  <div class="mt-2 pt-2 border-t border-[var(--border-subtle)]">
                     <ThinkingEffortMapEditor
                       v-model="form.thinking_efforts"
                     />
                   </div>
-                  <div class="mt-1 text-[11px] text-slate-400">
+                  <div class="mt-1 text-[11px] text-[var(--text-muted)]">
                     提示：未配置时默认映射为 High；超深度模型（如 xhigh/ultra）可映射为 Max/High。
                   </div>
                 </div>
@@ -943,11 +943,11 @@ async function handleDelete(name: string) {
 
               <!-- 输入模态与输出模态 (按两列分别排列) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center" data-testid="model-modalities-section">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs">模态支持</label>
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">模态支持</label>
                 <div class="sm:col-span-9 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <!-- 输入模态列 -->
-                  <div class="flex items-center justify-between p-2.5 bg-slate-100/70 rounded-lg border border-slate-200/60" data-testid="model-input-modalities">
-                    <span class="text-xs text-slate-700 font-medium select-none">输入:</span>
+                  <div class="flex items-center justify-between p-2.5 bg-[var(--surface-subtle)] rounded-lg border border-[var(--border-subtle)]" data-testid="model-input-modalities">
+                    <span class="text-xs text-[var(--text-secondary)] font-medium select-none">输入:</span>
                     <div class="flex items-center gap-1.5">
                       <UiTooltip
                         v-for="m in MODALITIES"
@@ -960,8 +960,8 @@ async function handleDelete(name: string) {
                           class="h-7 w-7 rounded-md flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
                           :class="[
                             form.input_types.includes(m.id)
-                              ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-                              : 'bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50 border border-slate-200/60'
+                              ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+                              : 'bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)]'
                           ]"
                           @click="toggleInputModality(m.id)"
                         >
@@ -972,8 +972,8 @@ async function handleDelete(name: string) {
                   </div>
 
                   <!-- 输出模态列 -->
-                  <div class="flex items-center justify-between p-2.5 bg-slate-100/70 rounded-lg border border-slate-200/60" data-testid="model-output-modalities">
-                    <span class="text-xs text-slate-700 font-medium select-none">输出:</span>
+                  <div class="flex items-center justify-between p-2.5 bg-[var(--surface-subtle)] rounded-lg border border-[var(--border-subtle)]" data-testid="model-output-modalities">
+                    <span class="text-xs text-[var(--text-secondary)] font-medium select-none">输出:</span>
                     <div class="flex items-center gap-1.5">
                       <UiTooltip
                         v-for="m in MODALITIES"
@@ -986,8 +986,8 @@ async function handleDelete(name: string) {
                           class="h-7 w-7 rounded-md flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
                           :class="[
                             form.output_types.includes(m.id)
-                              ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-                              : 'bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50 border border-slate-200/60'
+                              ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+                              : 'bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)]'
                           ]"
                           @click="toggleOutputModality(m.id)"
                         >
@@ -1003,7 +1003,7 @@ async function handleDelete(name: string) {
               <div class="pt-1">
                 <button
                   type="button"
-                  class="text-xs font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer py-1 select-none"
+                  class="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer py-1 select-none"
                   data-testid="toggle-advanced-btn"
                   @click="showAdvanced = !showAdvanced"
                 >
@@ -1012,10 +1012,10 @@ async function handleDelete(name: string) {
                 </button>
 
                 <UiCollapsible :open="showAdvanced">
-                  <div class="p-3.5 bg-slate-100/70 backdrop-blur-xs rounded-lg space-y-3.5 mt-1.5 border border-slate-200/60">
+                  <div class="p-3.5 bg-[var(--surface-subtle)] backdrop-blur-xs rounded-lg space-y-3.5 mt-1.5 border border-[var(--border-subtle)]">
                     <!-- 3 种底层协议选项 (同一行2列) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">协议覆盖</label>
+                      <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">协议覆盖</label>
                       <div class="sm:col-span-9">
                         <div class="flex flex-wrap gap-1.5" data-testid="model-protocol-options">
                           <button
@@ -1026,27 +1026,27 @@ async function handleDelete(name: string) {
                             class="px-2.5 py-1 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer border"
                             :class="[
                               form.protocol === opt.value
-                                ? 'bg-slate-900 text-white border-slate-900 shadow-2xs font-semibold'
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                                ? 'bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] border-[var(--action-primary-bg)] shadow-2xs font-semibold'
+                                : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
                             ]"
                             @click="selectProtocol(opt.value)"
                           >
                             {{ opt.label }}
                           </button>
                         </div>
-                        <p class="text-3xs text-slate-400 mt-1">未选中时继承服务商默认协议；点击已选协议可取消选择。</p>
+                        <p class="text-3xs text-[var(--text-muted)] mt-1">未选中时继承服务商默认协议；点击已选协议可取消选择。</p>
                       </div>
                     </div>
 
                     <!-- 专属 base_url 输入框 (同一行2列) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">Base URL</label>
+                      <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">Base URL</label>
                       <div class="sm:col-span-9">
                         <input
                           v-model="form.base_url"
                           type="text"
                           placeholder="例如: https://api.openai.com/v1 或留空继承服务商配置"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                          class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                           data-testid="model-base-url-input"
                         />
                       </div>
@@ -1054,20 +1054,20 @@ async function handleDelete(name: string) {
 
                     <!-- 走代理开关 (同一行2列)：开=该模型经代理拨上游，关=直连/继承服务商 -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">
+                      <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">
                         <span class="flex items-center gap-1">
                           <span>走代理</span>
                           <UiTooltip content="开启后该模型经下方代理地址拨上游（默认本机 pproxy http://127.0.0.1:8899）；关闭则直连。留空继承服务商配置。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                            <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
                           </UiTooltip>
                         </span>
                       </label>
                       <div class="sm:col-span-9">
-                        <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 select-none cursor-pointer">
+                        <label class="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] select-none cursor-pointer">
                           <input
                             v-model="proxyEnabled"
                             type="checkbox"
-                            class="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
+                            class="rounded border-[var(--border-control)] text-[var(--text-primary)] focus:ring-0 cursor-pointer"
                             data-testid="model-proxy-enabled"
                           />
                           <span>{{ proxyEnabled ? '经代理拨上游' : '直连' }}</span>
@@ -1077,16 +1077,16 @@ async function handleDelete(name: string) {
                           v-model="form.proxy"
                           type="text"
                           placeholder="例如: http://127.0.0.1:8899"
-                          class="mt-1.5 w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                          class="mt-1.5 w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                           data-testid="model-proxy-input"
                         />
-                        <p v-else class="text-3xs text-slate-400 mt-1">关闭 = 直连；需要该模型经代理（如 pproxy 出海）访问上游时打开此开关。</p>
+                        <p v-else class="text-3xs text-[var(--text-muted)] mt-1">关闭 = 直连；需要该模型经代理（如 pproxy 出海）访问上游时打开此开关。</p>
                       </div>
                     </div>
 
                     <!-- 默认采样参数 (请求未传时生效，同一行2列) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">默认采样</label>
+                      <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">默认采样</label>
                       <div class="sm:col-span-9 grid grid-cols-2 gap-2">
                         <div>
                           <input
@@ -1094,7 +1094,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="decimal"
                             placeholder="Temperature 如 0.7"
-                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                            class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                             data-testid="model-temperature-input"
                           />
                         </div>
@@ -1104,7 +1104,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="decimal"
                             placeholder="Top P 如 0.9"
-                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                            class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                             data-testid="model-top-p-input"
                           />
                         </div>
@@ -1112,11 +1112,11 @@ async function handleDelete(name: string) {
                     </div>
                     <!-- 路由优先级 (数值越大越优先；与其他服务商同名模型比较) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">
+                      <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">
                         <span class="flex items-center gap-1">
                           <span>路由优先级</span>
                           <UiTooltip content="数值越大，同名模型跨服务商时越优先被尝试（优先于价格/延迟等策略评分）。留空为 0。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                            <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
                           </UiTooltip>
                         </span>
                       </label>
@@ -1126,7 +1126,7 @@ async function handleDelete(name: string) {
                           type="text"
                           inputmode="numeric"
                           placeholder="例如 10（留空 = 0，无偏好）"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                          class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                           data-testid="model-priority-input"
                         />
                       </div>
@@ -1136,53 +1136,53 @@ async function handleDelete(name: string) {
                     <ModelLifecycleFields v-model:expires-at="form.expires_at" v-model:lifecycle-note="form.lifecycle_note" />
                     <!-- 价格与峰谷模式 (同一行2列：默认价格为谷价，可添加峰价时段) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
-                      <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
+                      <div class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs pt-1.5">
                         <span>价格</span>
-                        <p class="text-3xs text-slate-400 font-normal mt-0.5">￥/M tokens</p>
+                        <p class="text-3xs text-[var(--text-muted)] font-normal mt-0.5">￥/M tokens</p>
                       </div>
                       <div class="sm:col-span-9 space-y-3">
                         <!-- 默认价格 (谷价) 基础价格卡片 -->
-                        <div class="p-3 bg-slate-100/60 rounded-lg border border-slate-200/60">
+                        <div class="p-3 bg-[var(--surface-subtle)] rounded-lg border border-[var(--border-subtle)]">
                           <div class="flex items-center justify-between mb-2">
-                            <span class="text-xs font-semibold text-slate-800 flex items-center gap-1">
+                            <span class="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1">
                               <span>默认价格（谷价）</span>
                               <UiTooltip content="未进入峰价特别时段或非峰价周末时，统一按此单价计费">
-                                <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                                <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
                               </UiTooltip>
                             </span>
-                            <span class="text-3xs text-slate-400 font-mono">常规/非高峰</span>
+                            <span class="text-3xs text-[var(--text-muted)] font-mono">常规/非高峰</span>
                           </div>
                           <div class="grid grid-cols-3 gap-2.5">
                             <div>
-                              <label class="block text-slate-500 mb-0.5 text-3xs">输入单价</label>
+                              <label class="block text-[var(--text-muted)] mb-0.5 text-3xs">输入单价</label>
                               <input
                                 v-model="form.input_price"
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                                class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2.5 py-1 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                                 data-testid="model-input-price-input"
                               />
                             </div>
                             <div>
-                              <label class="block text-slate-500 mb-0.5 text-3xs">缓存单价</label>
+                              <label class="block text-[var(--text-muted)] mb-0.5 text-3xs">缓存单价</label>
                               <input
                                 v-model="form.cached_price"
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                                class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2.5 py-1 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                                 data-testid="model-cached-price-input"
                               />
                             </div>
                             <div>
-                              <label class="block text-slate-500 mb-0.5 text-3xs">输出单价</label>
+                              <label class="block text-[var(--text-muted)] mb-0.5 text-3xs">输出单价</label>
                               <input
                                 v-model="form.output_price"
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                                class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2.5 py-1 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                                 data-testid="model-output-price-input"
                               />
                             </div>
@@ -1191,32 +1191,32 @@ async function handleDelete(name: string) {
 
                         <!-- 峰价特别时段列表与添加按钮 (无空白行，用户点击添加时增加) -->
                         <div class="space-y-2.5">
-                          <div v-if="form.pricing_periods.length > 0" class="flex items-center justify-between text-xs text-slate-700 font-medium">
+                          <div v-if="form.pricing_periods.length > 0" class="flex items-center justify-between text-xs text-[var(--text-secondary)] font-medium">
                             <span class="flex items-center gap-1">
-                              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                              <span class="w-1.5 h-1.5 rounded-full bg-[var(--status-warning-bg)]0"></span>
                               峰价特别时段
                             </span>
-                            <span class="text-3xs text-slate-400">仅在指定时段执行以下单价</span>
+                            <span class="text-3xs text-[var(--text-muted)]">仅在指定时段执行以下单价</span>
                           </div>
 
                           <div
                             v-for="(period, pIdx) in form.pricing_periods"
                             :key="`period-${pIdx}`"
-                            class="p-2.5 bg-white/80 rounded-lg border border-slate-200/70 text-xs space-y-2"
+                            class="p-2.5 bg-[var(--surface-elevated)] rounded-lg border border-[var(--border-subtle)] text-xs space-y-2"
                           >
                             <div class="flex flex-wrap items-center gap-2.5 justify-between">
                               <!-- 0-23整点时段选择器与包含周末勾选 -->
                               <div class="flex items-center gap-2 shrink-0">
-                                <span class="text-xs text-amber-700 font-medium bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/60">峰时</span>
+                                <span class="text-xs text-[var(--status-warning-fg)] font-medium bg-[var(--status-warning-bg)] px-1.5 py-0.5 rounded border border-[var(--status-warning-border)]/60">峰时</span>
                                 <HourRangePicker
                                   v-model:start-time="period.start_time"
                                   v-model:end-time="period.end_time"
                                 />
-                                <label class="inline-flex items-center gap-1 text-xs text-slate-600 select-none cursor-pointer">
+                                <label class="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] select-none cursor-pointer">
                                   <input
                                     v-model="period.include_weekends"
                                     type="checkbox"
-                                    class="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
+                                    class="rounded border-[var(--border-control)] text-[var(--text-primary)] focus:ring-0 cursor-pointer"
                                   />
                                   <span>包含周末</span>
                                 </label>
@@ -1225,39 +1225,39 @@ async function handleDelete(name: string) {
                               <!-- 紧凑单价输入框 (输入、缓存、输出单价并排一行) -->
                               <div class="flex items-center gap-2.5 grow sm:grow-0 justify-end">
                                 <div class="flex items-center gap-1">
-                                  <span class="text-3xs text-slate-500 shrink-0 font-medium">输入:</span>
+                                  <span class="text-3xs text-[var(--text-muted)] shrink-0 font-medium">输入:</span>
                                   <input
                                     v-model="period.input_price"
                                     type="text"
                                     inputmode="decimal"
                                     placeholder="0.00"
-                                    class="w-16 bg-white border border-slate-200 rounded px-1.5 py-1 text-xs text-slate-800 font-mono text-right"
+                                    class="w-16 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-1.5 py-1 text-xs text-[var(--text-primary)] font-mono text-right"
                                   />
                                 </div>
                                 <div class="flex items-center gap-1">
-                                  <span class="text-3xs text-slate-500 shrink-0 font-medium">缓存:</span>
+                                  <span class="text-3xs text-[var(--text-muted)] shrink-0 font-medium">缓存:</span>
                                   <input
                                     v-model="period.cached_price"
                                     type="text"
                                     inputmode="decimal"
                                     placeholder="0.00"
-                                    class="w-16 bg-white border border-slate-200 rounded px-1.5 py-1 text-xs text-slate-800 font-mono text-right"
+                                    class="w-16 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-1.5 py-1 text-xs text-[var(--text-primary)] font-mono text-right"
                                   />
                                 </div>
                                 <div class="flex items-center gap-1">
-                                  <span class="text-3xs text-slate-500 shrink-0 font-medium">输出:</span>
+                                  <span class="text-3xs text-[var(--text-muted)] shrink-0 font-medium">输出:</span>
                                   <input
                                     v-model="period.output_price"
                                     type="text"
                                     inputmode="decimal"
                                     placeholder="0.00"
-                                    class="w-16 bg-white border border-slate-200 rounded px-1.5 py-1 text-xs text-slate-800 font-mono text-right"
+                                    class="w-16 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-1.5 py-1 text-xs text-[var(--text-primary)] font-mono text-right"
                                   />
                                 </div>
 
                                 <button
                                   type="button"
-                                  class="text-slate-400 hover:text-rose-600 p-1 cursor-pointer ml-0.5 shrink-0"
+                                  class="text-[var(--text-muted)] hover:text-[var(--status-danger-fg)] p-1 cursor-pointer ml-0.5 shrink-0"
                                   title="删除峰价时段"
                                   @click="removePricingPeriod(pIdx)"
                                 >
@@ -1269,7 +1269,7 @@ async function handleDelete(name: string) {
 
                           <button
                             type="button"
-                            class="w-full py-1.5 border border-dashed border-slate-300 hover:border-slate-400 rounded-lg text-xs text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 cursor-pointer bg-slate-50/50"
+                            class="w-full py-1.5 border border-dashed border-[var(--border-control)] hover:border-[var(--border-strong)] rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center gap-1 cursor-pointer bg-[var(--surface-inset)]"
                             @click="addPricingPeriod"
                           >
                             <Icons name="plus" size="13" />
@@ -1282,7 +1282,7 @@ async function handleDelete(name: string) {
                 </UiCollapsible>
               </div>
 
-              <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/60">
+              <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
                 <UiButton variant="ghost" size="sm" @click="cancelForm">
                   取消
                 </UiButton>
@@ -1300,7 +1300,7 @@ async function handleDelete(name: string) {
         </UiCollapsible>
 
     <!-- 模型条目列表 (彻底去除第三层边框与背景，平滑轻盈) -->
-    <div v-if="models.length === 0" class="py-3 text-center text-xs text-slate-400 bg-transparent border-none rounded-lg">
+    <div v-if="models.length === 0" class="py-3 text-center text-xs text-[var(--text-muted)] bg-transparent border-none rounded-lg">
       暂未注册模型，点击上方「+ 模型」快速挂载
     </div>
 
@@ -1316,7 +1316,7 @@ async function handleDelete(name: string) {
         <div class="flex items-center justify-between px-3.5 py-2.5">
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="font-semibold text-[var(--text-primary)] text-sm truncate" :title="m.display_name ? `${m.display_name} (${m.name})` : m.name">{{ m.display_name || m.name }}</span>
-            <span v-if="m.display_name" class="text-slate-400 text-xs font-mono truncate" :title="m.name">{{ m.name }}</span>
+            <span v-if="m.display_name" class="text-[var(--text-muted)] text-xs font-mono truncate" :title="m.name">{{ m.name }}</span>
             <!-- 模型分级徽标 (统一为灰色) -->
             <UiBadge variant="secondary">
               {{ formatTierLabel(m.tier) }}
@@ -1339,7 +1339,7 @@ async function handleDelete(name: string) {
                 :aria-label="`测试模型 ${m.name} 可用性`"
                 :disabled="testingModels.has(m.name) || !adminWriteEnabled"
                 data-testid="test-model-btn"
-                class="text-slate-500 hover:text-sky-600 hover:bg-sky-50"
+                class="text-[var(--text-muted)] hover:text-[var(--status-sky-fg)] hover:bg-[var(--status-sky-bg)]"
                 @click="handleTestModel(m)"
               >
                 <Icons
@@ -1358,7 +1358,7 @@ async function handleDelete(name: string) {
                 :aria-label="`编辑模型 ${m.name}`"
                 :disabled="!adminWriteEnabled"
                 data-testid="edit-model-btn"
-                class="text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
                 @click="openEditInline(m)"
               >
                 <Icons name="edit" size="14" />
@@ -1373,7 +1373,7 @@ async function handleDelete(name: string) {
                 :aria-label="`删除模型 ${m.name}`"
                 :disabled="!adminWriteEnabled"
                 data-testid="delete-model-btn"
-                class="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                class="text-[var(--text-muted)] hover:text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)]"
                 @click="handleDelete(m.name)"
               >
                 <Icons name="trash" size="14" />
@@ -1384,12 +1384,12 @@ async function handleDelete(name: string) {
 
         <!-- 当前模型的平滑内联编辑区 -->
         <UiCollapsible :open="editingModelName === m.name">
-          <div class="p-5 bg-white/70 backdrop-blur-md border border-white/60 shadow-xs rounded-xl text-xs space-y-4 my-2">
-            <div class="flex items-center justify-between gap-3 min-w-0 pb-2 border-b border-slate-200/50">
+          <div class="p-5 bg-[var(--surface-inset)] backdrop-blur-md border border-[var(--border-subtle)] shadow-xs rounded-xl text-xs space-y-4 my-2">
+            <div class="flex items-center justify-between gap-3 min-w-0 pb-2 border-b border-[var(--border-row)]">
               <span class="font-semibold text-[var(--text-primary)] text-sm truncate" :title="m.name">编辑模型: {{ m.name }}</span>
               <button
                 type="button"
-                class="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0 p-1"
+                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 p-1"
                 aria-label="关闭编辑"
                 @click="cancelForm"
               >
@@ -1397,21 +1397,21 @@ async function handleDelete(name: string) {
               </button>
             </div>
 
-            <div v-if="formError" class="p-2.5 bg-rose-50 text-rose-600 rounded-lg text-xs font-medium">
+            <div v-if="formError" class="p-2.5 bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] rounded-lg text-xs font-medium">
               {{ formError }}
             </div>
 
             <form class="space-y-6" @submit.prevent="handleSubmit">
               <!-- 显示名称 (选填，仅控制台展示，同一行2列) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs">显示名称 (选填)</label>
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">显示名称 (选填)</label>
                 <div class="sm:col-span-9">
                   <input
                     v-model="form.display_name"
                     type="text"
                     placeholder="留空则显示模型 ID"
                     autocomplete="off"
-                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                    class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                     data-testid="model-display-name-input"
                   />
                 </div>
@@ -1419,10 +1419,10 @@ async function handleDelete(name: string) {
 
               <!-- 模型分级 (Tier) 按钮选项组 (同一行2列) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs">模型分级 (Tier)</label>
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">模型分级 (Tier)</label>
                 <div class="sm:col-span-9">
                   <div
-                    class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100/90 rounded-lg select-none border border-slate-200/70"
+                    class="grid grid-cols-3 gap-1.5 p-1 bg-[var(--surface-subtle)] rounded-lg select-none border border-[var(--border-subtle)]"
                     data-testid="model-tier-buttons"
                   >
                     <button
@@ -1433,8 +1433,8 @@ async function handleDelete(name: string) {
                       class="py-1 px-2 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         form.tier === t.value
-                          ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                          ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]/50'
                       ]"
                       @click="form.tier = t.value"
                     >
@@ -1446,10 +1446,10 @@ async function handleDelete(name: string) {
 
               <!-- 上下文窗口 (Context Window) 按钮选项组 (同一行2列) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs">上下文窗口</label>
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">上下文窗口</label>
                 <div class="sm:col-span-9">
                   <div
-                    class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/90 rounded-lg select-none border border-slate-200/70"
+                    class="flex flex-wrap items-center gap-1.5 p-1 bg-[var(--surface-subtle)] rounded-lg select-none border border-[var(--border-subtle)]"
                     data-testid="context-window-buttons"
                   >
                     <button
@@ -1460,8 +1460,8 @@ async function handleDelete(name: string) {
                       class="flex-1 py-1 px-2 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         !isCustomContext && form.context_window?.toLowerCase() === p.toLowerCase()
-                          ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                          ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]/50'
                       ]"
                       @click="setContextPreset(p)"
                     >
@@ -1473,8 +1473,8 @@ async function handleDelete(name: string) {
                       class="py-1 px-3 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer text-center"
                       :class="[
                         isCustomContext
-                          ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                          ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]/50'
                       ]"
                       @click="selectCustomContext"
                     >
@@ -1487,7 +1487,7 @@ async function handleDelete(name: string) {
                       v-model="form.context_window"
                       type="text"
                       placeholder="输入自定义上下文容量，例如: 256k"
-                      class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 mt-1"
+                      class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 mt-1"
                       data-testid="model-context-window-input"
                     />
                   </UiCollapsible>
@@ -1496,10 +1496,10 @@ async function handleDelete(name: string) {
 
               <!-- 最大输出上限 (Max Output) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs flex items-center gap-1">
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs flex items-center gap-1">
                   <span>最大输出上限</span>
                   <UiTooltip content="模型单次输出 token 上限；思考 token 与正文/JSON 输出共用此预算">
-                    <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                    <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
                   </UiTooltip>
                 </label>
                 <div class="sm:col-span-9">
@@ -1507,19 +1507,19 @@ async function handleDelete(name: string) {
                     v-model="form.max_output"
                     type="text"
                     placeholder="例如: 128k"
-                    class="w-full bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                    class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                     data-testid="model-max-output-input"
                   />
-                  <div class="mt-1 text-[11px] text-slate-400">默认 128K，可按模型上限调整（思考与正文/JSON 共用输出预算）</div>
+                  <div class="mt-1 text-[11px] text-[var(--text-muted)]">默认 128K，可按模型上限调整（思考与正文/JSON 共用输出预算）</div>
                 </div>
               </div>
 
               <!-- 思考强度按钮组 (支持 Off, Low, Medium, High, Max 映射) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs flex items-center gap-1">
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs flex items-center gap-1">
                   <span>思考强度映射</span>
                   <UiTooltip content="设置模型思考强度映射（支持 Off/Low/Medium/High/Max，支持将模型的 xhigh/ultra 映射为 Max/High 级别）">
-                    <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                    <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
                   </UiTooltip>
                 </label>
                 <div class="sm:col-span-9">
@@ -1527,13 +1527,13 @@ async function handleDelete(name: string) {
                     v-model:default-effort="form.thinking_default"
                     :disabled="!adminWriteEnabled"
                   />
-                  <div class="mt-2 pt-2 border-t border-slate-200/60">
+                  <div class="mt-2 pt-2 border-t border-[var(--border-subtle)]">
                     <ThinkingEffortMapEditor
                       v-model="form.thinking_efforts"
                       :disabled="!adminWriteEnabled"
                     />
                   </div>
-                  <div class="mt-1 text-[11px] text-slate-400">
+                  <div class="mt-1 text-[11px] text-[var(--text-muted)]">
                     提示：未配置时默认映射为 High；超深度模型（如 xhigh/ultra）可映射为 Max/High。
                   </div>
                 </div>
@@ -1541,11 +1541,11 @@ async function handleDelete(name: string) {
 
               <!-- 支持模态类型拆解 (按两列分别排列) -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center" data-testid="model-modalities-section">
-                <label class="sm:col-span-3 text-slate-700 font-medium text-xs">模态支持</label>
+                <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">模态支持</label>
                 <div class="sm:col-span-9 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <!-- 输入模态列 -->
-                  <div class="flex items-center justify-between p-2.5 bg-slate-100/70 rounded-lg border border-slate-200/60" data-testid="model-input-modalities">
-                    <span class="text-xs text-slate-700 font-medium select-none">输入:</span>
+                  <div class="flex items-center justify-between p-2.5 bg-[var(--surface-subtle)] rounded-lg border border-[var(--border-subtle)]" data-testid="model-input-modalities">
+                    <span class="text-xs text-[var(--text-secondary)] font-medium select-none">输入:</span>
                     <div class="flex items-center gap-1.5">
                       <UiTooltip
                         v-for="m in MODALITIES"
@@ -1558,8 +1558,8 @@ async function handleDelete(name: string) {
                           class="h-7 w-7 rounded-md flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
                           :class="[
                             form.input_types.includes(m.id)
-                              ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-                              : 'bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50 border border-slate-200/60'
+                              ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+                              : 'bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)]'
                           ]"
                           @click="toggleInputModality(m.id)"
                         >
@@ -1570,8 +1570,8 @@ async function handleDelete(name: string) {
                   </div>
 
                   <!-- 输出模态列 -->
-                  <div class="flex items-center justify-between p-2.5 bg-slate-100/70 rounded-lg border border-slate-200/60" data-testid="model-output-modalities">
-                    <span class="text-xs text-slate-700 font-medium select-none">输出:</span>
+                  <div class="flex items-center justify-between p-2.5 bg-[var(--surface-subtle)] rounded-lg border border-[var(--border-subtle)]" data-testid="model-output-modalities">
+                    <span class="text-xs text-[var(--text-secondary)] font-medium select-none">输出:</span>
                     <div class="flex items-center gap-1.5">
                       <UiTooltip
                         v-for="m in MODALITIES"
@@ -1584,8 +1584,8 @@ async function handleDelete(name: string) {
                           class="h-7 w-7 rounded-md flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
                           :class="[
                             form.output_types.includes(m.id)
-                              ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-                              : 'bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50 border border-slate-200/60'
+                              ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+                              : 'bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)]'
                           ]"
                           @click="toggleOutputModality(m.id)"
                         >
@@ -1601,7 +1601,7 @@ async function handleDelete(name: string) {
               <div class="pt-1">
                 <button
                   type="button"
-                  class="text-xs font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer py-1 select-none"
+                  class="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer py-1 select-none"
                   data-testid="toggle-advanced-btn"
                   @click="showAdvanced = !showAdvanced"
                 >
@@ -1610,10 +1610,10 @@ async function handleDelete(name: string) {
                 </button>
 
                 <UiCollapsible :open="showAdvanced">
-                  <div class="p-3.5 bg-slate-100/70 backdrop-blur-xs rounded-lg space-y-3.5 mt-1.5 border border-slate-200/60">
+                  <div class="p-3.5 bg-[var(--surface-subtle)] backdrop-blur-xs rounded-lg space-y-3.5 mt-1.5 border border-[var(--border-subtle)]">
                     <!-- 3 种底层协议选项 (同一行2列) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">协议覆盖</label>
+                      <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">协议覆盖</label>
                       <div class="sm:col-span-9">
                         <div class="flex flex-wrap gap-1.5" data-testid="model-protocol-options">
                           <button
@@ -1624,27 +1624,27 @@ async function handleDelete(name: string) {
                             class="px-2.5 py-1 rounded-md text-xs font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer border"
                             :class="[
                               form.protocol === opt.value
-                                ? 'bg-slate-900 text-white border-slate-900 shadow-2xs font-semibold'
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                                ? 'bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] border-[var(--action-primary-bg)] shadow-2xs font-semibold'
+                                : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
                             ]"
                             @click="selectProtocol(opt.value)"
                           >
                             {{ opt.label }}
                           </button>
                         </div>
-                        <p class="text-3xs text-slate-400 mt-1">未选中时继承服务商默认协议；点击已选协议可取消选择。</p>
+                        <p class="text-3xs text-[var(--text-muted)] mt-1">未选中时继承服务商默认协议；点击已选协议可取消选择。</p>
                       </div>
                     </div>
 
                     <!-- 专属 base_url 输入框 (同一行2列) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">Base URL</label>
+                      <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">Base URL</label>
                       <div class="sm:col-span-9">
                         <input
                           v-model="form.base_url"
                           type="text"
                           placeholder="例如: https://api.openai.com/v1 或留空继承服务商配置"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                          class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                           data-testid="model-base-url-input"
                         />
                       </div>
@@ -1652,20 +1652,20 @@ async function handleDelete(name: string) {
 
                     <!-- 走代理开关 (同一行2列)：开=该模型经代理拨上游，关=直连/继承服务商 -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">
+                      <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">
                         <span class="flex items-center gap-1">
                           <span>走代理</span>
                           <UiTooltip content="开启后该模型经下方代理地址拨上游（默认本机 pproxy http://127.0.0.1:8899）；关闭则直连。留空继承服务商配置。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                            <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
                           </UiTooltip>
                         </span>
                       </label>
                       <div class="sm:col-span-9">
-                        <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 select-none cursor-pointer">
+                        <label class="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] select-none cursor-pointer">
                           <input
                             v-model="proxyEnabled"
                             type="checkbox"
-                            class="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
+                            class="rounded border-[var(--border-control)] text-[var(--text-primary)] focus:ring-0 cursor-pointer"
                             data-testid="model-proxy-enabled"
                           />
                           <span>{{ proxyEnabled ? '经代理拨上游' : '直连' }}</span>
@@ -1675,16 +1675,16 @@ async function handleDelete(name: string) {
                           v-model="form.proxy"
                           type="text"
                           placeholder="例如: http://127.0.0.1:8899"
-                          class="mt-1.5 w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                          class="mt-1.5 w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                           data-testid="model-proxy-input"
                         />
-                        <p v-else class="text-3xs text-slate-400 mt-1">关闭 = 直连；需要该模型经代理（如 pproxy 出海）访问上游时打开此开关。</p>
+                        <p v-else class="text-3xs text-[var(--text-muted)] mt-1">关闭 = 直连；需要该模型经代理（如 pproxy 出海）访问上游时打开此开关。</p>
                       </div>
                     </div>
 
                     <!-- 默认采样参数 (请求未传时生效，同一行2列) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">默认采样</label>
+                      <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">默认采样</label>
                       <div class="sm:col-span-9 grid grid-cols-2 gap-2">
                         <div>
                           <input
@@ -1692,7 +1692,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="decimal"
                             placeholder="Temperature 如 0.7"
-                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                            class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                             data-testid="model-temperature-input"
                           />
                         </div>
@@ -1702,7 +1702,7 @@ async function handleDelete(name: string) {
                             type="text"
                             inputmode="decimal"
                             placeholder="Top P 如 0.9"
-                            class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                            class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                             data-testid="model-top-p-input"
                           />
                         </div>
@@ -1710,11 +1710,11 @@ async function handleDelete(name: string) {
                     </div>
                     <!-- 路由优先级 (数值越大越优先；与其他服务商同名模型比较) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center">
-                      <label class="sm:col-span-3 text-slate-600 font-medium text-xs">
+                      <label class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs">
                         <span class="flex items-center gap-1">
                           <span>路由优先级</span>
                           <UiTooltip content="数值越大，同名模型跨服务商时越优先被尝试（优先于价格/延迟等策略评分）。留空为 0。">
-                            <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                            <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
                           </UiTooltip>
                         </span>
                       </label>
@@ -1724,7 +1724,7 @@ async function handleDelete(name: string) {
                           type="text"
                           inputmode="numeric"
                           placeholder="例如 10（留空 = 0，无偏好）"
-                          class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                          class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                           data-testid="model-priority-input"
                         />
                       </div>
@@ -1734,53 +1734,53 @@ async function handleDelete(name: string) {
                     <ModelLifecycleFields v-model:expires-at="form.expires_at" v-model:lifecycle-note="form.lifecycle_note" />
                     <!-- 价格与峰谷模式 (同一行2列：默认价格为谷价，可添加峰价时段) -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
-                      <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
+                      <div class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs pt-1.5">
                         <span>价格</span>
-                        <p class="text-3xs text-slate-400 font-normal mt-0.5">￥/M tokens</p>
+                        <p class="text-3xs text-[var(--text-muted)] font-normal mt-0.5">￥/M tokens</p>
                       </div>
                       <div class="sm:col-span-9 space-y-3">
                         <!-- 默认价格 (谷价) 基础价格卡片 -->
-                        <div class="p-3 bg-slate-100/60 rounded-lg border border-slate-200/60">
+                        <div class="p-3 bg-[var(--surface-subtle)] rounded-lg border border-[var(--border-subtle)]">
                           <div class="flex items-center justify-between mb-2">
-                            <span class="text-xs font-semibold text-slate-800 flex items-center gap-1">
+                            <span class="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1">
                               <span>默认价格（谷价）</span>
                               <UiTooltip content="未进入峰价特别时段或非峰价周末时，统一按此单价计费">
-                                <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+                                <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
                               </UiTooltip>
                             </span>
-                            <span class="text-3xs text-slate-400 font-mono">常规/非高峰</span>
+                            <span class="text-3xs text-[var(--text-muted)] font-mono">常规/非高峰</span>
                           </div>
                           <div class="grid grid-cols-3 gap-2.5">
                             <div>
-                              <label class="block text-slate-500 mb-0.5 text-3xs">输入单价</label>
+                              <label class="block text-[var(--text-muted)] mb-0.5 text-3xs">输入单价</label>
                               <input
                                 v-model="form.input_price"
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                                class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2.5 py-1 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                                 data-testid="model-input-price-input"
                               />
                             </div>
                             <div>
-                              <label class="block text-slate-500 mb-0.5 text-3xs">缓存单价</label>
+                              <label class="block text-[var(--text-muted)] mb-0.5 text-3xs">缓存单价</label>
                               <input
                                 v-model="form.cached_price"
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                                class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2.5 py-1 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                                 data-testid="model-cached-price-input"
                               />
                             </div>
                             <div>
-                              <label class="block text-slate-500 mb-0.5 text-3xs">输出单价</label>
+                              <label class="block text-[var(--text-muted)] mb-0.5 text-3xs">输出单价</label>
                               <input
                                 v-model="form.output_price"
                                 type="text"
                                 inputmode="decimal"
                                 placeholder="0.00"
-                                class="w-full bg-white border border-slate-200/80 rounded px-2.5 py-1 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                                class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2.5 py-1 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                                 data-testid="model-output-price-input"
                               />
                             </div>
@@ -1789,32 +1789,32 @@ async function handleDelete(name: string) {
 
                         <!-- 峰价特别时段列表与添加按钮 (无空白行，用户点击添加时增加) -->
                         <div class="space-y-2.5">
-                          <div v-if="form.pricing_periods.length > 0" class="flex items-center justify-between text-xs text-slate-700 font-medium">
+                          <div v-if="form.pricing_periods.length > 0" class="flex items-center justify-between text-xs text-[var(--text-secondary)] font-medium">
                             <span class="flex items-center gap-1">
-                              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                              <span class="w-1.5 h-1.5 rounded-full bg-[var(--status-warning-bg)]0"></span>
                               峰价特别时段
                             </span>
-                            <span class="text-3xs text-slate-400">仅在指定时段执行以下单价</span>
+                            <span class="text-3xs text-[var(--text-muted)]">仅在指定时段执行以下单价</span>
                           </div>
 
                           <div
                             v-for="(period, pIdx) in form.pricing_periods"
                             :key="`period-${pIdx}`"
-                            class="p-2.5 bg-white/80 rounded-lg border border-slate-200/70 text-xs space-y-2"
+                            class="p-2.5 bg-[var(--surface-elevated)] rounded-lg border border-[var(--border-subtle)] text-xs space-y-2"
                           >
                             <div class="flex flex-wrap items-center gap-2.5 justify-between">
                               <!-- 0-23整点时段选择器与包含周末勾选 -->
                               <div class="flex items-center gap-2 shrink-0">
-                                <span class="text-xs text-amber-700 font-medium bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/60">峰时</span>
+                                <span class="text-xs text-[var(--status-warning-fg)] font-medium bg-[var(--status-warning-bg)] px-1.5 py-0.5 rounded border border-[var(--status-warning-border)]/60">峰时</span>
                                 <HourRangePicker
                                   v-model:start-time="period.start_time"
                                   v-model:end-time="period.end_time"
                                 />
-                                <label class="inline-flex items-center gap-1 text-xs text-slate-600 select-none cursor-pointer">
+                                <label class="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] select-none cursor-pointer">
                                   <input
                                     v-model="period.include_weekends"
                                     type="checkbox"
-                                    class="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
+                                    class="rounded border-[var(--border-control)] text-[var(--text-primary)] focus:ring-0 cursor-pointer"
                                   />
                                   <span>包含周末</span>
                                 </label>
@@ -1823,39 +1823,39 @@ async function handleDelete(name: string) {
                               <!-- 紧凑单价输入框 (输入、缓存、输出单价并排一行) -->
                               <div class="flex items-center gap-2.5 grow sm:grow-0 justify-end">
                                 <div class="flex items-center gap-1">
-                                  <span class="text-3xs text-slate-500 shrink-0 font-medium">输入:</span>
+                                  <span class="text-3xs text-[var(--text-muted)] shrink-0 font-medium">输入:</span>
                                   <input
                                     v-model="period.input_price"
                                     type="text"
                                     inputmode="decimal"
                                     placeholder="0.00"
-                                    class="w-16 bg-white border border-slate-200 rounded px-1.5 py-1 text-xs text-slate-800 font-mono text-right"
+                                    class="w-16 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-1.5 py-1 text-xs text-[var(--text-primary)] font-mono text-right"
                                   />
                                 </div>
                                 <div class="flex items-center gap-1">
-                                  <span class="text-3xs text-slate-500 shrink-0 font-medium">缓存:</span>
+                                  <span class="text-3xs text-[var(--text-muted)] shrink-0 font-medium">缓存:</span>
                                   <input
                                     v-model="period.cached_price"
                                     type="text"
                                     inputmode="decimal"
                                     placeholder="0.00"
-                                    class="w-16 bg-white border border-slate-200 rounded px-1.5 py-1 text-xs text-slate-800 font-mono text-right"
+                                    class="w-16 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-1.5 py-1 text-xs text-[var(--text-primary)] font-mono text-right"
                                   />
                                 </div>
                                 <div class="flex items-center gap-1">
-                                  <span class="text-3xs text-slate-500 shrink-0 font-medium">输出:</span>
+                                  <span class="text-3xs text-[var(--text-muted)] shrink-0 font-medium">输出:</span>
                                   <input
                                     v-model="period.output_price"
                                     type="text"
                                     inputmode="decimal"
                                     placeholder="0.00"
-                                    class="w-16 bg-white border border-slate-200 rounded px-1.5 py-1 text-xs text-slate-800 font-mono text-right"
+                                    class="w-16 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-1.5 py-1 text-xs text-[var(--text-primary)] font-mono text-right"
                                   />
                                 </div>
 
                                 <button
                                   type="button"
-                                  class="text-slate-400 hover:text-rose-600 p-1 cursor-pointer ml-0.5 shrink-0"
+                                  class="text-[var(--text-muted)] hover:text-[var(--status-danger-fg)] p-1 cursor-pointer ml-0.5 shrink-0"
                                   title="删除峰价时段"
                                   @click="removePricingPeriod(pIdx)"
                                 >
@@ -1867,7 +1867,7 @@ async function handleDelete(name: string) {
 
                           <button
                             type="button"
-                            class="w-full py-1.5 border border-dashed border-slate-300 hover:border-slate-400 rounded-lg text-xs text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 cursor-pointer bg-slate-50/50"
+                            class="w-full py-1.5 border border-dashed border-[var(--border-control)] hover:border-[var(--border-strong)] rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center gap-1 cursor-pointer bg-[var(--surface-inset)]"
                             @click="addPricingPeriod"
                           >
                             <Icons name="plus" size="13" />
@@ -1880,7 +1880,7 @@ async function handleDelete(name: string) {
                 </UiCollapsible>
               </div>
 
-              <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-row)]">
                 <UiButton variant="ghost" size="sm" @click="cancelForm">
                   取消
                 </UiButton>

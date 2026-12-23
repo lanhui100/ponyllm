@@ -4,6 +4,7 @@ import type { MetricsSummary, TimeseriesHistoryResponse } from '../types/telemet
 import type { TelemetryPoint } from '../composables/useTelemetry';
 import Icons from './ui/Icons.vue';
 import UiSegmentedControl from './ui/UiSegmentedControl.vue';
+import UiTooltip from './ui/UiTooltip.vue';
 
 const props = defineProps<{
   metrics: MetricsSummary | null;
@@ -133,9 +134,9 @@ const errorRate = computed(() => {
 <template>
   <div class="mb-6">
     <!-- 头部周期选择切片 -->
-    <div class="flex items-center justify-between mb-3.5">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3.5">
       <div class="flex items-center gap-2">
-        <span class="text-[13px] font-semibold text-slate-700">核心指标概览</span>
+        <span class="text-[13px] font-semibold text-[var(--text-secondary)]">核心指标概览</span>
       </div>
       <UiSegmentedControl
         :model-value="range ?? '24h'"
@@ -146,104 +147,116 @@ const errorRate = computed(() => {
     </div>
 
     <div
-      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 transition-opacity duration-200"
+      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 transition-opacity duration-[var(--dur-smooth)] ease-[var(--ease-out-expo)]"
       :class="{ 'opacity-60 pointer-events-none': loading }"
     >
       <!-- 1. 调用次数 -->
-      <div class="swiss-card p-5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
-        <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
-          <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
-            <Icons name="activity" size="16" class="text-slate-700" />
+      <div class="swiss-card p-5 transition-[border-color,box-shadow] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)] hover:border-[var(--border-strong)]">
+        <div class="flex items-center justify-between text-[13px] text-[var(--text-muted)] mb-2.5">
+          <span class="font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
+            <Icons name="activity" size="16" class="text-[var(--text-secondary)]" />
             调用次数
           </span>
         </div>
-        <div class="text-3xl font-bold tracking-tight text-slate-900 mb-1 font-mono tabular-nums">
+        <div class="text-3xl font-bold tracking-tight text-[var(--text-primary)] mb-1 font-mono tabular-nums">
           {{ totalRequests.toLocaleString() }}
         </div>
-        <div class="text-[13px] text-slate-500 font-medium">
-          成功调用: <span class="font-mono text-slate-700">{{ successfulRequests.toLocaleString() }} 次</span>
+        <div class="text-[13px] text-[var(--text-muted)] font-medium">
+          成功调用: <span class="font-mono tabular-nums text-[var(--text-secondary)]">{{ successfulRequests.toLocaleString() }} 次</span>
         </div>
       </div>
 
-      <!-- 2. Token量 (主数字为输入 Tokens，下方为输出与缓存命中) -->
-      <div class="swiss-card p-5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
-        <div class="flex items-center justify-between text-[13px] text-slate-500 mb-1.5">
-          <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
-            <Icons name="sparkles" size="16" class="text-slate-700" />
-            Token输入量
+      <!-- 2. Token 输入量 (主数字为输入 Tokens，下方为输出与缓存命中) -->
+      <div class="swiss-card p-5 transition-[border-color,box-shadow] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)] hover:border-[var(--border-strong)]">
+        <div class="flex items-center justify-between text-[13px] text-[var(--text-muted)] mb-1.5">
+          <span class="font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
+            <Icons name="layers" size="16" class="text-[var(--text-secondary)]" />
+            Token 输入量
           </span>
         </div>
-        <!-- 主数字：输入量 (K/M格式，保持单位一致性) -->
-        <div class="text-3xl font-bold tracking-tight text-slate-900 mb-1.5 flex items-baseline gap-1.5 font-mono tabular-nums" :title="`${promptTokens.toLocaleString()} tok`">
+        <div class="text-3xl font-bold tracking-tight text-[var(--text-primary)] mb-1.5 flex items-baseline gap-1.5 font-mono tabular-nums" :title="`${promptTokens.toLocaleString()} tok`">
           {{ formatTokensInt(promptTokens) }}
-          <span class="text-sm font-normal text-slate-500 font-sans">tok</span>
+          <span class="text-sm font-normal text-[var(--text-muted)] font-sans">tok</span>
         </div>
-        <!-- 下方：输出、缓存命中两个维度 (保持 whitespace-nowrap inline 不换行) -->
-        <div class="text-[12px] text-slate-600 font-medium flex items-center gap-2.5 flex-nowrap whitespace-nowrap overflow-hidden text-ellipsis" :title="`输出: ${completionTokens.toLocaleString()} · 缓存: ${cachedTokens.toLocaleString()} (${cacheHitRate})`">
-          <span class="inline-flex items-center gap-1 font-mono text-slate-700 whitespace-nowrap shrink-0" :aria-label="`输出 ${completionTokens.toLocaleString()}`">
-            <Icons name="arrow-up-right" size="12" class="text-amber-600 shrink-0" />
-            <span class="whitespace-nowrap">输出 {{ formatTokensInt(completionTokens) }}</span>
+        <div class="text-[12px] text-[var(--text-secondary)] font-medium flex flex-wrap items-center gap-x-2.5 gap-y-1" :title="`输出: ${completionTokens.toLocaleString()} · 缓存: ${cachedTokens.toLocaleString()} (${cacheHitRate})`">
+          <span class="inline-flex items-center gap-1 font-mono tabular-nums text-[var(--text-secondary)] whitespace-nowrap shrink-0" :aria-label="`输出 ${completionTokens.toLocaleString()}`">
+            <Icons name="arrow-up-right" size="12" class="text-[var(--accent-primary)] shrink-0" />
+            <span>输出 {{ formatTokensInt(completionTokens) }}</span>
           </span>
-          <span class="inline-flex items-center gap-1 font-mono text-slate-700 whitespace-nowrap shrink-0" :aria-label="`缓存 ${cachedTokens.toLocaleString()}，命中率 ${cacheHitRate}`">
-            <Icons name="database" size="12" class="text-sky-600 shrink-0" />
-            <span class="whitespace-nowrap">缓存 {{ formatTokensInt(cachedTokens) }}</span>
-            <span class="text-[10px] text-slate-500 whitespace-nowrap">({{ cacheHitRate }})</span>
+          <span class="inline-flex items-center gap-1 font-mono tabular-nums text-[var(--text-secondary)] whitespace-nowrap shrink-0" :aria-label="`缓存 ${cachedTokens.toLocaleString()}，命中率 ${cacheHitRate}`">
+            <Icons name="database" size="12" class="text-[var(--accent-secondary)] shrink-0" />
+            <span>缓存 {{ formatTokensInt(cachedTokens) }}</span>
+            <span class="text-[11px] text-[var(--text-muted)]">({{ cacheHitRate }})</span>
           </span>
         </div>
       </div>
 
       <!-- 3. 延迟 -->
-      <div class="swiss-card p-5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
-        <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
-          <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
-            <Icons name="zap" size="16" class="text-slate-700" />
-            延迟
+      <div class="swiss-card p-5 transition-[border-color,box-shadow] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)] hover:border-[var(--border-strong)]">
+        <div class="flex items-center justify-between text-[13px] text-[var(--text-muted)] mb-2.5">
+          <span class="font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
+            <Icons name="zap" size="16" class="text-[var(--text-secondary)]" />
+            首字延迟
           </span>
+          <UiTooltip content="Time To First Token：发起请求到收到首个流式 Token 的平均耗时。" wrap>
+            <button
+              type="button"
+              aria-label="首字延迟说明"
+              class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-help inline-flex items-center"
+            >
+              <Icons name="info" size="13" />
+            </button>
+          </UiTooltip>
         </div>
-        <div class="text-3xl font-bold tracking-tight text-slate-900 mb-1 font-mono tabular-nums">
+        <div class="text-3xl font-bold tracking-tight text-[var(--text-primary)] mb-1 font-mono tabular-nums">
           {{ ttft }}
         </div>
-        <div class="text-[13px] text-slate-500 font-medium">
+        <div class="text-[13px] text-[var(--text-muted)] font-medium font-mono">
           TTFT
         </div>
       </div>
 
       <!-- 4. 速率 -->
-      <div class="swiss-card p-5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
-        <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
-          <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
-            <Icons name="sparkles" size="16" class="text-slate-700" />
-            速率
+      <div class="swiss-card p-5 transition-[border-color,box-shadow] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)] hover:border-[var(--border-strong)]">
+        <div class="flex items-center justify-between text-[13px] text-[var(--text-muted)] mb-2.5">
+          <span class="font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
+            <Icons name="sparkles" size="16" class="text-[var(--text-secondary)]" />
+            生成速率
           </span>
+          <UiTooltip content="Tokens Per Second：流式输出阶段的平均每秒生成 Token 数。" wrap>
+            <button
+              type="button"
+              aria-label="生成速率说明"
+              class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-help inline-flex items-center"
+            >
+              <Icons name="info" size="13" />
+            </button>
+          </UiTooltip>
         </div>
-        <div class="text-3xl font-bold tracking-tight text-slate-900 mb-1 font-mono tabular-nums">
+        <div class="text-3xl font-bold tracking-tight text-[var(--text-primary)] mb-1 font-mono tabular-nums">
           {{ avgTps }}
         </div>
-        <div class="text-[13px] text-slate-500 font-medium">
+        <div class="text-[13px] text-[var(--text-muted)] font-medium font-mono">
           TPS
         </div>
       </div>
 
       <!-- 5. 故障率 -->
-      <div class="swiss-card p-5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200">
-        <div class="flex items-center justify-between text-[13px] text-slate-500 mb-2.5">
-          <span class="font-semibold text-slate-700 inline-flex items-center gap-1.5">
-            <Icons
-              name="warning"
-              size="15"
-              class="text-slate-700"
-            />
+      <div class="swiss-card p-5 transition-[border-color,box-shadow] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)] hover:border-[var(--border-strong)]">
+        <div class="flex items-center justify-between text-[13px] text-[var(--text-muted)] mb-2.5">
+          <span class="font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
+            <Icons name="warning" size="15" class="text-[var(--text-secondary)]" />
             故障率
           </span>
         </div>
         <div
           class="text-3xl font-bold tracking-tight mb-1 font-mono tabular-nums"
-          :class="errorRate !== '0.0%' ? 'text-rose-600' : 'text-slate-900'"
+          :class="errorRate !== '0.0%' ? 'text-[var(--status-danger-fg)]' : 'text-[var(--text-primary)]'"
         >
           {{ errorRate }}
         </div>
-        <div class="text-[13px] text-slate-500 font-medium">
-          失败请求: <span class="font-mono text-slate-700">{{ failedRequests.toLocaleString() }} 次</span>
+        <div class="text-[13px] text-[var(--text-muted)] font-medium">
+          失败请求: <span class="font-mono tabular-nums" :class="failedRequests > 0 ? 'text-[var(--status-danger-fg)]' : 'text-[var(--text-secondary)]'">{{ failedRequests.toLocaleString() }} 次</span>
         </div>
       </div>
     </div>

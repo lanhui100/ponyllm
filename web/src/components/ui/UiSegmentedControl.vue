@@ -59,11 +59,11 @@ function onKeydown(event: KeyboardEvent, idx: number) {
       type="button"
       :data-testid="opt.testid"
       :aria-pressed="modelValue === opt.value"
-      class="relative rounded-[8px] font-medium transition-[color,background-color,box-shadow,transform] duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]/40"
+      class="relative rounded-[8px] font-medium transition-[color,background-color,box-shadow,transform] duration-[var(--dur-snappy)] ease-[var(--ease-out-expo)] cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]/40"
       :class="[
         size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-[13px]',
         modelValue === opt.value
-          ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[0_1px_3px_rgba(22,21,20,0.10)] ring-1 ring-[var(--border-subtle)]'
+          ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-nav-pill)] ring-1 ring-[var(--border-subtle)]'
           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]',
       ]"
       @click="emit('update:modelValue', opt.value)"

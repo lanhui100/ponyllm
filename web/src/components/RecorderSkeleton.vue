@@ -9,13 +9,14 @@ import UiSkeleton from './ui/UiSkeleton.vue';
 <template>
   <div
     role="status"
+    aria-busy="true"
     aria-label="轨迹数据加载中"
     data-testid="recorder-skeleton"
     class="swiss-card flex-1 min-h-0 flex flex-col overflow-hidden"
   >
     <!-- 表头 -->
     <div
-      class="flex items-center gap-4 px-8 py-3.5 bg-slate-100/90 border-b border-slate-200/80"
+      class="flex items-center gap-4 px-8 py-3.5 bg-[var(--surface-table-header)] border-b border-[var(--border-subtle)]"
       aria-hidden="true"
     >
       <UiSkeleton width="56px" height="12px" />
@@ -33,7 +34,7 @@ import UiSkeleton from './ui/UiSkeleton.vue';
       <div
         v-for="i in 8"
         :key="i"
-        class="flex items-center gap-4 py-3 border-b border-slate-100/80 last:border-0"
+        class="flex items-center gap-4 py-3 border-b border-[var(--border-row)] last:border-0"
       >
         <UiSkeleton width="44px" height="20px" radius="4px" />
         <UiSkeleton width="64px" height="12px" />
@@ -48,7 +49,7 @@ import UiSkeleton from './ui/UiSkeleton.vue';
 
     <!-- 底部分页条 -->
     <div
-      class="shrink-0 flex items-center justify-between gap-3 px-8 py-3 bg-white/50 border-t border-slate-200/60"
+      class="shrink-0 flex items-center justify-between gap-3 px-8 py-3 bg-[var(--surface-l2)] border-t border-[var(--border-subtle)]"
       aria-hidden="true"
     >
       <UiSkeleton width="150px" height="12px" />

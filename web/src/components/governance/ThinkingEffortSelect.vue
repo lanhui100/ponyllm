@@ -38,7 +38,7 @@ function selectEffort(val: string) {
   <div class="text-sm">
     <!-- 纯按钮分段选项器 (支持 Off, Low, Medium, High, Max 5档映射) -->
     <div
-      class="grid grid-cols-5 gap-1.5 p-1 bg-slate-100/90 rounded-lg border border-slate-200/70 select-none"
+      class="grid grid-cols-5 gap-1.5 p-1 bg-[var(--surface-subtle)] rounded-lg border border-[var(--border-subtle)] select-none"
       data-testid="thinking-effort-segment"
     >
       <UiTooltip
@@ -53,15 +53,15 @@ function selectEffort(val: string) {
           class="w-full py-1.5 px-1 rounded-md text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           :class="[
             defaultEffort === t.value
-              ? 'bg-slate-900 text-white shadow-2xs font-semibold'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-[var(--action-primary-bg)] text-white shadow-2xs font-semibold'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]/50'
           ]"
           @click="selectEffort(t.value)"
         >
           <span>{{ t.label }}</span>
           <span
             class="text-xs font-mono"
-            :class="defaultEffort === t.value ? 'text-slate-300 font-semibold' : 'text-slate-500'"
+            :class="defaultEffort === t.value ? 'text-[var(--text-muted)] font-semibold' : 'text-[var(--text-muted)]'"
           >
             {{ t.sub }}
           </span>

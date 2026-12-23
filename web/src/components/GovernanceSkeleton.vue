@@ -11,10 +11,11 @@ import UiSkeleton from './ui/UiSkeleton.vue';
     role="status"
     aria-label="模型配置加载中"
     data-testid="governance-skeleton"
+    aria-busy="true"
     class="space-y-4"
   >
     <!-- 分类标签行 -->
-    <div class="flex items-center gap-2 border-b border-white/50 pb-2" aria-hidden="true">
+    <div class="flex items-center gap-2 border-b border-[var(--border-row)] pb-2" aria-hidden="true">
       <UiSkeleton variant="rect" width="132px" height="36px" radius="8px" />
       <UiSkeleton variant="rect" width="92px" height="36px" radius="8px" />
     </div>
@@ -39,7 +40,7 @@ import UiSkeleton from './ui/UiSkeleton.vue';
 
       <!-- 模型行 × 2 -->
       <div class="px-5 pb-2 space-y-2.5">
-        <div v-for="row in 2" :key="`m-${row}`" class="flex items-center gap-3 rounded-lg bg-white/40 px-3.5 py-2.5">
+        <div v-for="row in 2" :key="`m-${row}`" class="flex items-center gap-3 rounded-lg bg-[var(--surface-inset)] px-3.5 py-2.5">
           <UiSkeleton variant="circle" width="28px" height="28px" />
           <UiSkeleton width="140px" height="14px" />
           <UiSkeleton width="52px" height="20px" radius="6px" />
@@ -49,7 +50,7 @@ import UiSkeleton from './ui/UiSkeleton.vue';
 
       <!-- 密钥行 × 2 -->
       <div class="px-5 pb-5 space-y-2.5">
-        <div v-for="row in 2" :key="`k-${row}`" class="flex items-center gap-3 rounded-lg bg-white/40 px-3.5 py-2.5">
+        <div v-for="row in 2" :key="`k-${row}`" class="flex items-center gap-3 rounded-lg bg-[var(--surface-inset)] px-3.5 py-2.5">
           <UiSkeleton width="120px" height="13px" />
           <UiSkeleton width="88px" height="20px" radius="6px" />
           <UiSkeleton variant="circle" width="28px" height="28px" class="ml-auto" />
