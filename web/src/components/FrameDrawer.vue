@@ -412,34 +412,37 @@ const JsonTree = {
 
     return () => {
       const { data, depth, name } = treeProps;
-      const keyLabel = name !== '' ? h('span', { class: 'text-teal-900 font-semibold font-mono text-[11px] shrink-0 mr-1.5 select-none' }, `"${name}":`) : null;
+      const keyLabel = name !== '' ? h('span', { class: 'text-[var(--text-primary)] font-medium font-mono text-[11px] shrink-0 mr-1.5 select-none' }, `"${name}":`) : null;
 
       if (data === null || data === undefined) {
-        return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-slate-400 italic' }, 'null')]);
+        return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-[var(--text-muted)] italic' }, 'null')]);
       }
       if (typeof data === 'boolean') {
-        return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-amber-600 font-bold font-mono' }, String(data))]);
+        return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-[var(--status-warning-fg)] font-semibold font-mono' }, String(data))]);
       }
       if (typeof data === 'number') {
-        return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-emerald-600 font-mono font-medium' }, String(data))]);
+        return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-[var(--accent-primary)] font-mono tabular-nums font-medium' }, String(data))]);
       }
       if (typeof data === 'string') {
         return h('div', { class: 'flex items-start' }, [
           keyLabel,
-          h('span', { class: 'text-sky-800 whitespace-pre-wrap break-all leading-relaxed font-mono' }, `"${data}"`),
+          h('span', { class: 'min-w-0 text-[var(--accent-secondary)] whitespace-pre-wrap break-all leading-relaxed font-mono' }, `"${data}"`),
         ]);
       }
 
       if (Array.isArray(data)) {
         if (data.length === 0) {
-          return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-slate-400' }, '[]')]);
+          return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-[var(--text-muted)]' }, '[]')]);
         }
 
         const foldToggle = h(
-          'span',
+          'button',
           {
-            class: 'inline-flex items-center justify-center w-3.5 h-3.5 mr-1 rounded hover:bg-slate-200/70 text-slate-400 hover:text-slate-700 cursor-pointer select-none text-[10px]',
-            onClick: toggle,
+            type: 'button',
+            'aria-expanded': !collapsed.value,
+            'aria-label': collapsed.value ? '展开节点' : '折叠节点',
+            class: 'inline-flex items-center justify-center w-6 h-6 -ml-1 mr-0.5 rounded hover:bg-[var(--surface-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer select-none text-[10px] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]',
+            onClick: (e: MouseEvent) => { e.stopPropagation(); toggle(); },
           },
           collapsed.value ? '▶' : '▼'
         );
@@ -451,7 +454,7 @@ const JsonTree = {
             h(
               'span',
               {
-                class: 'text-slate-400 hover:text-slate-600 cursor-pointer bg-slate-200/50 px-1.5 py-0.5 rounded font-mono text-[10px]',
+                class: 'text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer bg-[var(--surface-hover)] px-1.5 py-0.5 rounded font-mono text-[10px]',
                 onClick: toggle,
               },
               `Array(${data.length}) [...]`
@@ -463,30 +466,33 @@ const JsonTree = {
           h('div', { class: 'flex items-center' }, [
             foldToggle,
             keyLabel,
-            h('span', { class: 'text-slate-400 select-none text-[11px]' }, `[`),
+            h('span', { class: 'text-[var(--text-muted)] select-none text-[11px]' }, `[`),
           ]),
           h(
             'div',
-            { class: 'pl-4 border-l-2 border-slate-200/70 space-y-1 my-0.5' },
+            { class: 'pl-4 border-l-2 border-[var(--border-control)] space-y-1 my-0.5' },
             data.map((item, index) =>
               h(JsonTree, { key: index, data: item, depth: depth + 1, name: index })
             )
           ),
-          h('div', { class: 'pl-4 text-slate-400 select-none text-[11px]' }, `]`),
+          h('div', { class: 'pl-4 text-[var(--text-muted)] select-none text-[11px]' }, `]`),
         ]);
       }
 
       if (typeof data === 'object') {
         const keys = Object.keys(data);
         if (keys.length === 0) {
-          return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-slate-400' }, '{}')]);
+          return h('div', { class: 'flex items-center' }, [keyLabel, h('span', { class: 'text-[var(--text-muted)]' }, '{}')]);
         }
 
         const foldToggle = h(
-          'span',
+          'button',
           {
-            class: 'inline-flex items-center justify-center w-3.5 h-3.5 mr-1 rounded hover:bg-slate-200/70 text-slate-400 hover:text-slate-700 cursor-pointer select-none text-[10px]',
-            onClick: toggle,
+            type: 'button',
+            'aria-expanded': !collapsed.value,
+            'aria-label': collapsed.value ? '展开节点' : '折叠节点',
+            class: 'inline-flex items-center justify-center w-6 h-6 -ml-1 mr-0.5 rounded hover:bg-[var(--surface-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer select-none text-[10px] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]',
+            onClick: (e: MouseEvent) => { e.stopPropagation(); toggle(); },
           },
           collapsed.value ? '▶' : '▼'
         );
@@ -498,7 +504,7 @@ const JsonTree = {
             h(
               'span',
               {
-                class: 'text-slate-400 hover:text-slate-600 cursor-pointer bg-slate-200/50 px-1.5 py-0.5 rounded font-mono text-[10px]',
+                class: 'text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer bg-[var(--surface-hover)] px-1.5 py-0.5 rounded font-mono text-[10px]',
                 onClick: toggle,
               },
               `{...${keys.length} keys}`
@@ -510,16 +516,16 @@ const JsonTree = {
           h('div', { class: 'flex items-center' }, [
             foldToggle,
             keyLabel,
-            h('span', { class: 'text-slate-400 select-none text-[11px]' }, `{`),
+            h('span', { class: 'text-[var(--text-muted)] select-none text-[11px]' }, `{`),
           ]),
           h(
             'div',
-            { class: 'pl-4 border-l-2 border-teal-200/60 space-y-1 my-0.5' },
+            { class: 'pl-4 border-l-2 border-[var(--border-row)] space-y-1 my-0.5' },
             keys.map((k) =>
               h(JsonTree, { key: k, data: data[k], depth: depth + 1, name: k })
             )
           ),
-          h('div', { class: 'pl-4 text-slate-400 select-none text-[11px]' }, `}`),
+          h('div', { class: 'pl-4 text-[var(--text-muted)] select-none text-[11px]' }, `}`),
         ]);
       }
 
@@ -539,32 +545,33 @@ const resModeOptions = [
 </script>
 
 <template>
-  <div v-if="isOpen && frame" class="drawer-backdrop pony-modal-backdrop" @click="emit('close')">
-    <div
-      class="drawer-panel pony-drawer-panel"
+  <Transition name="pony-drawer" :duration="{ enter: 240, leave: 150 }">
+    <div v-if="isOpen && frame" class="drawer-backdrop" @click="emit('close')">
+      <div
+        class="drawer-panel"
       role="dialog"
       aria-modal="true"
       aria-labelledby="drawer-title"
       @click.stop
     >
       <!-- 头部：标题与关闭 -->
-      <div class="drawer-header flex items-center justify-between px-6 py-4 border-b border-slate-200/70 bg-white/80 backdrop-blur-md shrink-0">
+      <div class="drawer-header flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] shrink-0">
         <div class="min-w-0 pr-4">
-          <h2 id="drawer-title" class="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+          <h2 id="drawer-title" class="text-lg font-bold text-[var(--text-primary)] tracking-tight flex items-center gap-2">
             轨迹详情
           </h2>
-          <div class="text-xs font-mono text-slate-500 truncate mt-0.5 flex items-center gap-2" :title="frame.request_id">
+          <div class="text-xs font-mono text-[var(--text-muted)] truncate mt-0.5 flex items-center gap-2" :title="frame.request_id">
             <span class="truncate">ID: {{ frame.request_id }}</span>
             <span
               v-if="frame.attempt !== undefined && frame.attempt !== null"
-              class="shrink-0 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold"
+              class="shrink-0 px-1.5 py-0.5 rounded bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border border-[var(--status-warning-border)] text-[10px] font-semibold"
             >
               重试 #{{ frame.attempt }}
             </span>
           </div>
         </div>
         <button
-          class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+          class="inline-flex items-center justify-center min-h-8 min-w-8 text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1.5 rounded-lg hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
           aria-label="关闭轨迹详情"
           @click="emit('close')"
         >
@@ -576,7 +583,7 @@ const resModeOptions = [
       <div class="drawer-body flex-1 min-h-0 overflow-y-auto custom-scrollbar p-6 space-y-5">
         <div
           v-if="notice"
-          class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800"
+          class="flex items-center gap-2 rounded-lg border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-2.5 text-xs text-[var(--status-warning-fg)]"
           role="status"
           data-testid="drawer-notice"
         >
@@ -584,7 +591,7 @@ const resModeOptions = [
           <span>{{ notice }}</span>
           <button
             type="button"
-            class="ml-auto shrink-0 underline underline-offset-2 hover:text-amber-900 cursor-pointer"
+            class="ml-auto shrink-0 underline underline-offset-2 hover:opacity-80 cursor-pointer"
             @click="emit('dismiss-notice')"
           >
             知道了
@@ -594,7 +601,7 @@ const resModeOptions = [
         <!-- 元数据网格 -->
         <div class="swiss-card p-4 grid grid-cols-2 sm:grid-cols-3 gap-3.5 text-xs">
           <div>
-            <span class="block text-slate-500 mb-1">状态码</span>
+            <span class="block text-[var(--text-muted)] mb-1">状态码</span>
             <span
               class="badge inline-flex items-center px-2 py-0.5 rounded font-mono text-xs font-semibold"
               :class="isErrorFrame ? 'status-err' : 'status-ok'"
@@ -604,85 +611,85 @@ const resModeOptions = [
           </div>
 
           <div>
-            <span class="block text-slate-500 mb-1">总耗时</span>
-            <span class="font-mono font-medium text-slate-800 text-sm">{{ frame.latency_ms }} ms</span>
+            <span class="block text-[var(--text-muted)] mb-1">总耗时</span>
+            <span class="font-mono tabular-nums font-medium text-[var(--text-primary)] text-sm">{{ frame.latency_ms }} ms</span>
           </div>
 
           <div>
-            <span class="block text-slate-500 mb-1">Provider</span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 font-medium text-slate-800">
+            <span class="block text-[var(--text-muted)] mb-1">Provider</span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded bg-[var(--surface-inset)] border border-[var(--border-subtle)] font-medium text-[var(--text-primary)]">
               {{ frame.provider || '--' }}
             </span>
           </div>
 
           <div>
-            <span class="block text-slate-500 mb-1">模型</span>
-            <span class="font-mono font-medium text-slate-800 break-all" :title="frame.model || '--'">
+            <span class="block text-[var(--text-muted)] mb-1">模型</span>
+            <span class="font-mono font-medium text-[var(--text-primary)] break-all" :title="frame.model || '--'">
               {{ frame.model || '--' }}
             </span>
           </div>
 
           <div class="col-span-2 sm:col-span-2">
-            <span class="block text-slate-500 mb-1">端点</span>
-            <span class="font-mono text-slate-800 break-all">{{ frame.endpoint }}</span>
+            <span class="block text-[var(--text-muted)] mb-1">端点</span>
+            <span class="font-mono text-[var(--text-primary)] break-all">{{ frame.endpoint }}</span>
           </div>
 
           <div>
-            <span class="block text-slate-500 mb-1">Key 标识</span>
-            <span class="font-mono font-medium text-slate-900 break-all">{{ frame.key_id }}</span>
+            <span class="block text-[var(--text-muted)] mb-1">Key 标识</span>
+            <span class="font-mono font-medium text-[var(--text-primary)] break-all">{{ frame.key_id }}</span>
           </div>
 
           <div class="col-span-2 sm:col-span-3">
-            <span class="block text-slate-500 mb-1">时间戳</span>
-            <span class="font-mono text-slate-600">{{ formatDateTime(frame.timestamp) }}</span>
+            <span class="block text-[var(--text-muted)] mb-1">时间戳</span>
+            <span class="font-mono tabular-nums text-[var(--text-secondary)]">{{ formatDateTime(frame.timestamp) }}</span>
           </div>
         </div>
 
         <!-- Token 与延迟指标强化展示卡片 -->
         <div class="swiss-card p-4 space-y-3">
-          <div class="text-xs font-semibold text-slate-700 flex items-center justify-between">
+          <div class="text-xs font-semibold text-[var(--text-secondary)] flex items-center justify-between">
             <span class="flex items-center gap-1.5">
-              <Icons name="sparkles" size="14" class="text-amber-600" />
+              <Icons name="sparkles" size="14" class="text-[var(--accent-primary)]" />
               Token 与延迟指标
             </span>
-            <span v-if="ttftVal !== null" class="font-mono text-xs font-medium text-teal-600 bg-teal-50 px-2 py-0.5 rounded">
+            <span v-if="ttftVal !== null" class="font-mono tabular-nums text-xs font-medium text-[var(--accent-secondary)] bg-[var(--surface-inset)] border border-[var(--border-subtle)] px-2 py-0.5 rounded">
               TTFT: {{ ttftVal }} ms
             </span>
           </div>
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
             <!-- 输入 Token -->
-            <div class="p-2.5 rounded-lg bg-slate-50/90 border border-slate-200/60">
-              <span class="text-[11px] text-slate-500 block">输入 Token</span>
-              <span class="font-mono text-sm font-semibold text-slate-800 mt-0.5 block">
+            <div class="p-2.5 rounded-lg bg-[var(--surface-inset)] border border-[var(--border-subtle)]">
+              <span class="text-[11px] text-[var(--text-muted)] block">输入 Token</span>
+              <span class="font-mono tabular-nums text-sm font-semibold text-[var(--text-primary)] mt-0.5 block">
                 {{ promptTokens !== null ? promptTokens.toLocaleString() : '--' }}
               </span>
             </div>
 
             <!-- 输出 Token -->
-            <div class="p-2.5 rounded-lg bg-slate-50/90 border border-slate-200/60">
-              <span class="text-[11px] text-slate-500 block">输出 Token</span>
-              <span class="font-mono text-sm font-semibold text-slate-800 mt-0.5 block">
+            <div class="p-2.5 rounded-lg bg-[var(--surface-inset)] border border-[var(--border-subtle)]">
+              <span class="text-[11px] text-[var(--text-muted)] block">输出 Token</span>
+              <span class="font-mono tabular-nums text-sm font-semibold text-[var(--text-primary)] mt-0.5 block">
                 {{ completionTokens !== null ? completionTokens.toLocaleString() : '--' }}
               </span>
             </div>
 
             <!-- 缓存命中数量 -->
-            <div class="p-2.5 rounded-lg bg-slate-50/90 border border-slate-200/60">
-              <span class="text-[11px] text-slate-500 block">缓存命中 Token</span>
-              <span class="font-mono text-sm font-semibold text-emerald-700 mt-0.5 block">
+            <div class="p-2.5 rounded-lg bg-[var(--surface-inset)] border border-[var(--border-subtle)]">
+              <span class="text-[11px] text-[var(--text-muted)] block">缓存命中 Token</span>
+              <span class="font-mono tabular-nums text-sm font-semibold text-[var(--status-success-fg)] mt-0.5 block">
                 {{ cachedTokens.toLocaleString() }}
               </span>
             </div>
 
             <!-- 缓存命中率 -->
-            <div class="p-2.5 rounded-lg bg-slate-50/90 border border-slate-200/60">
-              <span class="text-[11px] text-slate-500 block">缓存命中率</span>
+            <div class="p-2.5 rounded-lg bg-[var(--surface-inset)] border border-[var(--border-subtle)]">
+              <span class="text-[11px] text-[var(--text-muted)] block">缓存命中率</span>
               <div class="flex items-center gap-1 mt-0.5">
-                <span class="font-mono text-sm font-bold text-slate-900">
+                <span class="font-mono tabular-nums text-sm font-bold text-[var(--text-primary)]">
                   {{ cacheHitRate }}%
                 </span>
-                <span class="text-[10px] text-slate-400 font-mono">
+                <span class="text-[10px] text-[var(--text-muted)] font-mono tabular-nums">
                   ({{ cachedTokens }}/{{ promptTokens ?? 0 }})
                 </span>
               </div>
@@ -693,8 +700,8 @@ const resModeOptions = [
         <!-- 请求载荷模块 (可分层折叠漂亮的树状 JSON 渲染与极速 Markdown 渲染) -->
         <div v-if="frame.request_snippet" class="swiss-card p-4 space-y-3">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-              <Icons name="file-text" size="14" class="text-slate-600" />
+            <span class="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+              <Icons name="file-text" size="14" class="text-[var(--text-muted)]" />
               请求载荷 (脱敏)
             </span>
 
@@ -702,8 +709,8 @@ const resModeOptions = [
               <UiTooltip :content="copiedRequest ? '已复制！' : '复制原始请求'">
                 <button
                   type="button"
-                  class="p-1 rounded-md transition-colors cursor-pointer"
-                  :class="copiedRequest ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'"
+                  class="inline-flex items-center justify-center min-h-7 min-w-7 p-1.5 rounded-md transition-colors cursor-pointer"
+                  :class="copiedRequest ? 'text-[var(--status-success-fg)] bg-[var(--status-success-bg)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'"
                   aria-label="复制原始请求"
                   @click="copyRequestRaw"
                 >
@@ -724,25 +731,25 @@ const resModeOptions = [
           <!-- JSON 树状分层渲染：支持层级折叠展开、无边框底色，使用细窄美观滚动条 -->
           <div
             v-if="reqMode === 'json'"
-            class="bg-slate-50/70 p-4 rounded-xl max-h-[460px] overflow-y-auto custom-scrollbar font-mono text-xs select-all"
+            class="bg-[var(--surface-inset)] border border-[var(--border-subtle)] p-4 rounded-xl max-h-[460px] overflow-y-auto custom-scrollbar font-mono text-xs"
           >
             <JsonTree v-if="scrubbedRequestJson" :data="scrubbedRequestJson" />
-            <pre v-else class="whitespace-pre-wrap break-all text-slate-800 leading-relaxed">{{ scrubSecrets(frame.request_snippet) }}</pre>
+            <pre v-else class="whitespace-pre-wrap break-all text-[var(--text-primary)] leading-relaxed">{{ scrubSecrets(frame.request_snippet) }}</pre>
           </div>
 
           <!-- 对话消息：按照协议最新的消息呈现，支持简易极速 Markdown 渲染 -->
           <div v-else class="space-y-2">
-            <div v-if="latestRequestMessage" class="p-4 rounded-xl bg-blue-50/70 text-xs leading-relaxed space-y-2 max-h-[460px] overflow-y-auto custom-scrollbar">
-              <div class="flex items-center justify-between text-[11px] font-mono font-bold uppercase tracking-wider text-blue-800 border-b border-blue-200/60 pb-1.5">
+            <div v-if="latestRequestMessage" class="p-4 rounded-xl bg-[var(--surface-inset)] border border-[var(--border-subtle)] border-l-2 border-l-[var(--accent-primary)] text-xs leading-relaxed space-y-2 max-h-[460px] overflow-y-auto custom-scrollbar">
+              <div class="flex items-center justify-between text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--accent-primary)] border-b border-[var(--border-row)] pb-1.5">
                 <span>最新请求消息 ({{ latestRequestMessage.role }})</span>
               </div>
               <!-- Markdown 渲染区域 -->
               <div
-                class="font-sans break-words text-blue-950 leading-relaxed text-sm"
+                class="font-sans break-words text-[var(--text-primary)] leading-relaxed text-sm"
                 v-html="renderFastMarkdown(latestRequestMessage.content)"
               />
             </div>
-            <div v-else class="p-4 text-center text-xs text-slate-400">
+            <div v-else class="p-4 text-center text-xs text-[var(--text-muted)]">
               无解析出的请求消息文本
             </div>
           </div>
@@ -751,8 +758,8 @@ const resModeOptions = [
         <!-- 响应内容模块 (含错误异常统一呈现，不截取，层级折叠漂亮 JSON 与简易 Markdown 渲染) -->
         <div v-if="frame.response_snippet || fullError" class="swiss-card p-4 space-y-3">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-              <Icons :name="fullError ? 'warning' : 'sparkles'" size="14" :class="fullError ? 'text-rose-600' : 'text-emerald-600'" />
+            <span class="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+              <Icons :name="fullError ? 'warning' : 'sparkles'" size="14" :class="fullError ? 'text-[var(--status-danger-fg)]' : 'text-[var(--status-success-fg)]'" />
               响应内容 {{ fullError ? '(异常详情)' : '(保留原文)' }}
             </span>
 
@@ -760,8 +767,8 @@ const resModeOptions = [
               <UiTooltip :content="copiedResponse ? '已复制！' : '复制响应内容'">
                 <button
                   type="button"
-                  class="p-1 rounded-md transition-colors cursor-pointer"
-                  :class="copiedResponse ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'"
+                  class="inline-flex items-center justify-center min-h-7 min-w-7 p-1.5 rounded-md transition-colors cursor-pointer"
+                  :class="copiedResponse ? 'text-[var(--status-success-fg)] bg-[var(--status-success-bg)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'"
                   aria-label="复制响应内容"
                   @click="copyResponseRaw"
                 >
@@ -782,23 +789,23 @@ const resModeOptions = [
           <!-- JSON 树状分层渲染：支持层级折叠展开、无边框底色，使用细窄美观滚动条 -->
           <div
             v-if="resMode === 'json'"
-            class="bg-slate-50/70 p-4 rounded-xl max-h-[460px] overflow-y-auto custom-scrollbar font-mono text-xs select-all"
-            :class="{ 'bg-rose-50/60! text-rose-950': Boolean(fullError) }"
+            class="bg-[var(--surface-inset)] border border-[var(--border-subtle)] p-4 rounded-xl max-h-[460px] overflow-y-auto custom-scrollbar font-mono text-xs"
+            :class="{ 'bg-[var(--status-danger-bg)]! border-[var(--status-danger-border)]! text-[var(--status-danger-fg)]': Boolean(fullError) }"
           >
-            <div v-if="fullError" class="mb-3 p-3 rounded-lg bg-rose-100/60 text-rose-900 font-sans text-xs whitespace-pre-wrap break-all leading-relaxed">
+            <div v-if="fullError" class="mb-3 p-3 rounded-lg bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-fg)] font-sans text-xs whitespace-pre-wrap break-all leading-relaxed">
               <strong>错误详情: </strong>{{ fullError }}
             </div>
             <JsonTree v-if="responseJson" :data="responseJson" />
-            <pre v-else class="whitespace-pre-wrap break-all text-slate-800 leading-relaxed">{{ cleanResponseSnippet }}</pre>
+            <pre v-else class="whitespace-pre-wrap break-all text-[var(--text-primary)] leading-relaxed">{{ cleanResponseSnippet }}</pre>
           </div>
 
           <!-- 仅显示最新消息内容，支持简易极速 Markdown 渲染 -->
           <div v-else class="space-y-2">
             <div
               v-if="fullError"
-              class="p-4 rounded-xl bg-rose-50/80 text-rose-950 text-xs leading-relaxed space-y-2 max-h-[460px] overflow-y-auto custom-scrollbar"
+              class="p-4 rounded-xl bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-fg)] text-xs leading-relaxed space-y-2 max-h-[460px] overflow-y-auto custom-scrollbar"
             >
-              <div class="font-mono font-bold text-[11px] uppercase tracking-wider text-rose-800 border-b border-rose-200/60 pb-1">
+              <div class="font-mono font-bold text-[11px] uppercase tracking-wider text-[var(--status-danger-fg)] border-b border-[var(--status-danger-border)] pb-1">
                 错误异常详情
               </div>
               <div
@@ -809,19 +816,19 @@ const resModeOptions = [
 
             <div
               v-else-if="latestResponseMessage"
-              class="p-4 rounded-xl bg-emerald-50/60 text-emerald-950 text-xs leading-relaxed space-y-2 max-h-[460px] overflow-y-auto custom-scrollbar"
+              class="p-4 rounded-xl bg-[var(--surface-inset)] border border-[var(--border-subtle)] border-l-2 border-l-[var(--accent-secondary)] text-xs leading-relaxed space-y-2 max-h-[460px] overflow-y-auto custom-scrollbar"
             >
-              <div class="flex items-center justify-between text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-800 border-b border-emerald-200/60 pb-1">
+              <div class="flex items-center justify-between text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--status-success-fg)] border-b border-[var(--border-row)] pb-1">
                 <span>{{ latestResponseMessage.role }}</span>
               </div>
               <!-- Markdown 渲染区域 -->
               <div
-                class="font-sans break-words text-sm leading-relaxed text-slate-900"
+                class="font-sans break-words text-sm leading-relaxed text-[var(--text-primary)]"
                 v-html="renderFastMarkdown(latestResponseMessage.content)"
               />
             </div>
 
-            <div v-else class="p-4 text-center text-xs text-slate-400">
+            <div v-else class="p-4 text-center text-xs text-[var(--text-muted)]">
               无解析出的回复消息内容
             </div>
           </div>
@@ -830,22 +837,23 @@ const resModeOptions = [
         <!-- cURL 复现命令 -->
         <div class="swiss-card p-4 space-y-2.5">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-800">cURL 复现命令</span>
+            <span class="text-xs font-semibold text-[var(--text-primary)]">cURL 复现命令</span>
             <button
               type="button"
               class="inline-flex items-center justify-center gap-1 min-w-[88px] text-xs px-2.5 py-1 rounded-md border font-medium shadow-2xs cursor-pointer transition-colors"
-              :class="copiedCurl ? 'bg-emerald-50/80 border-emerald-200 text-emerald-700' : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'"
+              :class="copiedCurl ? 'bg-[var(--status-success-bg)] border-[var(--status-success-border)] text-[var(--status-success-fg)]' : 'bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] border-[var(--border-control)] text-[var(--text-secondary)]'"
               @click="copyCurl"
             >
               <Icons :name="copiedCurl ? 'check' : 'copy'" size="13" />
-              {{ copiedCurl ? '已复制 ✓' : '复制命令' }}
+              {{ copiedCurl ? '已复制' : '复制命令' }}
             </button>
           </div>
-          <pre class="code-block text-xs font-mono text-slate-800 bg-slate-900/5 p-3 rounded-lg overflow-x-auto whitespace-pre select-all">{{ curlCommand }}</pre>
+          <pre class="code-block text-xs font-mono text-[var(--text-primary)] bg-[var(--surface-inset)] border border-[var(--border-subtle)] p-3 rounded-lg overflow-x-auto whitespace-pre select-all">{{ curlCommand }}</pre>
         </div>
       </div>
+      </div>
     </div>
-  </div>
+  </Transition>
 </template>
 
 <style scoped>
@@ -890,5 +898,45 @@ const resModeOptions = [
   background: var(--status-err-bg);
   color: var(--status-err-fg);
   border: 1px solid var(--status-err-border);
+}
+
+.pony-drawer-enter-active {
+  transition: opacity var(--dur-modal, 240ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
+}
+.pony-drawer-enter-active .drawer-panel {
+  transition: transform var(--dur-modal, 240ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)),
+    opacity var(--dur-modal, 240ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
+}
+.pony-drawer-leave-active {
+  transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+.pony-drawer-leave-active .drawer-panel {
+  transition: transform 150ms cubic-bezier(0.4, 0, 1, 1), opacity 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+.pony-drawer-enter-from {
+  opacity: 0;
+}
+.pony-drawer-enter-from .drawer-panel {
+  transform: translateX(100%);
+  opacity: 0.92;
+}
+.pony-drawer-leave-to {
+  opacity: 0;
+}
+.pony-drawer-leave-to .drawer-panel {
+  transform: translateX(24px);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pony-drawer-enter-active,
+  .pony-drawer-leave-active,
+  .pony-drawer-enter-active .drawer-panel,
+  .pony-drawer-leave-active .drawer-panel {
+    transition-duration: 1ms !important;
+  }
+  .pony-drawer-enter-from .drawer-panel,
+  .pony-drawer-leave-to .drawer-panel {
+    transform: none;
+  }
 }
 </style>

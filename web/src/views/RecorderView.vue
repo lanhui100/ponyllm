@@ -314,7 +314,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col bg-transparent text-slate-900">
+  <div class="min-h-screen flex flex-col bg-transparent text-[var(--text-primary)]">
     <NavBar />
 
     <main class="flex-1 min-h-0 w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 py-7 flex flex-col">
@@ -325,11 +325,11 @@ onUnmounted(() => {
         class="mb-5! shrink-0"
       >
         <template #badge>
-          <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-500 font-normal">
-            <kbd class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/90 font-mono text-[10px] text-slate-600 shadow-2xs">↑</kbd>
-            <kbd class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/90 font-mono text-[10px] text-slate-600 shadow-2xs">↓</kbd>
+          <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] font-normal">
+            <kbd class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border-subtle)] font-mono text-[10px] text-[var(--text-secondary)] shadow-2xs">↑</kbd>
+            <kbd class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border-subtle)] font-mono text-[10px] text-[var(--text-secondary)] shadow-2xs">↓</kbd>
             <span>切帧</span>
-            <kbd class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/90 font-mono text-[10px] text-slate-600 shadow-2xs">Enter</kbd>
+            <kbd class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border-subtle)] font-mono text-[10px] text-[var(--text-secondary)] shadow-2xs">Enter</kbd>
             <span>详情</span>
           </span>
         </template>
@@ -352,20 +352,20 @@ onUnmounted(() => {
       <!-- Filter Bar: 毛玻璃过滤条 -->
       <div class="swiss-card p-3.5 sm:p-4 mb-4 flex flex-wrap items-center gap-3 sm:gap-4 text-sm shrink-0">
         <div class="flex items-center gap-2">
-          <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">端点:</span>
+          <span class="text-[var(--text-secondary)] font-medium text-xs sm:text-sm whitespace-nowrap">端点:</span>
           <input
             v-model="filterEndpoint"
             type="text"
             placeholder="搜索 /v1/..."
-            class="input-search text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-3 py-1.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 w-36 sm:w-48"
+            class="input-search text-xs sm:text-sm bg-[var(--surface-elevated)] hover:bg-[var(--surface-elevated)] focus:bg-[var(--surface-elevated)] border border-[var(--border-control)] rounded-lg px-3 py-1.5 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 w-36 sm:w-48"
           />
         </div>
 
         <div class="flex items-center gap-2">
-          <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">状态:</span>
+          <span class="text-[var(--text-secondary)] font-medium text-xs sm:text-sm whitespace-nowrap">状态:</span>
           <select
             v-model="filterStatus"
-            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
+            class="select-box text-xs sm:text-sm bg-[var(--surface-elevated)] hover:bg-[var(--surface-elevated)] focus:bg-[var(--surface-elevated)] border border-[var(--border-control)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)] focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
           >
             <option value="all">全部状态</option>
             <option value="2xx">2xx 成功</option>
@@ -376,10 +376,10 @@ onUnmounted(() => {
         </div>
 
         <div class="flex items-center gap-2">
-          <span class="text-slate-600 font-medium text-xs sm:text-sm whitespace-nowrap">Provider:</span>
+          <span class="text-[var(--text-secondary)] font-medium text-xs sm:text-sm whitespace-nowrap">Provider:</span>
           <select
             v-model="filterProvider"
-            class="select-box text-xs sm:text-sm bg-white/70 hover:bg-white focus:bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
+            class="select-box text-xs sm:text-sm bg-[var(--surface-elevated)] hover:bg-[var(--surface-elevated)] focus:bg-[var(--surface-elevated)] border border-[var(--border-control)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)] focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 cursor-pointer"
           >
             <option value="all">全部 Provider</option>
             <option v-for="prov in availableProviders" :key="prov" :value="prov">
@@ -388,7 +388,7 @@ onUnmounted(() => {
           </select>
         </div>
 
-        <div class="ml-auto text-slate-500 font-mono text-xs sm:text-sm font-medium">
+        <div class="ml-auto text-[var(--text-muted)] font-mono tabular-nums text-xs sm:text-sm font-medium">
           共 {{ filteredFrames.length }} / {{ frames.length }} 帧
         </div>
       </div>
@@ -405,7 +405,7 @@ onUnmounted(() => {
         >
           <table class="w-full min-w-[1240px] border-collapse text-left text-sm">
             <!-- 固顶表头 -->
-            <thead class="sticky top-0 z-10 bg-slate-100/90 backdrop-blur-md border-b border-slate-200/80 text-xs font-semibold text-slate-600 select-none shadow-2xs">
+            <thead class="sticky top-0 z-10 bg-[var(--surface-table-header)] backdrop-blur-md border-b border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] select-none shadow-2xs">
               <tr>
                 <th class="py-3.5 pl-8 pr-4 w-28">状态</th>
                 <th class="py-3.5 px-4 w-28">耗时</th>
@@ -418,16 +418,16 @@ onUnmounted(() => {
               </tr>
             </thead>
 
-            <tbody class="divide-y divide-slate-100/80">
+            <tbody class="divide-y divide-[var(--border-row)]">
               <tr
                 v-for="(frame, idx) in paginatedFrames"
                 :key="frameKey(frame)"
                 :ref="(el) => { if (el) listRowsRef[idx] = el as HTMLTableRowElement; }"
-                class="table-row cursor-pointer transition-colors duration-100 select-none group"
+                class="table-row cursor-pointer transition-colors duration-100 select-none group border-l-2 border-l-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-inset"
                 :class="{
-                  'bg-brand-50/75! font-medium border-l-2 border-l-orange-500': selectedIndex === idx,
-                  'hover:bg-slate-900/5': selectedIndex !== idx,
-                  'bg-rose-50/40': isErrorFrame(frame) && selectedIndex !== idx,
+                  'bg-[var(--status-purple-bg)] font-medium border-l-[var(--accent-primary)]!': selectedIndex === idx,
+                  'hover:bg-[var(--surface-hover)]': selectedIndex !== idx,
+                  'bg-[var(--status-danger-bg)]': isErrorFrame(frame) && selectedIndex !== idx,
                 }"
                 @click="openFrame(frame, idx)"
               >
@@ -442,7 +442,7 @@ onUnmounted(() => {
                     </span>
                     <span
                       v-if="frame.attempt !== undefined && frame.attempt !== null"
-                      class="px-1.5 py-0.5 rounded bg-amber-100/90 text-amber-800 font-mono text-[10px] font-semibold"
+                      class="px-1.5 py-0.5 rounded bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border border-[var(--status-warning-border)] font-mono text-[10px] font-semibold"
                     >
                       #{{ frame.attempt }}
                     </span>
@@ -450,45 +450,45 @@ onUnmounted(() => {
                 </td>
 
                 <!-- 耗时 -->
-                <td class="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-slate-700">
+                <td class="py-3.5 px-4 whitespace-nowrap font-mono tabular-nums text-xs text-[var(--text-secondary)]">
                   {{ frame.latency_ms }} ms
                 </td>
 
                 <!-- 端点 -->
-                <td class="py-3.5 px-4 font-mono text-xs text-slate-900">
+                <td class="py-3.5 px-4 font-mono text-xs text-[var(--text-primary)]">
                   <div class="truncate max-w-[320px]" :title="frame.endpoint">
                     {{ frame.endpoint }}
                   </div>
                 </td>
 
                 <!-- Provider -->
-                <td class="py-3.5 px-4 whitespace-nowrap text-xs text-slate-600">
-                  <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100/80 text-slate-700 font-medium">
+                <td class="py-3.5 px-4 whitespace-nowrap text-xs text-[var(--text-secondary)]">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded bg-[var(--surface-inset)] border border-[var(--border-subtle)] text-[var(--text-secondary)] font-medium">
                     {{ frame.provider || '--' }}
                   </span>
                 </td>
 
                 <!-- 模型 -->
-                <td class="py-3.5 px-4 text-xs text-slate-700">
+                <td class="py-3.5 px-4 text-xs text-[var(--text-secondary)]">
                   <div class="truncate max-w-[160px] font-mono" :title="frame.model || '--'">
                     {{ frame.model || '--' }}
                   </div>
                 </td>
 
                 <!-- Key 标识 (无需脱敏) -->
-                <td class="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-slate-800 font-medium">
+                <td class="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-[var(--text-primary)] font-medium">
                   <span :title="frame.key_id">
                     {{ frame.key_id || '--' }}
                   </span>
                 </td>
 
                 <!-- 摘要 / 响应概览 -->
-                <td class="py-3.5 px-4 text-xs font-mono text-slate-500">
+                <td class="py-3.5 px-4 text-xs font-mono text-[var(--text-muted)]">
                   <div class="truncate max-w-[280px]" :title="frame.error || frame.request_snippet || frame.response_snippet || '--'">
-                    <span v-if="frame.error" class="text-rose-600 font-semibold">
+                    <span v-if="frame.error" class="text-[var(--status-danger-fg)] font-semibold">
                       [Err] {{ frame.error }}
                     </span>
-                    <span v-else-if="frame.stream_flow?.chunks" class="text-emerald-700">
+                    <span v-else-if="frame.stream_flow?.chunks" class="text-[var(--status-success-fg)]">
                       [Stream] {{ frame.stream_flow.chunks }} chunks / {{ formatMsInt(frame.stream_flow.ttft_ms) }}ms ttft
                     </span>
                     <span v-else>
@@ -498,7 +498,7 @@ onUnmounted(() => {
                 </td>
 
                 <!-- 时间 -->
-                <td class="py-3.5 pl-4 pr-8 whitespace-nowrap text-right font-mono text-xs text-slate-500">
+                <td class="py-3.5 pl-4 pr-8 whitespace-nowrap text-right font-mono tabular-nums text-xs text-[var(--text-muted)]">
                   {{ formatDateTime(frame.timestamp) }}
                 </td>
               </tr>
@@ -515,18 +515,18 @@ onUnmounted(() => {
         </div>
 
         <!-- 底部毛玻璃分页组件 -->
-        <div class="shrink-0 flex flex-wrap items-center justify-between gap-3 px-8 py-3 bg-white/50 backdrop-blur-xs border-t border-slate-200/60 text-xs text-slate-600 select-none">
+        <div class="shrink-0 flex flex-wrap items-center justify-between gap-3 px-8 py-3 bg-[var(--surface-l2)] backdrop-blur-xs border-t border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] select-none">
           <div class="flex items-center gap-2">
             <span>每页显示:</span>
             <select
               v-model="pageSize"
-              class="bg-white/80 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 cursor-pointer"
+              class="bg-[var(--surface-elevated)] border border-[var(--border-control)] rounded px-2 py-1 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-3 focus:ring-brand-500/15 focus:border-brand-500 cursor-pointer"
             >
               <option v-for="opt in pageSizeOptions" :key="opt" :value="opt">
                 {{ opt }} 条
               </option>
             </select>
-            <span class="text-slate-400 ml-2">
+            <span class="text-[var(--text-muted)] tabular-nums ml-2">
               显示第 {{ filteredFrames.length > 0 ? (currentPage - 1) * pageSize + 1 : 0 }} - {{ Math.min(currentPage * pageSize, filteredFrames.length) }} 条
             </span>
           </div>
@@ -536,14 +536,14 @@ onUnmounted(() => {
               variant="outline"
               size="sm"
               :disabled="currentPage <= 1"
-              class="h-7 px-2.5 text-xs text-slate-700 bg-white/70"
+              class="h-7 px-2.5 text-xs"
               @click="changePage(currentPage - 1)"
             >
               <Icons name="chevron-left" size="14" />
               上一页
             </UiButton>
 
-            <span class="px-2 font-mono text-xs text-slate-700">
+            <span class="px-2 font-mono tabular-nums text-xs text-[var(--text-secondary)]">
               {{ currentPage }} / {{ totalPages }}
             </span>
 
@@ -551,7 +551,7 @@ onUnmounted(() => {
               variant="outline"
               size="sm"
               :disabled="currentPage >= totalPages"
-              class="h-7 px-2.5 text-xs text-slate-700 bg-white/70"
+              class="h-7 px-2.5 text-xs"
               @click="changePage(currentPage + 1)"
             >
               下一页
