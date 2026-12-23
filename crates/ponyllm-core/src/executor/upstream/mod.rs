@@ -767,16 +767,11 @@ impl UpstreamExecutor {
                 base_client
             };
 
-            // `build_headers` already inserts CONTENT_TYPE once; force-overwrite
-            // it here instead of appending a second copy. Strict upstreams
-            // (DeepSeek) reject duplicate Content-Type headers with HTTP 415.
-            let mut request_headers = headers.clone();
-            request_headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-
+            // `build_headers` already inserts CONTENT_TYPE; never append a duplicate (DeepSeek 415).
             let (body, watch) = wrap_upload_body(serialized_body.to_vec());
             let req = active_client
                 .post(&cand_url)
-                .headers(request_headers.clone())
+                .headers(headers.clone())
                 .header(reqwest::header::CONTENT_LENGTH, serialized_body.len())
                 .body(body);
 
@@ -801,7 +796,7 @@ impl UpstreamExecutor {
                         let (retry_body, retry_watch) = wrap_upload_body(serialized_body.to_vec());
                         let retry_req = h1_client
                             .post(&cand_url)
-                            .headers(request_headers.clone())
+                            .headers(headers.clone())
                             .header(reqwest::header::CONTENT_LENGTH, serialized_body.len())
                             .body(retry_body);
                         send_res = self.send_guarded(retry_req, attempt.max(1), retry_watch).await;

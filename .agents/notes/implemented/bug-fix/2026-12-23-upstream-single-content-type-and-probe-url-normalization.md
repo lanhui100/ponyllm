@@ -19,8 +19,8 @@ Status: implemented
 
 ## Decision
 
-- 出站发送路径在克隆 `headers` 后使用 `HeaderMap::insert(CONTENT_TYPE, "application/json")`
-  强制覆盖为单值，并让首次请求与 HTTP/1.1 降级重试共用同一份 `request_headers`，不再追加重复头。
+- 出站发送路径不再调用 `.header(CONTENT_TYPE, ...)` 追加第二个头，直接复用 `build_headers` 已插入的单个
+  `Content-Type`；首次请求与 HTTP/1.1 降级重试共用同一份 `headers`。
 - `probe_single_model` 先按协议选择 endpoint 基址（provider 的 protocol 覆写或 `effective_base_url`），
   再统一经 `normalize_chat_completions_url` / `normalize_responses_url` / `normalize_messages_url`
   补齐完整路径。生命周期探针复用该函数，一并修复。
