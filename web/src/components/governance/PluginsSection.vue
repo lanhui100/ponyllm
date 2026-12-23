@@ -470,7 +470,7 @@ onMounted(() => {
               @click="handleToggle(plugin)"
             >
               <span
-                class="inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform duration-150"
+                class="inline-block h-4 w-4 transform rounded-full bg-[var(--surface-elevated)] shadow-xs transition-transform duration-150"
                 :class="plugin.enabled ? 'translate-x-5' : 'translate-x-1'"
               />
               <span class="sr-only">{{ plugin.enabled ? '已启用' : '已停用' }}</span>

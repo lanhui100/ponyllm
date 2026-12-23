@@ -118,25 +118,25 @@ onUnmounted(() => {
     <!-- 触发按钮：显示当前整点范围 -->
     <button
       type="button"
-      class="inline-flex items-center gap-1.5 px-2 py-1 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 hover:border-slate-300 rounded font-mono text-slate-800 text-xs transition-colors cursor-pointer select-none"
+      class="inline-flex items-center gap-1.5 px-2 py-1 bg-[var(--surface-inset)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] rounded font-mono text-[var(--text-primary)] text-xs transition-colors cursor-pointer select-none"
       @click.stop="toggleDropdown"
     >
-      <Icons name="activity" size="12" class="text-slate-500 shrink-0" />
+      <Icons name="activity" size="12" class="text-[var(--text-muted)] shrink-0" />
       <span>{{ displayRange() }}</span>
-      <Icons :name="isOpen ? 'chevron-down' : 'chevron-right'" size="10" class="text-slate-400 shrink-0" />
+      <Icons :name="isOpen ? 'chevron-down' : 'chevron-right'" size="10" class="text-[var(--text-muted)] shrink-0" />
     </button>
 
     <!-- 0-23 整点时段选择浮层 -->
     <div
       v-if="isOpen"
-      class="absolute left-0 top-full mt-1 z-50 p-2.5 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200/90 shadow-xl w-64 select-none animate-in fade-in zoom-in-95 duration-100"
+      class="absolute left-0 top-full mt-1 z-50 p-2.5 bg-[var(--surface-elevated)] backdrop-blur-md rounded-xl border border-[var(--border-subtle)] shadow-xl w-64 select-none animate-in fade-in zoom-in-95 duration-100"
       @click.stop
     >
-      <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 text-3xs text-slate-500">
+      <div class="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border-row)] text-3xs text-[var(--text-muted)]">
         <span>
           {{ selectionStart === null ? '① 点击选择起始小时' : '② 点击选择结束小时' }}
         </span>
-        <span v-if="selectionStart !== null" class="font-mono text-slate-900 font-semibold">
+        <span v-if="selectionStart !== null" class="font-mono text-[var(--text-primary)] font-semibold">
           从 {{ formatHourLabel(selectionStart) }}
         </span>
       </div>
@@ -150,8 +150,8 @@ onUnmounted(() => {
           class="py-1 px-0.5 rounded text-xs transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer relative"
           :class="[
             isHourSelected(h - 1)
-              ? 'bg-slate-900 text-white font-semibold shadow-2xs'
-              : 'text-slate-700 hover:bg-slate-100',
+              ? 'bg-[var(--action-primary-bg)] text-white font-semibold shadow-2xs'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]',
             isRangeStart(h - 1) ? 'ring-1 ring-white/50' : '',
             isRangeEnd(h - 1) ? 'ring-1 ring-white/50' : ''
           ]"
@@ -162,11 +162,11 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-3xs text-slate-400">
+      <div class="mt-2 pt-2 border-t border-[var(--border-row)] flex items-center justify-between text-3xs text-[var(--text-muted)]">
         <span>范围: 00:00 ~ 24:00</span>
         <button
           type="button"
-          class="text-slate-600 hover:text-slate-900 font-medium cursor-pointer"
+          class="text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium cursor-pointer"
           @click="isOpen = false"
         >
           完成

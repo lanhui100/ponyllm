@@ -114,10 +114,10 @@ function onRowChange() {
 <template>
   <div class="space-y-2" data-testid="thinking-effort-map-editor">
     <div class="flex items-center justify-between">
-      <span class="text-xs font-medium text-slate-700 flex items-center gap-1">
+      <span class="text-xs font-medium text-[var(--text-secondary)] flex items-center gap-1">
         <span>上游思考字符映射</span>
         <UiTooltip content="针对不同模型提供商自定义思考强度上游参数（如将 high 映射为 xhigh）。Off 留空代表不发参数。">
-          <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+          <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
         </UiTooltip>
       </span>
       <button
@@ -126,8 +126,8 @@ function onRowChange() {
         class="text-xs px-2 py-0.5 rounded border transition-colors cursor-pointer"
         :class="[
           isCustomEnabled
-            ? 'bg-slate-900 text-white border-slate-900 font-medium'
-            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            ? 'bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] border-[var(--action-primary-bg)] font-medium'
+            : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]'
         ]"
         data-testid="toggle-custom-effort-map-btn"
         @click="toggleCustom(!isCustomEnabled)"
@@ -137,7 +137,7 @@ function onRowChange() {
     </div>
 
     <!-- 映射行列表 -->
-    <div v-if="isCustomEnabled" class="p-2.5 bg-slate-50 rounded-lg border border-slate-200/80 space-y-2">
+    <div v-if="isCustomEnabled" class="p-2.5 bg-[var(--surface-inset)] rounded-lg border border-[var(--border-subtle)] space-y-2">
       <div
         v-for="(row, idx) in rows"
         :key="idx"
@@ -147,7 +147,7 @@ function onRowChange() {
         <select
           v-model="row.level"
           :disabled="disabled"
-          class="w-32 bg-white border border-slate-200/80 rounded px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-400 font-mono"
+          class="w-32 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2 py-1 text-xs text-[var(--text-secondary)] focus:outline-none focus:ring-1 focus:ring-slate-400 font-mono"
           data-testid="effort-map-level-select"
           @change="onRowChange"
         >
@@ -161,14 +161,14 @@ function onRowChange() {
           </option>
         </select>
 
-        <span class="text-slate-400 text-xs">➔</span>
+        <span class="text-[var(--text-muted)] text-xs">➔</span>
 
         <input
           v-model="row.wire"
           type="text"
           :disabled="disabled"
           :placeholder="ALL_LEVELS.find(l => l.value === row.level)?.placeholder || 'wire string'"
-          class="flex-1 bg-white border border-slate-200/80 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-400 font-mono"
+          class="flex-1 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2 py-1 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-slate-400 font-mono"
           data-testid="effort-map-wire-input"
           @input="onRowChange"
         />
@@ -176,7 +176,7 @@ function onRowChange() {
         <button
           type="button"
           :disabled="disabled"
-          class="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors cursor-pointer"
+          class="p-1 text-[var(--text-muted)] hover:text-[var(--status-danger-fg)] rounded hover:bg-[var(--status-danger-bg)] transition-colors cursor-pointer"
           data-testid="effort-map-delete-btn"
           title="删除该档位"
           @click="removeRow(idx)"
@@ -186,14 +186,14 @@ function onRowChange() {
       </div>
 
       <div class="flex items-center justify-between pt-1">
-        <span class="text-[11px] text-slate-400">
+        <span class="text-[11px] text-[var(--text-muted)]">
           未列出的档位将自动回落或被禁用；Off 留空代表向协议省略该字段。
         </span>
         <button
           v-if="unusedLevels.length > 0"
           type="button"
           :disabled="disabled"
-          class="text-xs text-slate-600 hover:text-slate-900 font-medium flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-200/60 transition-colors cursor-pointer"
+          class="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-[var(--surface-track)]/60 transition-colors cursor-pointer"
           data-testid="effort-map-add-btn"
           @click="addRow"
         >

@@ -533,10 +533,10 @@ onUnmounted(() => {
       <!-- 只读模式安全警示胶囊 -->
       <div
         v-if="!adminWriteEnabled"
-        class="flex items-center gap-2.5 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl mb-6 text-sm text-amber-800 shadow-2xs"
+        class="flex items-center gap-2.5 px-4 py-3 bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] rounded-xl mb-6 text-sm text-[var(--status-warning-fg)]"
         data-testid="readonly-banner"
       >
-        <Icons name="lock" size="16" class="text-amber-600 shrink-0" />
+        <Icons name="lock" size="16" class="text-[var(--status-warning-dot)] shrink-0" />
         <div class="flex-1">
           <strong class="font-semibold">只读治理模式：</strong>
           当前网关服务端未启用写权限（<code>admin_write_enabled=false</code>）。所有新增、修改与删除已被安全锁定。
@@ -582,9 +582,17 @@ onUnmounted(() => {
       </UiPageHeader>
 
       <!-- 拨测进度条 -->
-      <div v-if="batchTesting.running" class="h-1.5 w-full bg-[var(--surface-track)] rounded-full mb-6 overflow-hidden">
+      <div
+        v-if="batchTesting.running"
+        role="progressbar"
+        :aria-valuenow="Math.round((batchTesting.current / Math.max(1, batchTesting.total)) * 100)"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-label="批量密钥拨测进度"
+        class="h-1.5 w-full bg-[var(--surface-track)] rounded-full mb-6 overflow-hidden"
+      >
         <div
-          class="h-full bg-[var(--accent-primary)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+          class="h-full bg-[var(--accent-primary)] transition-[width] duration-[var(--dur-smooth)] ease-[var(--ease-out-expo)]"
           :style="{ width: `${(batchTesting.current / Math.max(1, batchTesting.total)) * 100}%` }"
         />
       </div>
@@ -601,11 +609,11 @@ onUnmounted(() => {
       <UiCollapsible :open="isAddingProvider">
         <div class="swiss-card p-6 mb-6">
           <div class="flex items-center justify-between mb-4">
-            <span class="font-bold text-lg text-slate-900 flex items-center gap-2">
-              <Icons name="server" size="20" class="text-slate-800" />
+            <span class="font-bold text-lg text-[var(--text-primary)] flex items-center gap-2">
+              <Icons name="server" size="20" class="text-[var(--text-primary)]" />
               新建服务商
             </span>
-            <button type="button" class="text-slate-400 hover:text-slate-700 cursor-pointer" @click="cancelAddProvider">
+            <button type="button" aria-label="关闭新建服务商表单" class="min-h-7 min-w-7 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer" @click="cancelAddProvider">
               <Icons name="cross" size="16" />
             </button>
           </div>
@@ -615,11 +623,11 @@ onUnmounted(() => {
           </div>
 
           <!-- 服务商类型切换 -->
-          <div class="flex items-center gap-2 p-1 bg-white/40 rounded-lg w-fit mb-5 border border-white/50 backdrop-blur-xs">
+          <div class="segment-track inline-flex items-center gap-1 w-fit mb-5">
             <button
               type="button"
               class="px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
-              :class="newProviderMode === 'standard' ? 'bg-white/80 text-slate-950 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
+              :class="newProviderMode === 'standard' ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-[var(--shadow-nav-pill)] ring-1 ring-[var(--border-subtle)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'"
               data-testid="mode-standard-btn"
               @click="newProviderMode = 'standard'"
             >
@@ -628,11 +636,11 @@ onUnmounted(() => {
             <button
               type="button"
               class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[13px] font-medium rounded-md transition-[color,background-color,border-color,box-shadow,transform,opacity] cursor-pointer"
-              :class="newProviderMode === 'antigravity' ? 'bg-white/80 text-slate-950 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
+              :class="newProviderMode === 'antigravity' ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-[var(--shadow-nav-pill)] ring-1 ring-[var(--border-subtle)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'"
               data-testid="mode-antigravity-btn"
               @click="switchToAntigravityMode"
             >
-              <Icons name="zap" size="14" class="text-amber-500" />
+              <Icons name="zap" size="14" class="text-[var(--accent-primary)]" />
               Google Antigravity (内置协议与 OAuth2 授权)
             </button>
           </div>
@@ -641,25 +649,25 @@ onUnmounted(() => {
           <form v-if="newProviderMode === 'standard'" class="space-y-4" @submit.prevent="handleSaveProvider">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div>
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">服务商标识 *</label>
+                <label class="block text-[13px] font-medium text-[var(--text-secondary)] mb-1.5">服务商标识 *</label>
                 <input
                   v-model="newProviderForm.name"
                   type="text"
                   placeholder="例如: openai / deepseek"
                   required
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
+                  class="w-full bg-[var(--surface-inset)] border border-[var(--border-control)] rounded-lg px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                   data-testid="provider-name-input"
                 />
               </div>
 
               <div class="sm:col-span-2">
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">Base URL *</label>
+                <label class="block text-[13px] font-medium text-[var(--text-secondary)] mb-1.5">Base URL *</label>
                 <input
                   v-model="newProviderForm.base_url"
                   type="url"
                   placeholder="https://tokens.ponyjob.top/v1"
                   required
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
+                  class="w-full bg-[var(--surface-inset)] border border-[var(--border-control)] rounded-lg px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                   data-testid="provider-base-url-input"
                 />
               </div>
@@ -667,21 +675,21 @@ onUnmounted(() => {
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">默认模型</label>
+                <label class="block text-[13px] font-medium text-[var(--text-secondary)] mb-1.5">默认模型</label>
                 <input
                   v-model="newProviderForm.default_model"
                   type="text"
                   placeholder="gpt-4o"
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
+                  class="w-full bg-[var(--surface-inset)] border border-[var(--border-control)] rounded-lg px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                   data-testid="provider-default-model-input"
                 />
               </div>
 
               <div>
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">路由调度算法</label>
+                <label class="block text-[13px] font-medium text-[var(--text-secondary)] mb-1.5">路由调度算法</label>
                 <select
                   v-model="newProviderForm.strategy"
-                  class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
+                  class="w-full bg-[var(--surface-inset)] border border-[var(--border-control)] rounded-lg px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                 >
                   <option value="priority">主备优先级 (Priority)</option>
                   <option value="round_robin">轮询 (Round Robin)</option>
@@ -692,10 +700,10 @@ onUnmounted(() => {
 
             <!-- 计费模式：后端仅接受 metered | plan | free -->
             <div>
-              <label class="block text-[13px] font-medium text-slate-700 mb-1.5">计费模式</label>
+              <label class="block text-[13px] font-medium text-[var(--text-secondary)] mb-1.5">计费模式</label>
               <select
                 v-model="newProviderForm.billing_mode"
-                class="w-full bg-white/60 border border-white/50 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
+                class="w-full bg-[var(--surface-inset)] border border-[var(--border-control)] rounded-lg px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                 data-testid="provider-billing-mode-select"
               >
                 <option value="metered">按量计费 (metered)</option>
@@ -706,7 +714,7 @@ onUnmounted(() => {
 
             <!-- 支持模型协议选择器 (非下拉胶囊药丸) -->
             <div>
-              <label class="block text-[13px] font-medium text-slate-700 mb-2">支持模型协议</label>
+              <label class="block text-[13px] font-medium text-[var(--text-secondary)] mb-2">支持模型协议</label>
               <div class="flex flex-wrap gap-2">
                 <button
                   v-for="proto in [
@@ -718,8 +726,8 @@ onUnmounted(() => {
                   type="button"
                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] border select-none cursor-pointer"
                   :class="newProviderProtocols.includes(proto.id)
-                    ? 'bg-amber-100/90 text-amber-900 border-amber-300 font-semibold shadow-2xs'
-                    : 'bg-white/60 text-slate-600 border-white/50 hover:bg-white/80'"
+                    ? 'bg-[var(--brand-50)] text-[var(--brand-700)] border-[var(--brand-200)] font-semibold'
+                    : 'bg-[var(--surface-inset)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]'"
                   @click="
                     newProviderProtocols.includes(proto.id)
                       ? (newProviderProtocols.length > 1 && newProviderProtocols.splice(newProviderProtocols.indexOf(proto.id), 1))
@@ -728,14 +736,14 @@ onUnmounted(() => {
                 >
                   <span
                     class="w-2 h-2 rounded-full"
-                    :class="newProviderProtocols.includes(proto.id) ? 'bg-amber-500' : 'bg-slate-300'"
+                    :class="newProviderProtocols.includes(proto.id) ? 'bg-[var(--accent-primary)]' : 'bg-[var(--surface-track)]'"
                   />
                   {{ proto.label }}
                 </button>
               </div>
             </div>
 
-            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border-row)]">
               <UiButton variant="ghost" size="sm" @click="cancelAddProvider">
                 取消
               </UiButton>
@@ -755,14 +763,14 @@ onUnmounted(() => {
             <!-- 重新授权横幅：明确告知当前流程是恢复已禁用账号而非新建 -->
             <div
               v-if="reauthorizeTarget"
-              class="flex items-center gap-2.5 px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[13px] text-amber-800"
+              class="flex items-center gap-2.5 px-3.5 py-2.5 bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] rounded-lg text-[13px] text-[var(--status-warning-fg)]"
               data-testid="reauthorize-banner"
             >
-              <Icons name="repeat" size="15" class="text-amber-600 shrink-0" />
+              <Icons name="repeat" size="15" class="text-[var(--status-warning-dot)] shrink-0" />
               <div class="flex-1">
                 <strong class="font-semibold">重新授权已禁用账号：</strong>
                 <span class="font-mono">{{ reauthorizeTarget.keyId }}</span>
-                <span class="text-amber-700/80"> — 授权完成后将替换失效凭据并自动解除禁用、恢复调度。</span>
+                <span class="text-[var(--status-warning-fg)]/85"> — 授权完成后将替换失效凭据并自动解除禁用、恢复调度。</span>
               </div>
             </div>
             <!-- 极简本地代理状态检测：无背景无边框无注释，仅显示状态与重新探测 -->
@@ -774,15 +782,15 @@ onUnmounted(() => {
                 <span class="relative flex h-2 w-2">
                   <span
                     class="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
-                    :class="proxyStatus?.available ? 'bg-emerald-400' : 'bg-amber-400'"
+                    :class="proxyStatus?.available ? 'bg-[var(--status-success-dot)]' : 'bg-[var(--status-warning-dot)]'"
                   ></span>
                   <span
                     class="relative inline-flex rounded-full h-2 w-2"
-                    :class="proxyStatus?.available ? 'bg-emerald-500' : 'bg-amber-500'"
+                    :class="proxyStatus?.available ? 'bg-[var(--status-success-dot)]' : 'bg-[var(--accent-primary)]'"
                   ></span>
                 </span>
-                <span class="font-medium text-slate-700">代理状态</span>
-                <span v-if="proxyStatus?.latency_ms" class="text-xs px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono">
+                <span class="font-medium text-[var(--text-secondary)]">代理状态</span>
+                <span v-if="proxyStatus?.latency_ms" class="text-xs px-1.5 py-0.5 rounded bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)] font-mono">
                   {{ proxyStatus.latency_ms }}ms
                 </span>
               </div>
@@ -791,7 +799,7 @@ onUnmounted(() => {
                 size="sm"
                 variant="ghost"
                 :disabled="probingProxy"
-                class="text-[12px] h-7 px-2 text-slate-600 hover:text-slate-900"
+                class="text-[12px] h-7 px-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 data-testid="probe-proxy-btn"
                 @click="probeProxy"
               >
@@ -802,33 +810,33 @@ onUnmounted(() => {
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div>
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">服务商标识 *</label>
+                <label class="block text-[13px] font-medium text-[var(--text-secondary)] mb-1.5">服务商标识 *</label>
                 <input
                   v-model="antigravityForm.provider"
                   type="text"
                   placeholder="antigravity"
                   required
-                  class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
+                  class="w-full bg-[var(--surface-inset)] border border-[var(--border-control)] rounded-lg px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                   data-testid="ag-provider-input"
                 />
               </div>
 
               <div class="sm:col-span-2">
-                <label class="block text-[13px] font-medium text-slate-700 mb-1.5">Base URL (官方反代端点)</label>
+                <label class="block text-[13px] font-medium text-[var(--text-secondary)] mb-1.5">Base URL (官方反代端点)</label>
                 <input
                   value="https://daily-cloudcode-pa.googleapis.com"
                   type="text"
                   disabled
-                  class="w-full bg-slate-100 border border-slate-200/80 rounded-lg px-3.5 py-2 text-sm text-slate-500 cursor-not-allowed"
+                  class="w-full bg-[var(--surface-subtle)] border border-[var(--border-subtle)] rounded-lg px-3.5 py-2 text-sm text-[var(--text-muted)] cursor-not-allowed"
                 />
               </div>
             </div>
 
             <!-- OAuth 2.0 授权引导步骤 -->
-            <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-4.5 space-y-3.5">
+            <div class="surface-inset rounded-xl p-4.5 space-y-3.5">
               <div class="flex items-center justify-between">
-                <span class="text-[14px] font-semibold text-slate-800 flex items-center gap-2">
-                  <span class="flex items-center justify-center w-5 h-5 rounded-full bg-slate-900 text-white text-xs font-bold">1</span>
+                <span class="text-[14px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <span class="flex items-center justify-center w-5 h-5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-xs font-bold">1</span>
                   前往 Google 授权
                 </span>
                 <div class="flex items-center gap-2">
@@ -836,7 +844,7 @@ onUnmounted(() => {
                     type="button"
                     size="sm"
                     :disabled="fetchingAuthUrl"
-                    class="bg-teal-600 hover:bg-teal-700 text-white shadow-xs font-medium"
+                    class="bg-[var(--accent-secondary)] hover:opacity-90 text-white font-medium"
                     data-testid="ag-fetch-url-btn"
                     @click="fetchAndOpenAuthUrl"
                   >
@@ -860,16 +868,16 @@ onUnmounted(() => {
               <!-- 自动授权监听动态状态条 -->
               <div
                 v-if="oauthWaiting"
-                class="flex items-center justify-between p-3 bg-teal-50/80 border border-teal-200/70 rounded-lg text-[13px] text-teal-900 animate-pulse"
+                class="flex items-center justify-between p-3 bg-[var(--status-success-bg)] border border-[var(--status-success-border)] rounded-lg text-[13px] text-[var(--status-success-fg)] animate-pulse"
                 data-testid="ag-waiting-indicator"
               >
                 <div class="flex items-center gap-2">
-                  <Icons name="refresh" size="14" class="animate-spin text-teal-600" />
+                  <Icons name="refresh" size="14" class="animate-spin text-[var(--status-success-dot)]" />
                   <span>已打开授权弹窗，等待 Google 回调。若本机没有监听该回环端口，请从地址栏复制完整链接粘贴到下方输入框。</span>
                 </div>
                 <button
                   type="button"
-                  class="text-xs text-teal-600 hover:text-teal-800 underline cursor-pointer font-medium"
+                  class="text-xs text-[var(--status-success-fg)] hover:opacity-80 underline cursor-pointer font-medium"
                   @click="cleanupOAuthSession"
                 >
                   取消自动等待
@@ -878,21 +886,21 @@ onUnmounted(() => {
 
               <!-- 自动生成的授权链接（多行展示，完全展现，只读禁止编辑） -->
               <div v-if="antigravityAuthUrl" class="space-y-1">
-                <label class="block text-xs text-slate-500 font-medium">授权链接 (系统自动生成)</label>
+                <label class="block text-xs text-[var(--text-muted)] font-medium">授权链接 (系统自动生成)</label>
                 <textarea
                   :value="antigravityAuthUrl"
                   readonly
                   rows="3"
-                  class="w-full text-xs text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200 font-mono break-all select-all resize-none focus:outline-none cursor-default"
+                  class="w-full text-xs text-[var(--text-secondary)] bg-[var(--surface-elevated)] p-2.5 rounded-lg border border-[var(--border-subtle)] font-mono break-all select-all resize-none focus:outline-none cursor-default"
                 ></textarea>
               </div>
 
               <div class="space-y-1.5 pt-1">
-                <div class="text-[14px] font-semibold text-slate-800 flex items-center gap-2">
-                  <span class="flex items-center justify-center w-5 h-5 rounded-full bg-slate-900 text-white text-xs font-bold">2</span>
+                <div class="text-[14px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <span class="flex items-center justify-center w-5 h-5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-xs font-bold">2</span>
                   重定向 URL 或 Code *
                 </div>
-                <p class="text-[13px] text-slate-500 leading-relaxed">
+                <p class="text-[13px] text-[var(--text-muted)] leading-relaxed">
                   Google 仅接受本机回环回调，授权完成后浏览器会跳到本机回环地址（默认 <code>http://localhost:51121/oauth2callback</code>，以授权链接中的 <code>redirect_uri</code> 为准）。
                   若本机无监听服务导致页面打不开，请从浏览器地址栏复制完整重定向链接（以 <code>/oauth2callback</code> 结尾并带有参数）或授权码（<code>code=</code> 后的凭证）粘贴至下方输入框，点击“确认授权”。
                 </p>
@@ -901,7 +909,7 @@ onUnmounted(() => {
                   type="text"
                   placeholder="例如: http://localhost:51121/oauth2callback?code=4/0A... 或纯 Code"
                   required
-                  class="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+                  class="w-full bg-[var(--surface-elevated)] border border-[var(--border-control)] rounded-lg px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
                   data-testid="ag-code-input"
                 />
               </div>
@@ -909,7 +917,7 @@ onUnmounted(() => {
               <div class="pt-1">
                 <button
                   type="button"
-                  class="text-[13px] font-semibold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1.5 cursor-pointer py-0.5 select-none"
+                  class="text-[13px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer py-0.5 select-none"
                   @click="showAgAdvanced = !showAgAdvanced"
                 >
                   <Icons :name="showAgAdvanced ? 'chevron-down' : 'chevron-right'" size="13" />
@@ -917,37 +925,37 @@ onUnmounted(() => {
                 </button>
 
                 <UiCollapsible :open="showAgAdvanced">
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 p-3.5 bg-white rounded-lg border border-slate-200 mt-2">
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 p-3.5 bg-[var(--surface-elevated)] rounded-lg border border-[var(--border-subtle)] mt-2">
                     <div>
-                      <label class="block text-xs text-slate-600 mb-1 font-medium">Key 标识 (选填)</label>
+                      <label class="block text-xs text-[var(--text-secondary)] mb-1 font-medium">Key 标识 (选填)</label>
                       <input
                         v-model="antigravityForm.id"
                         type="text"
                         :disabled="reauthorizeTarget !== null"
                         placeholder="留空自动以 Google 邮箱命名"
                         :class="reauthorizeTarget !== null
-                          ? 'w-full bg-slate-100 border border-slate-200/80 rounded-lg px-3 py-1.5 text-sm text-slate-500 cursor-not-allowed'
-                          : 'w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-900'"
+                          ? 'w-full bg-[var(--surface-subtle)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-sm text-[var(--text-muted)] cursor-not-allowed'
+                          : 'w-full bg-[var(--surface-inset)] border border-[var(--border-control)] rounded-lg px-3 py-1.5 text-sm text-[var(--text-primary)]'"
                         data-testid="ag-custom-id-input"
                       />
                     </div>
                     <div>
-                      <label class="block text-xs text-slate-600 mb-1 font-medium">优先级</label>
+                      <label class="block text-xs text-[var(--text-secondary)] mb-1 font-medium">优先级</label>
                       <input
                         v-model.number="antigravityForm.priority"
                         type="number"
                         min="0"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-900"
+                        class="w-full bg-[var(--surface-inset)] border border-[var(--border-control)] rounded-lg px-3 py-1.5 text-sm text-[var(--text-primary)]"
                         data-testid="ag-priority-input"
                       />
                     </div>
                     <div>
-                      <label class="block text-xs text-slate-600 mb-1 font-medium">权重</label>
+                      <label class="block text-xs text-[var(--text-secondary)] mb-1 font-medium">权重</label>
                       <input
                         v-model.number="antigravityForm.weight"
                         type="number"
                         min="1"
-                        class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-900"
+                        class="w-full bg-[var(--surface-inset)] border border-[var(--border-control)] rounded-lg px-3 py-1.5 text-sm text-[var(--text-primary)]"
                         data-testid="ag-weight-input"
                       />
                     </div>
@@ -956,7 +964,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border-row)]">
               <UiButton variant="ghost" size="sm" @click="cancelAddProvider">
                 取消
               </UiButton>
@@ -1063,7 +1071,7 @@ onUnmounted(() => {
           type="button"
           class="px-4 py-1.5 text-[13.5px] font-medium rounded-xl transition-[color,background-color,box-shadow] cursor-pointer whitespace-nowrap"
           :class="currentTab === 'providers'
-            ? 'bg-[var(--surface-elevated)] shadow-2xs text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
+            ? 'bg-[var(--surface-elevated)] shadow-[var(--shadow-nav-pill)] text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
           data-testid="tab-providers"
           @click="currentTab = 'providers'"
@@ -1075,7 +1083,7 @@ onUnmounted(() => {
           type="button"
           class="px-4 py-1.5 text-[13.5px] font-medium rounded-xl transition-[color,background-color,box-shadow] cursor-pointer whitespace-nowrap"
           :class="currentTab === 'strategy'
-            ? 'bg-[var(--surface-elevated)] shadow-2xs text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
+            ? 'bg-[var(--surface-elevated)] shadow-[var(--shadow-nav-pill)] text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
           data-testid="tab-strategy"
           @click="currentTab = 'strategy'"
@@ -1087,7 +1095,7 @@ onUnmounted(() => {
           type="button"
           class="px-4 py-1.5 text-[13.5px] font-medium rounded-xl transition-[color,background-color,box-shadow] cursor-pointer whitespace-nowrap"
           :class="currentTab === 'credentials'
-            ? 'bg-[var(--surface-elevated)] shadow-2xs text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
+            ? 'bg-[var(--surface-elevated)] shadow-[var(--shadow-nav-pill)] text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
           data-testid="tab-credentials"
           @click="currentTab = 'credentials'"
@@ -1099,7 +1107,7 @@ onUnmounted(() => {
           type="button"
           class="px-4 py-1.5 text-[13.5px] font-medium rounded-xl transition-[color,background-color,box-shadow] cursor-pointer whitespace-nowrap"
           :class="currentTab === 'plugins'
-            ? 'bg-[var(--surface-elevated)] shadow-2xs text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
+            ? 'bg-[var(--surface-elevated)] shadow-[var(--shadow-nav-pill)] text-[var(--text-primary)] font-semibold ring-1 ring-[var(--border-subtle)]'
             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
           data-testid="tab-plugins"
           @click="currentTab = 'plugins'"
@@ -1112,7 +1120,7 @@ onUnmounted(() => {
       <GovernanceSkeleton v-if="showSkeleton" />
 
       <!-- 主视图：按服务商一级卡片排列 (三合一架构) -->
-      <div v-else-if="currentTab === 'providers'" class="space-y-4">
+      <div v-else-if="currentTab === 'providers'" class="space-y-4 pony-route-enter">
         <div v-if="providers.length === 0" class="text-center py-16 swiss-card">
           <Icons name="globe" size="34" class="text-[var(--text-muted)] mx-auto mb-2.5" />
           <p class="text-base font-semibold text-[var(--text-primary)]">暂无模型服务商</p>
@@ -1150,7 +1158,7 @@ onUnmounted(() => {
 
 
       <!-- Strategy Tab：Auto 智能路由候选模型优先级 -->
-      <div v-else-if="currentTab === 'strategy'" class="space-y-6">
+      <div v-else-if="currentTab === 'strategy'" class="space-y-6 pony-route-enter">
         <StrategySection
           :admin-write-enabled="adminWriteEnabled"
           :auto-models="autoModels"
@@ -1167,7 +1175,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Credentials Tab：网关分级凭证治理 -->
-      <div v-else-if="currentTab === 'credentials'" class="space-y-6">
+      <div v-else-if="currentTab === 'credentials'" class="space-y-6 pony-route-enter">
         <CredentialsSection
           :admin-write-enabled="adminWriteEnabled"
           :auth-compat="authCompat"
@@ -1177,7 +1185,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Plugins Tab：内置与外部 Sidecar 插件治理（懒加载） -->
-      <div v-else-if="currentTab === 'plugins'">
+      <div v-else-if="currentTab === 'plugins'" class="pony-route-enter">
         <PluginsSection
           :admin-write-enabled="adminWriteEnabled"
           @notice="showToast"

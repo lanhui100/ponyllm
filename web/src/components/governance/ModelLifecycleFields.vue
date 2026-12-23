@@ -20,11 +20,11 @@ function applyPreset(days: number) {
 
 <template>
   <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start pt-1">
-    <div class="sm:col-span-3 text-slate-600 font-medium text-xs pt-1.5">
+    <div class="sm:col-span-3 text-[var(--text-secondary)] font-medium text-xs pt-1.5">
       <span class="flex items-center gap-1">
         <span>有效期</span>
         <UiTooltip content="可选 RFC 3339 UTC 过期时间（如 2027-01-31T00:00:00Z）。到期后自动从路由与 /v1/models 下线，留空表示永久有效。">
-          <Icons name="info" size="12" class="text-slate-400 cursor-pointer" />
+          <Icons name="info" size="12" class="text-[var(--text-muted)] cursor-pointer" />
         </UiTooltip>
       </span>
     </div>
@@ -38,8 +38,8 @@ function applyPreset(days: number) {
           class="px-2 py-0.5 rounded-md text-xs font-medium border transition-colors cursor-pointer"
           :class="[
             preset.days === 0 && !props.expiresAt.trim()
-              ? 'bg-slate-900 text-white border-slate-900'
-              : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+              ? 'bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] border-[var(--action-primary-bg)]'
+              : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
           ]"
           @click="applyPreset(preset.days)"
         >
@@ -50,7 +50,7 @@ function applyPreset(days: number) {
         :value="props.expiresAt"
         type="text"
         placeholder="留空 = 永久有效；或填 RFC 3339 UTC 如 2027-01-31T00:00:00Z"
-        class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+        class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
         data-testid="model-expires-at-input"
         @input="emit('update:expiresAt', ($event.target as HTMLInputElement).value)"
       />
@@ -59,7 +59,7 @@ function applyPreset(days: number) {
         type="text"
         maxlength="512"
         placeholder="生命周期备注（选填，如：限免活动截止 1 月底）"
-        class="w-full bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
+        class="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500"
         data-testid="model-lifecycle-note-input"
         @input="emit('update:lifecycleNote', ($event.target as HTMLInputElement).value)"
       />

@@ -456,7 +456,7 @@ async function handleDeleteProvider() {
               <Icons name="sliders" size="15" class="text-[var(--text-secondary)]" />
               协议与调度配置
               <UiTooltip content="配置该服务商支持的模型协议端点，以及密钥池的多账号调度算法">
-                <Icons name="info" size="13" class="text-slate-400 cursor-pointer" />
+                <Icons name="info" size="13" class="text-[var(--text-muted)] cursor-pointer" />
               </UiTooltip>
             </div>
 
@@ -465,7 +465,7 @@ async function handleDeleteProvider() {
                 v-if="!isEditingProtocols"
                 variant="ghost"
                 size="sm"
-                class="text-slate-700 hover:text-slate-900 hover:bg-white/40 font-medium px-2.5 py-1 text-[13px]"
+                class="text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]/40 font-medium px-2.5 py-1 text-[13px]"
                 data-testid="edit-protocols-btn"
                 @click="isEditingProtocols = true"
               >
@@ -521,10 +521,10 @@ async function handleDeleteProvider() {
           <!-- 专属 URL 输入字段折叠与策略配置 (编辑态) / 概览行 (展示态) -->
           <div v-if="isEditingProtocols" class="pt-2 space-y-2.5">
             <div>
-              <label class="block text-xs font-medium text-slate-700 mb-1">密钥池调度算法 (Routing Strategy)</label>
+              <label class="block text-xs font-medium text-[var(--text-secondary)] mb-1">密钥池调度算法 (Routing Strategy)</label>
               <select
                 v-model="editStrategy"
-                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
+                class="w-full bg-[var(--surface-inset)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                 data-testid="provider-strategy-select"
               >
                 <option value="priority">主备优先级 (Priority·推荐，一个耗尽再切下一个)</option>
@@ -533,41 +533,41 @@ async function handleDeleteProvider() {
               </select>
             </div>
             <div v-if="activeProtocols.includes('chat')">
-              <label class="block text-xs font-medium text-slate-600">OpenAI Chat 专属 Base URL</label>
+              <label class="block text-xs font-medium text-[var(--text-secondary)]">OpenAI Chat 专属 Base URL</label>
               <input
                 v-model="customUrls.chat"
                 type="url"
                 placeholder="未单独覆盖时统一走 Base URL"
-                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
+                class="w-full bg-[var(--surface-inset)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                 data-testid="chat-url-input"
               />
             </div>
             <div v-if="activeProtocols.includes('messages')">
-              <label class="block text-xs font-medium text-slate-600">Anthropic Messages 专属 Base URL</label>
+              <label class="block text-xs font-medium text-[var(--text-secondary)]">Anthropic Messages 专属 Base URL</label>
               <input
                 v-model="customUrls.messages"
                 type="url"
                 placeholder="未单独覆盖时统一走 Base URL"
-                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
+                class="w-full bg-[var(--surface-inset)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                 data-testid="messages-url-input"
               />
             </div>
             <div v-if="activeProtocols.includes('responses')">
-              <label class="block text-xs font-medium text-slate-600">OpenAI Responses 专属 Base URL</label>
+              <label class="block text-xs font-medium text-[var(--text-secondary)]">OpenAI Responses 专属 Base URL</label>
               <input
                 v-model="customUrls.responses"
                 type="url"
                 placeholder="未单独覆盖时统一走 Base URL"
-                class="w-full bg-white/60 border border-white/50 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white/90"
+                class="w-full bg-[var(--surface-inset)] border border-[var(--border-subtle)] rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                 data-testid="responses-url-input"
               />
             </div>
 
             <!-- L3 专家折叠：出口代理与多出口池（默认折叠，非默认时点亮暖橙圆点） -->
-            <div class="pt-1.5 border-t border-slate-100/80">
+            <div class="pt-1.5 border-t border-[var(--border-row)]">
               <button
                 type="button"
-                class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer select-none py-0.5"
+                class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer select-none py-0.5"
                 :aria-expanded="showL3Egress"
                 data-testid="provider-l3-egress-toggle"
                 @click="showL3Egress = !showL3Egress"
@@ -582,34 +582,34 @@ async function handleDeleteProvider() {
               </button>
 
               <UiCollapsible :open="showL3Egress">
-                <div class="mt-2 p-3 rounded-lg bg-white/70 border border-slate-200/80 space-y-2.5">
+                <div class="mt-2 p-3 rounded-lg bg-[var(--surface-inset)] border border-[var(--border-subtle)] space-y-2.5">
                   <div>
-                    <label class="block text-xs font-medium text-slate-600 mb-1">默认单出口代理 (HTTP/HTTPS Proxy URL)</label>
+                    <label class="block text-xs font-medium text-[var(--text-secondary)] mb-1">默认单出口代理 (HTTP/HTTPS Proxy URL)</label>
                     <input
                       v-model="editProxy"
                       type="text"
                       placeholder="留空清空并直连，如 http://127.0.0.1:7890"
-                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
+                      class="w-full bg-[var(--surface-inset)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                       data-testid="provider-proxy-input"
                       @input="proxyTouched = true"
                     />
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-slate-600 mb-1">多出口轮询池 (每行一个，支持 direct / none 或 http(s):// 代理)</label>
+                    <label class="block text-xs font-medium text-[var(--text-secondary)] mb-1">多出口轮询池 (每行一个，支持 direct / none 或 http(s):// 代理)</label>
                     <textarea
                       v-model="editEgressPoolText"
                       rows="2"
                       placeholder="direct&#10;http://127.0.0.1:8899"
-                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white resize-y"
+                      class="w-full bg-[var(--surface-inset)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)] resize-y"
                       data-testid="provider-egress-pool-input"
                       @input="egressPoolTouched = true"
                     />
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-slate-600 mb-1">出口轮询策略</label>
+                    <label class="block text-xs font-medium text-[var(--text-secondary)] mb-1">出口轮询策略</label>
                     <select
                       v-model="editEgressStrategy"
-                      class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-white"
+                      class="w-full bg-[var(--surface-inset)] border border-[var(--border-subtle)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/15 focus:border-brand-500 focus:bg-[var(--surface-elevated)]"
                       data-testid="provider-egress-strategy-select"
                       @change="egressStrategyTouched = true"
                     >
@@ -621,14 +621,14 @@ async function handleDeleteProvider() {
               </UiCollapsible>
             </div>
           </div>
-          <div v-else-if="hasCustomUrls || hasEgressOverride" class="pt-1.5 text-xs text-slate-500 space-y-1 font-mono">
+          <div v-else-if="hasCustomUrls || hasEgressOverride" class="pt-1.5 text-xs text-[var(--text-muted)] space-y-1 font-mono">
             <div v-if="provider.chat_url" class="truncate" :title="redactUrlForDisplay(provider.chat_url)">Chat 端点: {{ redactUrlForDisplay(provider.chat_url) }}</div>
             <div v-if="provider.messages_url" class="truncate" :title="redactUrlForDisplay(provider.messages_url)">Messages 端点: {{ redactUrlForDisplay(provider.messages_url) }}</div>
             <div v-if="provider.responses_url" class="truncate" :title="redactUrlForDisplay(provider.responses_url)">Responses 端点: {{ redactUrlForDisplay(provider.responses_url) }}</div>
-            <div v-if="provider.egress_pool && provider.egress_pool.length > 0" class="truncate text-slate-400">
+            <div v-if="provider.egress_pool && provider.egress_pool.length > 0" class="truncate text-[var(--text-muted)]">
               出口池: {{ provider.egress_pool.length }} 节点 ({{ provider.egress_strategy || 'round_robin' }})
             </div>
-            <div v-else-if="provider.proxy" class="truncate text-slate-400">
+            <div v-else-if="provider.proxy" class="truncate text-[var(--text-muted)]">
               出口代理: 已配置
             </div>
           </div>

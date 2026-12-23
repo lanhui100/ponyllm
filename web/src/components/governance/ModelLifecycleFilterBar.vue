@@ -21,7 +21,7 @@ const emit = defineEmits<{
       type="button"
       data-testid="filter-models-all"
       class="px-2 py-0.5 rounded-md border transition-colors cursor-pointer"
-      :class="modelValue === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white/70 text-slate-600 border-slate-200 hover:border-slate-300'"
+      :class="modelValue === 'all' ? 'bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] border-[var(--action-primary-bg)]' : 'bg-[var(--surface-inset)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'"
       @click="emit('update:modelValue', 'all')"
     >
       全部 ({{ totalCount }})
@@ -31,7 +31,7 @@ const emit = defineEmits<{
       type="button"
       data-testid="filter-models-inactive"
       class="px-2 py-0.5 rounded-md border transition-colors cursor-pointer"
-      :class="modelValue === 'inactive' ? 'bg-rose-600 text-white border-rose-600' : 'bg-rose-50 text-rose-700 border-rose-200 hover:border-rose-300'"
+      :class="modelValue === 'inactive' ? 'bg-[var(--status-danger-dot)] text-white border-[var(--status-danger-dot)]' : 'bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] border-[var(--status-danger-border)] hover:border-[var(--status-danger-border)]'"
       @click="emit('update:modelValue', 'inactive')"
     >
       仅失活 ({{ inactiveCount }})
@@ -41,7 +41,7 @@ const emit = defineEmits<{
       type="button"
       data-testid="filter-models-expiring"
       class="px-2 py-0.5 rounded-md border transition-colors cursor-pointer"
-      :class="modelValue === 'expiring' ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 text-amber-800 border-amber-200 hover:border-amber-300'"
+      :class="modelValue === 'expiring' ? 'bg-[var(--status-warning-dot)] text-white border-[var(--status-warning-dot)]' : 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border-[var(--status-warning-border)] hover:border-[var(--status-warning-border)]'"
       @click="emit('update:modelValue', 'expiring')"
     >
       限时/已过期 ({{ expiringOrExpiredCount }})
